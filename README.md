@@ -3,7 +3,7 @@
 **Satellite-Based Marine Pollution Detection & Vessel Attribution Platform**
 
 [![CI](https://github.com/Subodh-17/marine-pollution-intelligence/actions/workflows/ci.yml/badge.svg)](https://github.com/Subodh-17/marine-pollution-intelligence/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![License: MIT (LICENSE file pending)](https://img.shields.io/badge/license-MIT%20(pending%20file)-blue.svg)
 [![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11-blue.svg)](https://www.python.org/)
 [![React](https://img.shields.io/badge/react-19.2-cyan.svg)](https://react.dev/)
 [![ONNX Runtime](https://img.shields.io/badge/inference-ONNX%20Runtime%20CPU-yellowgreen.svg)](https://onnxruntime.ai/)
@@ -14,12 +14,12 @@ An intuitive, dark/light nautical console interface ties the entire investigatio
 
 ---
 
-## Live Deployments
+## Live Deployments & Status
 
-- **Web Application (Vercel):** [https://marine-pollution-intelligence-sih.vercel.app](https://marine-pollution-intelligence-sih.vercel.app)
-- **API Backend (Render):** [https://marine-pollution-intelligence-api.onrender.com](https://marine-pollution-intelligence-api.onrender.com)
-- **API Documentation:** [https://marine-pollution-intelligence-api.onrender.com/docs](https://marine-pollution-intelligence-api.onrender.com/docs)
+- **Web Application (Vercel — `200 OK`):** [https://marine-pollution-intelligence-sih.vercel.app](https://marine-pollution-intelligence-sih.vercel.app)
+- **API Backend (Render — currently degraded / timing out as of `2026-12-06`):** [https://marine-pollution-intelligence-api.onrender.com](https://marine-pollution-intelligence-api.onrender.com) (`/docs` unavailable while Render service is unresponsive)
 - **Canonical Repository:** [https://github.com/Subodh-17/marine-pollution-intelligence](https://github.com/Subodh-17/marine-pollution-intelligence)
+- **Authentication Caveat:** `AUTH_ENABLED` defaults to `false` on `main` (`backend/app/config.py`) and `render.yaml` for demo convenience; do not expose to untrusted traffic without enabling JWT authentication (`AUTH_ENABLED=true`) and setting a non-default `AUTH_SECRET_KEY`.
 
 ---
 
@@ -141,7 +141,7 @@ Open `http://localhost:5173` in your browser. The Vite development server automa
 cd backend
 pytest tests/ -v
 ```
-All 664 tests pass with 0 failures, including automated database safety guards verifying production databases remain untouched.
+All offline backend tests pass; real-image validation tests that rely on external Zenodo SAR dataset files (`DATASET_ROOT`) skip when those local files are absent.
 
 ### Frontend Tests (Vitest & Lint)
 ```bash
