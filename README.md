@@ -151,7 +151,7 @@ All offline backend tests pass in GitHub Actions CI (`641 passed, 76 skipped` wh
 ```bash
 cd frontend
 npm run lint    # oxlint: 0 warnings, 0 errors
-npm run test    # vitest: 79 passed across 15 suites
+npm run test    # vitest: 87 passed across 16 suites
 npm run build   # vite production client build
 ```
 
