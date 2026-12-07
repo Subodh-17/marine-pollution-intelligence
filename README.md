@@ -3,7 +3,6 @@
 **Satellite-Based Marine Pollution Detection & Vessel Attribution Platform**
 
 [![CI](https://github.com/Subodh-17/marine-pollution-intelligence/actions/workflows/ci.yml/badge.svg)](https://github.com/Subodh-17/marine-pollution-intelligence/actions/workflows/ci.yml)
-![License: MIT (LICENSE file pending)](https://img.shields.io/badge/license-MIT%20(pending%20file)-blue.svg)
 [![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11-blue.svg)](https://www.python.org/)
 [![React](https://img.shields.io/badge/react-19.2-cyan.svg)](https://react.dev/)
 [![ONNX Runtime](https://img.shields.io/badge/inference-ONNX%20Runtime%20CPU-yellowgreen.svg)](https://onnxruntime.ai/)
@@ -17,7 +16,7 @@ An intuitive, dark/light nautical console interface ties the entire investigatio
 ## Live Deployments & Status
 
 - **Web Application (Vercel — `200 OK`):** [https://marine-pollution-intelligence-sih.vercel.app](https://marine-pollution-intelligence-sih.vercel.app)
-- **API Backend (Render — currently degraded / timing out as of `2026-12-06`):** [https://marine-pollution-intelligence-api.onrender.com](https://marine-pollution-intelligence-api.onrender.com) (`/docs` unavailable while Render service is unresponsive)
+- **API Backend (Render — timed out on `2026-12-07` probe):** `https://marine-pollution-intelligence-api.onrender.com` (`/health` timed out after `25s`; service unavailable/sleeping pending separate deployment review)
 - **Canonical Repository:** [https://github.com/Subodh-17/marine-pollution-intelligence](https://github.com/Subodh-17/marine-pollution-intelligence)
 - **Authentication Caveat:** `AUTH_ENABLED` defaults to `false` on `main` (`backend/app/config.py`) and `render.yaml` for demo convenience; do not expose to untrusted traffic without enabling JWT authentication (`AUTH_ENABLED=true`) and setting a non-default `AUTH_SECRET_KEY`.
 
@@ -130,18 +129,23 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` in your browser. The Vite development server automatically proxies `/api` requests to port 8000.
+Open `http://localhost:5173` in your browser. The Vite development server automatically proxies `/api` requests to port `8000` (see [`frontend/README.md`](frontend/README.md) and [`frontend/.env.example`](frontend/.env.example)).
+
+### Canonical Documentation
+
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) · [`DATA_PIPELINE.md`](DATA_PIPELINE.md) · [`MODEL_CARD.md`](MODEL_CARD.md)
+- [`docs/README.md`](docs/README.md) · [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) · [`backend/app/ml/README_ML_STATUS.md`](backend/app/ml/README_ML_STATUS.md)
 
 ---
 
 ## Automated Test Suites
 
-### Backend Tests (Pytest)
+### Backend Tests & ONNX Verification
 ```bash
-cd backend
-pytest tests/ -v
+PYTHONPATH=backend python -m app.ml.verify_onnx   # verifies ONNX Runtime production inference
+pytest backend/tests -v                           # 641 passed, 76 skipped in CI when PyTorch/Zenodo dataset absent
 ```
-All offline backend tests pass; real-image validation tests that rely on external Zenodo SAR dataset files (`DATASET_ROOT`) skip when those local files are absent.
+All offline backend tests pass in GitHub Actions CI (`641 passed, 76 skipped` when offline PyTorch/external Zenodo `DATASET_ROOT` fixtures are absent).
 
 ### Frontend Tests (Vitest & Lint)
 ```bash
@@ -172,3 +176,10 @@ Copy `.env.example` to `.env` to customize settings. All variables have safe pro
 ## Scientific & Legal Disclaimer
 
 Marine Pollution Intelligence is a decision-support, research, and investigative attribution platform. Spatial-temporal correlation between vessel trajectories and slick drift hindcasts provides probabilistic ranking and investigative leads; it does not constitute standalone legal proof of liability.
+
+---
+
+## Contributing & License
+
+- **Contributing:** Run `PYTHONPATH=backend python -m app.ml.verify_onnx`, `pytest backend/tests`, and `npm --prefix frontend run lint && npm --prefix frontend test && npm --prefix frontend run build` before opening a pull request. Preserve existing open PR branches.
+- **License & Dataset Attribution:** No root software `LICENSE` file is currently committed on `main`. External Sentinel-1 SAR dataset citations and terms are documented in [`docs/DATASET_LICENSE.md`](docs/DATASET_LICENSE.md).
