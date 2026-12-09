@@ -1,22 +1,29 @@
 backend/data/app.db
 __pycache__/
 *.py[cod]
+*.egg-info/
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage/
+htmlcov/
 .venv/
 venv/
+build/
+dist/
 
 # OS / editor junk
 .DS_Store
 Thumbs.db
 *.swp
 *.swo
+*.tmp
+*.bak
 .idea/
 .vscode/
 
 # Environment files - .env.example is the only one meant to be committed.
-# Real .env/.env.local/.env.production files hold actual secrets
-# (AUTH_SECRET_KEY, live-provider API keys, DATABASE_URL credentials) once
-# copied from the example and filled in, and must never be committed.
 .env
 .env.local
 .env.*.local
@@ -29,13 +36,13 @@ frontend/.env.*.local
 node_modules/
 frontend/node_modules/
 frontend/dist/
+.eslintcache
+.vite/
 
-# Real Zenodo dataset (never included in this repo/ZIP - see
-# docs/DATASET_SETUP.md; this only matters if someone points DATASET_ROOT
-# at a directory inside the repo instead of outside it).
+# Real Zenodo dataset (external, see docs/DATASET_SETUP.md)
 data/zenodo_sar/
 
-# Local ML experiment artifacts and data caches (preserved locally, excluded from git)
+# Local ML experiment artifacts and data caches
 backend/data/ml_checkpoints/experiments/
 
 *.zip
