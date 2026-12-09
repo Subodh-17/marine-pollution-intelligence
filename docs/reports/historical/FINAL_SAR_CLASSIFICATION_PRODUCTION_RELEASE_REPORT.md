@@ -14,7 +14,7 @@ Live end-to-end evaluation against the production deployment ([Render API](https
 - **6/6 (100%) DARTIS Lookalike Scenes:** Correctly classified as **`LOOKALIKE`** with attribution safely withheld as **`ABSTAINED_LOOKALIKE`** due to physical wave-train / multi-patch dominance detection.
 - **Genuine Oil Spill Scenes:** Successfully preserve **`LIKELY_OIL`** classification and **`ATTRIBUTION_PERMITTED`** on both the classical dark-spot pipeline and the Zenodo-trained multi-spectral ML segmenter (`SpillUNet`).
 - **Synthetic Demo Scenario:** Primary demo endpoint (`/api/spill/detect?mode=demo`) remains fully operational, detecting the oil slick at $0.7801$ confidence with 3 candidate vessels attributed.
-- **Documentation & Provenance:** Full dataset provenance ([non_zenodo_sar_provenance.csv](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/non_zenodo_sar_provenance.csv)) and verification test suite ([backend/tests/test_sar_12_non_zenodo_classification.py](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/tests/test_sar_12_non_zenodo_classification.py)) are included in the release.
+- **Documentation & Provenance:** Full dataset provenance ([non_zenodo_sar_provenance.csv](./non_zenodo_sar_provenance.csv)) and verification test suite ([backend/tests/test_sar_12_non_zenodo_classification.py](../../../backend/tests/test_sar_12_non_zenodo_classification.py)) are included in the release.
 
 ---
 
@@ -36,14 +36,14 @@ Working Tree:   Clean (0 uncommitted changes, 0 untracked files)
 
 | File | Change Type | Purpose |
 | :--- | :--- | :--- |
-| [`backend/app/satellite/real_image.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/satellite/real_image.py) | Modified | Added `is_flat_scene: bool` to `RealSceneLoadResult`; computes raw 8-bit dynamic range ($P_{99} - P_{01} < 20.0\text{ DN}$). |
-| [`backend/app/satellite/detection.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/satellite/detection.py) | Modified | Implemented flat-scene fast path (`NO_OIL`, 0.95 conf, empty mask), local dilation ring background contrast filter ($\Delta \mu \ge 0.07$), and wave-train dominance criteria ($A_{(1)} \ge 2.5 \cdot A_{(2)}$ with $N \ge 5$). |
-| [`backend/app/investigation/orchestrator.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/investigation/orchestrator.py) | Modified | Plumbed `is_flat_scene` attribute from `RealSceneLoadResult` across all 8 internal `detect_oil_slick(...)` invocations. |
-| [`backend/tests/test_sar_12_non_zenodo_classification.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/tests/test_sar_12_non_zenodo_classification.py) | New | 24 automated regression tests covering all 12 non-Zenodo CSIRO and DARTIS images under direct and adversarial conditions. |
-| [`non_zenodo_sar_provenance.csv`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/non_zenodo_sar_provenance.csv) | New | Complete DOI, license, acquisition date, satellite, and checksum provenance table. |
-| [`NON_ZENODO_SAR_DATASET_PROVENANCE_REPORT.md`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/NON_ZENODO_SAR_DATASET_PROVENANCE_REPORT.md) | New | Formal provenance and licensing report. |
-| [`SAR_12_IMAGE_CLASSIFICATION_DEBUG_REPORT.md`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SAR_12_IMAGE_CLASSIFICATION_DEBUG_REPORT.md) | New | Root cause analysis and mathematical derivation report. |
-| [`FINAL_INDEPENDENT_SAR_CLASSIFICATION_VERIFICATION_REPORT.md`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/FINAL_INDEPENDENT_SAR_CLASSIFICATION_VERIFICATION_REPORT.md) | New | Pre-release verification audit report. |
+| [`backend/app/satellite/real_image.py`](../../../backend/app/satellite/real_image.py) | Modified | Added `is_flat_scene: bool` to `RealSceneLoadResult`; computes raw 8-bit dynamic range ($P_{99} - P_{01} < 20.0\text{ DN}$). |
+| [`backend/app/satellite/detection.py`](../../../backend/app/satellite/detection.py) | Modified | Implemented flat-scene fast path (`NO_OIL`, 0.95 conf, empty mask), local dilation ring background contrast filter ($\Delta \mu \ge 0.07$), and wave-train dominance criteria ($A_{(1)} \ge 2.5 \cdot A_{(2)}$ with $N \ge 5$). |
+| [`backend/app/investigation/orchestrator.py`](../../../backend/app/investigation/orchestrator.py) | Modified | Plumbed `is_flat_scene` attribute from `RealSceneLoadResult` across all 8 internal `detect_oil_slick(...)` invocations. |
+| [`backend/tests/test_sar_12_non_zenodo_classification.py`](../../../backend/tests/test_sar_12_non_zenodo_classification.py) | New | 24 automated regression tests covering all 12 non-Zenodo CSIRO and DARTIS images under direct and adversarial conditions. |
+| [`non_zenodo_sar_provenance.csv`](./non_zenodo_sar_provenance.csv) | New | Complete DOI, license, acquisition date, satellite, and checksum provenance table. |
+| [`NON_ZENODO_SAR_DATASET_PROVENANCE_REPORT.md`](./NON_ZENODO_SAR_DATASET_PROVENANCE_REPORT.md) | New | Formal provenance and licensing report. |
+| [`SAR_12_IMAGE_CLASSIFICATION_DEBUG_REPORT.md`](./SAR_12_IMAGE_CLASSIFICATION_DEBUG_REPORT.md) | New | Root cause analysis and mathematical derivation report. |
+| [`FINAL_INDEPENDENT_SAR_CLASSIFICATION_VERIFICATION_REPORT.md`](./FINAL_INDEPENDENT_SAR_CLASSIFICATION_VERIFICATION_REPORT.md) | New | Pre-release verification audit report. |
 
 ---
 

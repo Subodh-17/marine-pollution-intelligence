@@ -91,13 +91,13 @@ During this validation sprint, two concrete defects were identified, surgically 
 
 All seven technical acceptance documents required under Phase 13 are committed in the repository root:
 
-1. [REAL_WORLD_SATELLITE_VALIDATION_REPORT.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/REAL_WORLD_SATELLITE_VALIDATION_REPORT.md): Ingestion and georeferencing of 450 real Sentinel-1 SAR scenes from the Zenodo archive.
-2. [AI_VS_CLASSICAL_DETECTOR_BENCHMARK.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/AI_VS_CLASSICAL_DETECTOR_BENCHMARK.md): Comparative evaluation proving SpillUNet + ResNet-18 achieves $96.0\%$ lookalike rejection and $95.59\%$ oil precision vs. classical detector's $41.3\%$ lookalike false alarm rate.
-3. [DETECTION_TO_ROUTING_INTEGRATION_REPORT.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/DETECTION_TO_ROUTING_INTEGRATION_REPORT.md): Step-by-step verification of real satellite detection polygons feeding directly into maritime detour planning and fuel optimization.
-4. [MARITIME_NAVIGATION_ACCURACY_AUDIT.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/MARITIME_NAVIGATION_ACCURACY_AUDIT.md): Complete audit of the deep-water corridor graph, Great Circle geodesics, land avoidance, boundary cases, and SOLAS Chapter V compliance.
-5. [FUEL_MODEL_VALIDATION_REPORT.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/FUEL_MODEL_VALIDATION_REPORT.md): Dimensional consistency proof, Admiralty Law cubic scaling verification, SFOC constants, and boundary-value test results.
-6. [DRIFT_AND_AIS_VALIDATION_REPORT.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/DRIFT_AND_AIS_VALIDATION_REPORT.md): Lagrangian leeway physics, 3% windage, 15° Coriolis, linear uncertainty growth cones, 100-point explainable attribution, and the Lookalike attribution safety gate.
-7. [FINAL_END_TO_END_ACCEPTANCE_REPORT.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/FINAL_END_TO_END_ACCEPTANCE_REPORT.md): This master acceptance and operational sign-off document.
+1. [REAL_WORLD_SATELLITE_VALIDATION_REPORT.md](./REAL_WORLD_SATELLITE_VALIDATION_REPORT.md): Ingestion and georeferencing of 450 real Sentinel-1 SAR scenes from the Zenodo archive.
+2. [AI_VS_CLASSICAL_DETECTOR_BENCHMARK.md](./AI_VS_CLASSICAL_DETECTOR_BENCHMARK.md): Comparative evaluation proving SpillUNet + ResNet-18 achieves $96.0\%$ lookalike rejection and $95.59\%$ oil precision vs. classical detector's $41.3\%$ lookalike false alarm rate.
+3. [DETECTION_TO_ROUTING_INTEGRATION_REPORT.md](./DETECTION_TO_ROUTING_INTEGRATION_REPORT.md): Step-by-step verification of real satellite detection polygons feeding directly into maritime detour planning and fuel optimization.
+4. [MARITIME_NAVIGATION_ACCURACY_AUDIT.md](./MARITIME_NAVIGATION_ACCURACY_AUDIT.md): Complete audit of the deep-water corridor graph, Great Circle geodesics, land avoidance, boundary cases, and SOLAS Chapter V compliance.
+5. [FUEL_MODEL_VALIDATION_REPORT.md](./FUEL_MODEL_VALIDATION_REPORT.md): Dimensional consistency proof, Admiralty Law cubic scaling verification, SFOC constants, and boundary-value test results.
+6. [DRIFT_AND_AIS_VALIDATION_REPORT.md](./DRIFT_AND_AIS_VALIDATION_REPORT.md): Lagrangian leeway physics, 3% windage, 15° Coriolis, linear uncertainty growth cones, 100-point explainable attribution, and the Lookalike attribution safety gate.
+7. [FINAL_END_TO_END_ACCEPTANCE_REPORT.md](./FINAL_END_TO_END_ACCEPTANCE_REPORT.md): This master acceptance and operational sign-off document.
 
 ---
 

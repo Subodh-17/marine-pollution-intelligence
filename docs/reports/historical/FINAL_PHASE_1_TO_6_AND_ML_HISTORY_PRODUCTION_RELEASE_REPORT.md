@@ -69,11 +69,11 @@ The release permanently reconciles the historical metrics across documentation, 
 
 | Metric Category | Model / Component | Exact Verified Value | Evaluation Source / Methodology |
 |---|---|---|---|
-| **Classifier Total Epochs** | `SceneClassifierV2` | **40 Epochs** | [`classifier_v2_training_history.json`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/data/ml_checkpoints/classifier_v2_training_history.json) (Epochs 1–40 completed without early truncation) |
+| **Classifier Total Epochs** | `SceneClassifierV2` | **40 Epochs** | [`classifier_v2_training_history.json`](../../../backend/data/ml_checkpoints/classifier_v2_training_history.json) (Epochs 1–40 completed without early truncation) |
 | **Classifier Best Checkpoint** | `SceneClassifierV2` | **Epoch 32** | Validation Loss: `0.2106`, Validation Accuracy: **`92.49%`**; Training Loss: `0.2459`, Training Accuracy: `91.67%` |
 | **Classifier Final Epoch** | `SceneClassifierV2` | **Epoch 40** | Validation Loss: `0.2416`, Validation Accuracy: `92.23%`; Training Loss: `0.2210`, Training Accuracy: `92.40%` |
 | **Classifier Test Accuracy** | `SceneClassifierV2` | **79.33%** (ONNX CPU)<br>**78.44%** (PyTorch) | 450 held-out Zenodo Part III test scenes (150 Oil, 150 No-Oil, 150 Lookalike). Out-of-sample generalization. |
-| **Segmenter Total Epochs** | `SpillUNet` | **20 Epochs** | [`spill_unet_real_training_history.json`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/data/ml_checkpoints/spill_unet_real_training_history.json) (Epochs 1–20 completed) |
+| **Segmenter Total Epochs** | `SpillUNet` | **20 Epochs** | [`spill_unet_real_training_history.json`](../../../backend/data/ml_checkpoints/spill_unet_real_training_history.json) (Epochs 1–20 completed) |
 | **Segmenter Best Checkpoint** | `SpillUNet` | **Epoch 18** | Validation Loss: `0.3286`, Validation IoU: **`62.94%`**; Training Loss: `0.3284`, Training IoU: `49.76%` |
 | **Segmenter Final Epoch** | `SpillUNet` | **Epoch 20** | Validation Loss: `0.3275`, Validation IoU: `56.51%` |
 | **Segmenter Test Metrics** | `SpillUNet` | **63.24%** (Macro Oil IoU)<br>**35.77%** (Pixel-Pooled IoU) | 450 held-out Zenodo Part III test scenes across all 29,491,200 evaluation pixels |
@@ -88,12 +88,12 @@ All tests were executed locally and on GitHub Actions CI prior to and following 
 
 1. **Backend Tests:**
    * Full Test Suite: **715 passed, 0 failed, 10 skipped** (91.69s).
-   * ML Training Tests ([`test_ml_training_page.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/tests/test_ml_training_page.py)): **18 passed, 0 failed, 2 skipped** (21.96s).
-   * Multiscale Safety Tests ([`test_multiscale_segmentation_safety.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/tests/test_multiscale_segmentation_safety.py)): **Passed**.
+   * ML Training Tests ([`test_ml_training_page.py`](../../../backend/tests/test_ml_training_page.py)): **18 passed, 0 failed, 2 skipped** (21.96s).
+   * Multiscale Safety Tests ([`test_multiscale_segmentation_safety.py`](../../../backend/tests/test_multiscale_segmentation_safety.py)): **Passed**.
 2. **Frontend Tests:**
    * Full Test Suite: **87 passed, 0 failed** across 16 test files (37.69s).
-   * ML Training UI Tests ([`MlTrainingTab.test.jsx`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/test/MlTrainingTab.test.jsx)): **11 passed, 0 failed** (includes multi-component model switching and Loss/Accuracy view controls).
-   * Route Planner UI Tests ([`RoutePlannerTab.test.jsx`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/test/RoutePlannerTab.test.jsx)): **7 passed, 0 failed** (includes direct baseline safety advisory).
+   * ML Training UI Tests ([`MlTrainingTab.test.jsx`](../../../frontend/src/test/MlTrainingTab.test.jsx)): **11 passed, 0 failed** (includes multi-component model switching and Loss/Accuracy view controls).
+   * Route Planner UI Tests ([`RoutePlannerTab.test.jsx`](../../../frontend/src/test/RoutePlannerTab.test.jsx)): **7 passed, 0 failed** (includes direct baseline safety advisory).
 3. **Frontend Linter (`oxlint`):**
    * 48 files inspected with 104 rules: **0 warnings, 0 errors**.
 4. **Frontend Production Build (`vite build`):**

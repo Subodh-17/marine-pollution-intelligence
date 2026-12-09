@@ -17,8 +17,8 @@ The Marine Pollution Intelligence platform is formally handed over for live jury
 All engineering, scientific, and presentation milestones have been completed:
 1. **Marine Oil Spill Intelligence:** Complete automated pipeline from Sentinel-1 SAR ingestion, Lee despeckling, SpillUNet segmentation, Platt-calibrated CNN classification ($T=1.0879$, ECE $7.57\%$), hydrodynamic drift hindcast/forecast, and Bayesian AIS vessel attribution.
 2. **Spill-Aware Route Optimization & Fuel Intelligence (Judge Feature):** Automated slick hazard boundary injection, IMO-buffered convex hull avoidance routing (+1.5 NM buffer), Admiralty cubic fuel consumption physics ($P \propto V^3$), interactive fuel indication meter, speed sensitivity elasticity, and SOLAS Chapter V / IMO Resolution A.893(21) regulatory compliance.
-3. **Reproducibility & Evidence Verification:** All 3 verification discrepancies from Phase 5 (demo script attribute error, PowerShell quote escaping in smoke tests, and WCAG accessibility scope) have been forensically documented, reconciled, and proven in [PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md).
-4. **Air-Gapped Standalone Contingency:** Complete zero-network local fallback verified in [SIH_OFFLINE_DEMO_CONTINGENCY.md](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_OFFLINE_DEMO_CONTINGENCY.md) for execution if venue connectivity drops.
+3. **Reproducibility & Evidence Verification:** All 3 verification discrepancies from Phase 5 (demo script attribute error, PowerShell quote escaping in smoke tests, and WCAG accessibility scope) have been forensically documented, reconciled, and proven in [PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md](./PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md).
+4. **Air-Gapped Standalone Contingency:** Complete zero-network local fallback verified in [SIH_OFFLINE_DEMO_CONTINGENCY.md](./SIH_OFFLINE_DEMO_CONTINGENCY.md) for execution if venue connectivity drops.
 
 ---
 
@@ -85,4 +85,4 @@ Before entering the evaluation hall:
   python -c "import urllib.request; [urllib.request.urlopen(f'https://marine-pollution-intelligence-api.onrender.com{ep}', timeout=25) for ep in ['/health', '/ready', '/api/routes/ports', '/api/routes/spills']]; print('Render Cloud Container is Warm!')"
   ```
 - [ ] Open second terminal in `backend/` and run `uvicorn app.main:app --host 127.0.0.1 --port 8000` as a silent standby mirror.
-- [ ] Have printed or secondary screen copies of [SIH_FINAL_OPERATOR_QUICKSTART.md](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_FINAL_OPERATOR_QUICKSTART.md) and [SIH_FINAL_JUDGE_DEFENSE_CHEATSHEET.md](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_FINAL_JUDGE_DEFENSE_CHEATSHEET.md).
+- [ ] Have printed or secondary screen copies of [SIH_FINAL_OPERATOR_QUICKSTART.md](./SIH_FINAL_OPERATOR_QUICKSTART.md) and [SIH_FINAL_JUDGE_DEFENSE_CHEATSHEET.md](./SIH_FINAL_JUDGE_DEFENSE_CHEATSHEET.md).
