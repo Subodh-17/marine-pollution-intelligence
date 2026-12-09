@@ -135,6 +135,7 @@ Open `http://localhost:5173` in your browser. The Vite development server automa
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) · [`DATA_PIPELINE.md`](DATA_PIPELINE.md) · [`MODEL_CARD.md`](MODEL_CARD.md)
 - [`docs/README.md`](docs/README.md) · [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) · [`backend/app/ml/README_ML_STATUS.md`](backend/app/ml/README_ML_STATUS.md)
+- [`docs/reports/historical/`](docs/reports/historical/) · [`reports/audit/`](reports/audit/) (historical phase and audit reports)
 
 ---
 

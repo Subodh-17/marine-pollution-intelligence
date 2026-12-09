@@ -22,7 +22,7 @@ The classification is designated as **READY WITH MANUAL CONTINGENCIES** because 
 
 ## 2. Resolution of Phase 5 Discrepancies Summary
 
-All three execution log and claim discrepancies identified from Phase 5 have been forensically resolved with verbatim transcript log evidence in [PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md):
+All three execution log and claim discrepancies identified from Phase 5 have been forensically resolved with verbatim transcript log evidence in [PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md](./PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md):
 
 1. **Discrepancy A (Rehearsal Exit Code 1):**
    - The backend investigation pipeline ran to completion in $384.43\text{ ms}$ (`investigation_completed`, 456 AIS records, 3 ranked vessels).
@@ -90,8 +90,8 @@ Arrange 4 clean tabs and press `F11` for fullscreen presentation mode:
 
 ### Action 5: Print or Position Rapid Defense Cheatsheets
 Place physical copies or secondary laptop displays of:
-- [SIH_FINAL_OPERATOR_QUICKSTART.md](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_FINAL_OPERATOR_QUICKSTART.md) — Timed 5-minute cue card for Speaker 1 and Speaker 2.
-- [SIH_FINAL_JUDGE_DEFENSE_CHEATSHEET.md](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_FINAL_JUDGE_DEFENSE_CHEATSHEET.md) — 10 rapid-fire answers for jury Q&A.
+- [SIH_FINAL_OPERATOR_QUICKSTART.md](./SIH_FINAL_OPERATOR_QUICKSTART.md) — Timed 5-minute cue card for Speaker 1 and Speaker 2.
+- [SIH_FINAL_JUDGE_DEFENSE_CHEATSHEET.md](./SIH_FINAL_JUDGE_DEFENSE_CHEATSHEET.md) — 10 rapid-fire answers for jury Q&A.
 
 ---
 
@@ -101,17 +101,17 @@ The complete Phase 6 competition handover package is indexed below:
 
 | # | Document | Primary Role |
 |---|---|---|
-| **1** | [PHASE_6_FINAL_COMPETITION_HANDOVER_REPORT.md](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/PHASE_6_FINAL_COMPETITION_HANDOVER_REPORT.md) | Master release verdict, status, and manual contingency actions |
-| **2** | [PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md) | Forensic resolution of Phase 5 execution logs and claim bounds |
-| **3** | [SIH_OFFLINE_DEMO_CONTINGENCY.md](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_OFFLINE_DEMO_CONTINGENCY.md) | Air-gapped startup procedures, asset inventories, and tile pre-caching |
-| **4** | [SIH_FINAL_OPERATOR_QUICKSTART.md](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_FINAL_OPERATOR_QUICKSTART.md) | Minute-by-minute speaking cues and screen operator guide |
-| **5** | [SIH_FINAL_SYSTEM_ARCHITECTURE.md](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_FINAL_SYSTEM_ARCHITECTURE.md) | End-to-end technical blueprint covering SAR, DL, drift, AIS, routing, and fuel |
-| **6** | [SIH_FINAL_MODEL_METRICS_CHEATSHEET.md](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_FINAL_MODEL_METRICS_CHEATSHEET.md) | Complete defensible metrics cheat sheet (79.33% ONNX, 91.23% F1, etc.) |
-| **7** | [SIH_FINAL_JUDGE_DEFENSE_CHEATSHEET.md](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_FINAL_JUDGE_DEFENSE_CHEATSHEET.md) | 10 rapid-fire 30-second defenses for jury cross-examination |
-| **8** | [SIH_FINAL_RELEASE_HANDOVER.md](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_FINAL_RELEASE_HANDOVER.md) | Official software release sign-off and baseline freeze confirmation |
-| **9** | [SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md) | Full spoken presentation narrative (rehearsed at 4m 35s) |
-| **10**| [SIH_LIVE_DEMO_RUNBOOK.md](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_LIVE_DEMO_RUNBOOK.md) | Complete 24-step click-by-click operational runbook |
-| **11**| [SIH_DEMO_DATA_MANIFEST.md](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_DEMO_DATA_MANIFEST.md) | Provenance manifest of SAR scenes, vessel profiles, and ports |
+| **1** | [PHASE_6_FINAL_COMPETITION_HANDOVER_REPORT.md](./PHASE_6_FINAL_COMPETITION_HANDOVER_REPORT.md) | Master release verdict, status, and manual contingency actions |
+| **2** | [PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md](./PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md) | Forensic resolution of Phase 5 execution logs and claim bounds |
+| **3** | [SIH_OFFLINE_DEMO_CONTINGENCY.md](./SIH_OFFLINE_DEMO_CONTINGENCY.md) | Air-gapped startup procedures, asset inventories, and tile pre-caching |
+| **4** | [SIH_FINAL_OPERATOR_QUICKSTART.md](./SIH_FINAL_OPERATOR_QUICKSTART.md) | Minute-by-minute speaking cues and screen operator guide |
+| **5** | [SIH_FINAL_SYSTEM_ARCHITECTURE.md](./SIH_FINAL_SYSTEM_ARCHITECTURE.md) | End-to-end technical blueprint covering SAR, DL, drift, AIS, routing, and fuel |
+| **6** | [SIH_FINAL_MODEL_METRICS_CHEATSHEET.md](./SIH_FINAL_MODEL_METRICS_CHEATSHEET.md) | Complete defensible metrics cheat sheet (79.33% ONNX, 91.23% F1, etc.) |
+| **7** | [SIH_FINAL_JUDGE_DEFENSE_CHEATSHEET.md](./SIH_FINAL_JUDGE_DEFENSE_CHEATSHEET.md) | 10 rapid-fire 30-second defenses for jury cross-examination |
+| **8** | [SIH_FINAL_RELEASE_HANDOVER.md](./SIH_FINAL_RELEASE_HANDOVER.md) | Official software release sign-off and baseline freeze confirmation |
+| **9** | [SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md](./SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md) | Full spoken presentation narrative (rehearsed at 4m 35s) |
+| **10**| [SIH_LIVE_DEMO_RUNBOOK.md](./SIH_LIVE_DEMO_RUNBOOK.md) | Complete 24-step click-by-click operational runbook |
+| **11**| [SIH_DEMO_DATA_MANIFEST.md](./SIH_DEMO_DATA_MANIFEST.md) | Provenance manifest of SAR scenes, vessel profiles, and ports |
 
 ---
 
