@@ -15,8 +15,8 @@ An intuitive, dark/light nautical console interface ties the entire investigatio
 
 ## Live Deployments & Status
 
-- **Web Application (Vercel — `200 OK`):** [https://marine-pollution-intelligence-sih.vercel.app](https://marine-pollution-intelligence-sih.vercel.app)
-- **API Backend (Render — timed out on `2026-12-07` probe):** `https://marine-pollution-intelligence-api.onrender.com` (`/health` timed out after `25s`; service unavailable/sleeping pending separate deployment review)
+- **Web Application (Vercel — `200 OK` on `2026-12-12` probe):** [https://marine-pollution-intelligence-sih.vercel.app](https://marine-pollution-intelligence-sih.vercel.app) (production deployment serves `main` @ `91b92a4`)
+- **API Backend (Render — `200 OK` on `2026-12-12` probe):** `https://marine-pollution-intelligence-api.onrender.com` (`/ready` reports `ready` with `database: ok`; live Render deploy `dep-dcejfimgekts73c3eu2g` serves `main` @ `91b92a4`; free-tier instance sleeps when idle, so the first request can take ~30 s)
 - **Canonical Repository:** [https://github.com/Subodh-17/marine-pollution-intelligence](https://github.com/Subodh-17/marine-pollution-intelligence)
 - **Authentication Caveat:** `AUTH_ENABLED` defaults to `false` on `main` (`backend/app/config.py`) and `render.yaml` for demo convenience; do not expose to untrusted traffic without enabling JWT authentication (`AUTH_ENABLED=true`) and setting a non-default `AUTH_SECRET_KEY`.
 
