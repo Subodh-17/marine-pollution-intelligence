@@ -234,9 +234,11 @@ def load_real_scene(
         arr = np.nan_to_num(arr.astype(np.float32), nan=0.0, posinf=0.0, neginf=0.0)
 
     elif ext in (".png", ".jpg", ".jpeg", ".webp"):
+        is_8bit_mode = False
         try:
             with Image.open(path) as img:
                 orig_w, orig_h = img.size
+                is_8bit_mode = img.mode not in ("I", "I;16", "F")
                 if img.mode in ("L", "I", "I;16", "F"):
                     original_shape = (orig_h, orig_w)
                 else:
@@ -263,7 +265,7 @@ def load_real_scene(
         arr = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
 
         # Check raw 8-bit dynamic range before percentile stretching
-        if arr.size > 0 and float(arr.min()) >= 0.0 and float(arr.max()) <= 255.0:
+        if is_8bit_mode and arr.size > 0 and float(arr.min()) >= 0.0 and float(arr.max()) <= 255.0:
             p01, p99 = np.percentile(arr, [1, 99])
             raw_dynamic_range = float(p99 - p01)
             if raw_dynamic_range < 20.0:

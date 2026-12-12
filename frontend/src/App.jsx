@@ -9,6 +9,18 @@ import ProgressChecklist from './components/ProgressChecklist'
 import VesselDetailDrawer from './components/VesselDetailDrawer'
 import UploadAisModal from './components/UploadAisModal'
 import UploadSatelliteModal from './components/UploadSatelliteModal'
+import AuthLoginModal from './components/AuthLoginModal'
+import PersistenceBanner from './components/PersistenceBanner'
+import {
+  clearAuthSession,
+  getAuthGeneration,
+  getAuthRequired,
+  getAuthToken,
+  getAuthUsername,
+  subscribeAuthRequired,
+  subscribeAuthRequiredState,
+  subscribeAuthToken,
+} from './lib/auth'
 import DashboardTab from './components/tabs/DashboardTab'
 import SatelliteTab from './components/tabs/SatelliteTab'
 import AisTab from './components/tabs/AisTab'
@@ -27,6 +39,14 @@ import api from './api'
 // only ever a generic string.
 function extractErrorDetail(e, fallback) {
   const detail = e?.response?.data?.detail
+  if (e?.response?.status === 429) {
+    const retryAfter = e?.response?.headers?.['retry-after'] || e?.response?.headers?.['Retry-After']
+    const waitHint = retryAfter ? ` Retry after ${retryAfter}s.` : ' Please wait briefly and retry.'
+    const base = typeof detail === 'string' && detail.trim()
+      ? detail
+      : 'Server inference capacity is currently busy (HTTP 429).'
+    return `${base}${waitHint}`
+  }
   if (typeof detail === 'string' && detail.trim()) return detail
   const message = e?.response?.data?.message
   if (typeof message === 'string' && message.trim()) return message
@@ -37,13 +57,69 @@ function extractErrorDetail(e, fallback) {
       : 'the backend may be waking up or retrieving live data — please retry'
     return `${fallback} (Request timed out — ${tip})`
   }
-  if (e?.response?.status === 502 || e?.response?.status === 504) {
+  if (e?.response?.status === 504) {
+    return `${fallback} (Processing exceeded server timeout — HTTP 504)`
+  }
+  if (e?.response?.status === 502) {
     return `${fallback} (Backend gateway waking up - please retry in a few moments)`
   }
   if (e?.message && (e.message === 'Network Error' || e.code === 'ERR_NETWORK')) {
     return `${fallback} (Could not reach backend server — connection failed)`
   }
   return fallback
+}
+
+function derivePersistenceState(inv, activeJob, running) {
+  if (activeJob) {
+    return {
+      kind: 'job',
+      title: activeJob.status === 'committing'
+        ? 'Finalizing saved investigation'
+        : 'Background analysis in progress',
+      message: `Stage: ${activeJob.progress_stage || activeJob.status || 'running'}`,
+      investigationId: activeJob.result_investigation_id || null,
+      canRefreshFromDb: false,
+    }
+  }
+  if (running) return null
+  if (!inv) return null
+  if (inv.cache_reconciliation_incomplete) {
+    return {
+      kind: 'warning',
+      title: 'Saved in database — refresh recommended',
+      message: inv.persistence_warning || 'Investigation changes were saved to SQLite, but in-memory cache synchronization did not complete.',
+      investigationId: inv.id,
+      canRefreshFromDb: true,
+    }
+  }
+  if (inv.persisted === false) {
+    return {
+      kind: 'warning',
+      title: 'Session-only result (not persisted)',
+      message: inv.persistence_warning || 'Database storage is disabled or read-only; this investigation exists in server memory only.',
+      investigationId: inv.id,
+      canRefreshFromDb: false,
+    }
+  }
+  if (inv.persistence_warning) {
+    return {
+      kind: 'warning',
+      title: 'Persistence notice',
+      message: inv.persistence_warning,
+      investigationId: inv.id,
+      canRefreshFromDb: Boolean(inv.id),
+    }
+  }
+  if (inv.persisted === true) {
+    return {
+      kind: 'saved',
+      title: 'Saved cleanly',
+      message: `Investigation #${inv.id} is committed to durable storage.`,
+      investigationId: inv.id,
+      canRefreshFromDb: false,
+    }
+  }
+  return null
 }
 
 // Persists only the investigation id (never the investigation payload
@@ -55,6 +131,7 @@ function extractErrorDetail(e, fallback) {
 // same tab but does not quietly resurrect a days-old investigation the
 // next time the app is opened, and it never leaks across tabs/devices.
 const ACTIVE_INVESTIGATION_KEY = 'mpi_active_investigation_id'
+const ACTIVE_OPERATION_KEY = 'mpi_active_operation_id'
 
 function readStoredInvestigationId() {
   try {
@@ -75,6 +152,23 @@ function storeInvestigationId(id) {
   }
 }
 
+function readStoredOperationId() {
+  try {
+    return window.sessionStorage.getItem(ACTIVE_OPERATION_KEY)
+  } catch {
+    return null
+  }
+}
+
+function storeOperationId(id) {
+  try {
+    if (id) window.sessionStorage.setItem(ACTIVE_OPERATION_KEY, id)
+    else window.sessionStorage.removeItem(ACTIVE_OPERATION_KEY)
+  } catch {
+    /* best-effort only */
+  }
+}
+
 export default function App() {
   const [investigation, setInvestigation] = useState(null)
   const [activeTab, setActiveTab] = useState(getInitialTabFromLocation)
@@ -84,11 +178,24 @@ export default function App() {
   const [selectedMmsi, setSelectedMmsi] = useState(null)
   const [showUpload, setShowUpload] = useState(false)
   const [showSatelliteUpload, setShowSatelliteUpload] = useState(false)
+  const [showAuthModal, setShowAuthModal] = useState(false)
+  const [authToken, setAuthTokenState] = useState(() => getAuthToken())
+  const [authRequired, setAuthRequiredState] = useState(() => getAuthRequired())
+  const authUsername = authToken ? (getAuthUsername() || 'authenticated') : null
   const [error, setError] = useState(null)
   const [canRetry, setCanRetry] = useState(false)
+  const [activeJob, setActiveJob] = useState(null)
+  const [persistenceOverride, setPersistenceOverride] = useState(null)
+  const [syncingPersistence, setSyncingPersistence] = useState(false)
+  const [dismissedBannerId, setDismissedBannerId] = useState(null)
   const retryRef = useRef(null)
-  const [restoring, setRestoring] = useState(() => !!readStoredInvestigationId())
+  const activeInvestigationIdRef = useRef(null)
+  const [restoring, setRestoring] = useState(() => !!(readStoredInvestigationId() || readStoredOperationId()))
   const timerRef = useRef(null)
+
+  useEffect(() => {
+    activeInvestigationIdRef.current = investigation?.id ?? null
+  }, [investigation?.id])
 
   // Workstream B: Synchronizes browser address bar with client activeTab
   // so deep-links, browser navigation, and refresh preserve the current view.
@@ -110,35 +217,199 @@ export default function App() {
   const runCustomAisInFlightRef = useRef(false)
   const satelliteUploadInFlightRef = useRef(false)
 
-  // Restore-on-refresh: runs once on mount only. Deliberately silent on
-  // failure (expired/unknown id, backend restarted with DATABASE_ENABLED=
-  // false, auth enabled without a token) - a stale local pointer to a
-  // gone investigation is not something the user did wrong, so it is
-  // cleared quietly and the app falls back to the normal empty state
-  // rather than surfacing an error banner for it.
-  useEffect(() => {
-    const storedId = readStoredInvestigationId()
-    if (!storedId) return
-    let cancelled = false
-    api.getInvestigation(storedId)
-      .then((inv) => {
-        if (cancelled) return
-        setInvestigation(inv)
-      })
-      .catch(() => {
-        if (cancelled) return
-        storeInvestigationId(null)
-      })
-      .finally(() => {
-        if (!cancelled) setRestoring(false)
-      })
-    return () => { cancelled = true }
+  const resolveOperationIfPending = useCallback(async (payload, startGen) => {
+    const isOpShape = Boolean(
+      payload &&
+      !payload.candidates &&
+      (payload.job_type || payload.operation_id || payload.operation_type || payload.status_url)
+    )
+    if (isOpShape && payload.result_investigation_id) {
+      storeOperationId(null)
+      return api.getInvestigation(payload.result_investigation_id)
+    }
+
+    const isOpHandle = Boolean(
+      isOpShape &&
+      ['queued', 'running', 'cancellation_requested', 'committing'].includes(payload.status)
+    )
+    if (!isOpHandle) {
+      if (isOpShape) {
+        storeOperationId(null)
+        throw {
+          response: {
+            data: { detail: payload.error || 'Analysis operation could not complete cleanly.' },
+          },
+        }
+      }
+      return payload
+    }
+
+    const opId = payload.operation_id || payload.id
+    storeOperationId(opId)
+    setActiveJob(payload)
+    const startTime = Date.now()
+    const maxWaitMs = 300000
+    let op = payload
+    const seenStages = new Set()
+    const liveSteps = []
+
+    const stageDescriptions = {
+      real_satellite_scene_loaded: 'Load real satellite SAR scene',
+      sar_preprocessing_completed: 'Preprocessing (Lee speckle filter & normalization)',
+      oil_slick_detected: 'Dark-spot detection & morphological segmentation',
+      slick_geometry_calculated: 'Slick geometry & physical dimensions derived',
+      environmental_conditions_loaded: 'Metocean conditions fetched (wind & current vectors)',
+      hindcast_completed: 'Lagrangian drift hindcast calculated',
+      forecast_completed: 'Forward drift forecast calculated',
+      ais_fleet_filtered: 'AIS vessel fleet spatiotemporal filtering',
+      candidates_ranked: 'Attribution scoring & candidate ranking',
+      committing: 'Committing investigation to durable storage',
+    }
+
+    let consecutiveNetworkErrors = 0
+    const MAX_CONSECUTIVE_ERRORS = 5
+    const pollFn = typeof api.getOperationStatus === 'function' ? api.getOperationStatus : api.getJobStatus
+
+    while (['queued', 'running', 'cancellation_requested', 'committing'].includes(op.status)) {
+      if (getAuthGeneration() !== startGen) {
+        return null
+      }
+      if (Date.now() - startTime > maxWaitMs) {
+        throw new Error('Operation timed out after 5 minutes.')
+      }
+      await new Promise(res => setTimeout(res, 800))
+      try {
+        op = await pollFn(opId)
+        setActiveJob(op)
+        consecutiveNetworkErrors = 0
+      } catch (pollErr) {
+        consecutiveNetworkErrors += 1
+        if (consecutiveNetworkErrors >= MAX_CONSECUTIVE_ERRORS) {
+          throw pollErr
+        }
+        await new Promise(res => setTimeout(res, Math.min(1000 * consecutiveNetworkErrors, 4000)))
+        continue
+      }
+
+      if (op.progress_stage && !seenStages.has(op.progress_stage)) {
+        seenStages.add(op.progress_stage)
+        const desc = stageDescriptions[op.progress_stage] || op.progress_stage.replace(/_/g, ' ')
+        liveSteps.push(desc)
+        setProgressSteps([...liveSteps])
+        setRevealedCount(liveSteps.length)
+      }
+    }
+
+    setActiveJob(null)
+    storeOperationId(null)
+
+    if (op.result_investigation_id) {
+      return api.getInvestigation(op.result_investigation_id)
+    }
+    if (op.status === 'timed_out') {
+      throw { response: { status: 504, data: { detail: op.error || 'Investigation timed out before completion.' } } }
+    }
+    if (op.status === 'failed') {
+      throw { response: { data: { detail: op.error || 'Background analysis failed.' } } }
+    }
+    if (op.status === 'interrupted') {
+      throw { response: { data: { detail: 'Analysis was interrupted by a server restart. Please retry your investigation.' } } }
+    }
+    if (op.status === 'cancelled') {
+      throw { response: { data: { detail: 'Investigation operation was cancelled.' } } }
+    }
+    throw { response: { data: { detail: 'Unexpected operation status: ' + op.status } } }
   }, [])
+
+  // Restore-on-refresh: resumes in-flight background/committing operations first
+  // (stored separately from investigation IDs) and falls back to restoring the
+  // last committed investigation from persistent storage.
+  useEffect(() => {
+    const storedOpId = readStoredOperationId()
+    const storedInvId = readStoredInvestigationId()
+    if (!storedOpId && !storedInvId) return
+    const startGen = getAuthGeneration()
+    let cancelled = false
+
+    async function restoreSession() {
+      if (storedOpId) {
+        try {
+          const opStatus = await api.getOperationStatus(storedOpId)
+          if (cancelled || getAuthGeneration() !== startGen) return
+          const inv = await resolveOperationIfPending(opStatus, startGen)
+          if (cancelled || getAuthGeneration() !== startGen) return
+          if (inv) {
+            storeInvestigationId(inv.id)
+            setInvestigation(inv)
+            setActiveTab('dashboard')
+            return
+          }
+        } catch (opErr) {
+          if (cancelled || getAuthGeneration() !== startGen) return
+          storeOperationId(null)
+          setActiveJob(null)
+          setError(extractErrorDetail(opErr, 'Previous analysis operation was interrupted before committing.'))
+        }
+      }
+
+      if (storedInvId) {
+        try {
+          const inv = await api.getInvestigation(storedInvId)
+          if (cancelled || getAuthGeneration() !== startGen) return
+          setInvestigation(inv)
+        } catch {
+          if (cancelled || getAuthGeneration() !== startGen) return
+          storeInvestigationId(null)
+        }
+      }
+    }
+
+    restoreSession().finally(() => {
+      if (!cancelled) setRestoring(false)
+    })
+    return () => { cancelled = true }
+  }, [resolveOperationIfPending])
 
   useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current)
     }
+  }, [])
+
+  useEffect(() => {
+    const unsubModal = subscribeAuthRequired(() => {
+      setShowAuthModal(true)
+    })
+    const unsubTok = subscribeAuthToken((nextTok) => {
+      setAuthTokenState(nextTok)
+    })
+    const unsubReq = subscribeAuthRequiredState((nextReq) => {
+      setAuthRequiredState(nextReq)
+    })
+    return () => {
+      unsubModal()
+      unsubTok()
+      unsubReq()
+    }
+  }, [])
+
+  const handleSignOut = useCallback(() => {
+    api.logout?.()
+    clearAuthSession({ requireAuth: true })
+    storeInvestigationId(null)
+    storeOperationId(null)
+    activeInvestigationIdRef.current = null
+    setInvestigation(null)
+    setActiveJob(null)
+    setPersistenceOverride(null)
+    setDismissedBannerId(null)
+    setSelectedMmsi(null)
+    setProgressSteps([])
+    setRevealedCount(0)
+    setError(null)
+    setCanRetry(false)
+    setActiveTab('dashboard')
+    setShowAuthModal(true)
   }, [])
 
   const stageProgress = useCallback((inv) => {
@@ -167,153 +438,183 @@ export default function App() {
     }, 180)
   }, [])
 
-  const runDemo = useCallback(async () => {
+  const runDemo = useCallback(async ({ idempotencyKey: providedKey } = {}) => {
     if (runDemoInFlightRef.current) {
       console.warn('runDemo: analysis already in flight, ignoring duplicate call')
       return
     }
     runDemoInFlightRef.current = true
+    const idempotencyKey = providedKey || api.generateIdempotencyKey?.()
     setError(null)
     setCanRetry(false)
+    setPersistenceOverride(null)
+    setDismissedBannerId(null)
     setRunning(true)
     setProgressSteps([])
     setRevealedCount(0)
     setSelectedMmsi(null)
+    const startGen = getAuthGeneration()
     try {
-      const inv = await api.runInvestigation({ mode: 'demo' })
+      let inv = await api.runInvestigation({ mode: 'demo', idempotencyKey })
+      inv = await resolveOperationIfPending(inv, startGen)
+      if (!inv || getAuthGeneration() !== startGen) {
+        setRunning(false)
+        setActiveJob(null)
+        return
+      }
       storeInvestigationId(inv.id)
       stageProgress(inv)
     } catch (e) {
+      if (getAuthGeneration() !== startGen) {
+        setRunning(false)
+        return
+      }
       console.error(e)
+      setActiveJob(null)
       setError(extractErrorDetail(e, 'Investigation failed to run. Check that the backend API is reachable.'))
-      retryRef.current = { type: 'demo' }
+      retryRef.current = { type: 'demo', idempotencyKey }
       setCanRetry(true)
       setRunning(false)
       setProgressSteps([])
     } finally {
       runDemoInFlightRef.current = false
     }
-  }, [stageProgress])
+  }, [stageProgress, resolveOperationIfPending])
 
-  const runCustomAis = useCallback(async (file) => {
+  const runCustomAis = useCallback(async (file, { idempotencyKey: providedKey } = {}) => {
     if (runCustomAisInFlightRef.current) {
       console.warn('runCustomAis: analysis already in flight, ignoring duplicate call')
       return
     }
     runCustomAisInFlightRef.current = true
+    const idempotencyKey = providedKey || api.generateIdempotencyKey?.()
     setError(null)
     setCanRetry(false)
+    setPersistenceOverride(null)
+    setDismissedBannerId(null)
     setShowUpload(false)
     setRunning(true)
     setProgressSteps([])
     setRevealedCount(0)
     setSelectedMmsi(null)
+    const startGen = getAuthGeneration()
     try {
       await api.uploadAis(file)
-      const inv = await api.runInvestigation({ mode: 'custom_ais' })
+      let inv = await api.runInvestigation({ mode: 'custom_ais', idempotencyKey })
+      inv = await resolveOperationIfPending(inv, startGen)
+      if (!inv || getAuthGeneration() !== startGen) {
+        setRunning(false)
+        setActiveJob(null)
+        return
+      }
       storeInvestigationId(inv.id)
       stageProgress(inv)
     } catch (e) {
+      if (getAuthGeneration() !== startGen) {
+        setRunning(false)
+        return
+      }
       console.error(e)
+      setActiveJob(null)
       setError(extractErrorDetail(e, 'Investigation with custom AIS data failed. Check the CSV format and try again.'))
-      retryRef.current = { type: 'custom_ais', file }
+      retryRef.current = { type: 'custom_ais', file, idempotencyKey }
       setCanRetry(true)
       setRunning(false)
       setProgressSteps([])
     } finally {
       runCustomAisInFlightRef.current = false
     }
-  }, [stageProgress])
+  }, [stageProgress, resolveOperationIfPending])
 
-  const runRealSatellite = useCallback(async (file, { detector, centerLat, centerLon, sampleName } = {}) => {
+  const handleUpdateInvestigation = useCallback((nextInv) => {
+    activeInvestigationIdRef.current = nextInv?.id ?? null
+    setInvestigation(nextInv)
+    setPersistenceOverride(null)
+    setDismissedBannerId(null)
+  }, [])
+
+  const handleRefreshFromDb = useCallback(async (id) => {
+    if (!id) return
+    setSyncingPersistence(true)
+    try {
+      const fresh = await api.getInvestigation(id)
+      if (activeInvestigationIdRef.current && activeInvestigationIdRef.current !== id) {
+        return
+      }
+      setInvestigation({
+        ...fresh,
+        cache_reconciliation_incomplete: Boolean(fresh?.cache_reconciliation_incomplete),
+      })
+      setPersistenceOverride(null)
+      setDismissedBannerId(null)
+    } catch (err) {
+      if (activeInvestigationIdRef.current && activeInvestigationIdRef.current !== id) {
+        return
+      }
+      setPersistenceOverride({
+        kind: 'error',
+        title: 'Database refresh failed',
+        message: extractErrorDetail(err, 'Could not reload saved state from database.'),
+        investigationId: id,
+        canRefreshFromDb: true,
+      })
+    } finally {
+      setSyncingPersistence(false)
+    }
+  }, [])
+
+  const runRealSatellite = useCallback(async (file, { detector, centerLat, centerLon, sampleName, allowFallback, idempotencyKey: providedKey } = {}) => {
     if (satelliteUploadInFlightRef.current) {
       console.warn('runRealSatellite: upload already in flight, ignoring duplicate call')
       return
     }
     satelliteUploadInFlightRef.current = true
+    const idempotencyKey = providedKey || api.generateIdempotencyKey?.()
     setError(null)
     setCanRetry(false)
+    setPersistenceOverride(null)
+    setDismissedBannerId(null)
     setShowSatelliteUpload(false)
     setRunning(true)
     setProgressSteps([])
     setRevealedCount(0)
     setSelectedMmsi(null)
+    const effectiveAllowFallback = allowFallback ?? (detector === 'ml' ? false : undefined)
     try {
+      const startGen = getAuthGeneration()
       let inv
       if (sampleName) {
-        inv = await api.runSampleSatellite({ sampleName, detector, centerLat, centerLon, asyncJob: true })
+        inv = await api.runSampleSatellite({
+          sampleName,
+          detector,
+          centerLat,
+          centerLon,
+          asyncJob: true,
+          allowFallback: effectiveAllowFallback,
+          idempotencyKey,
+        })
       } else {
-        inv = await api.uploadSatelliteImage(file, { detector, centerLat, centerLon, asyncJob: true })
+        inv = await api.uploadSatelliteImage(file, {
+          detector,
+          centerLat,
+          centerLon,
+          asyncJob: true,
+          allowFallback: effectiveAllowFallback,
+          idempotencyKey,
+        })
+      }
+      if (getAuthGeneration() !== startGen) {
+        setRunning(false)
+        setActiveJob(null)
+        return
       }
 
-      // Check if backend returned an async background job handle
-      if (inv && inv.job_type && (inv.status === 'queued' || inv.status === 'running')) {
-        const jobId = inv.id
-        const startTime = Date.now()
-        const maxWaitMs = 300000 // 5 minutes max wait
-        let job = inv
-        const seenStages = new Set()
-        const liveSteps = []
-
-        const stageDescriptions = {
-          real_satellite_scene_loaded: 'Load real satellite SAR scene',
-          sar_preprocessing_completed: 'Preprocessing (Lee speckle filter & normalization)',
-          oil_slick_detected: 'Dark-spot detection & morphological segmentation',
-          slick_geometry_calculated: 'Slick geometry & physical dimensions derived',
-          environmental_conditions_loaded: 'Metocean conditions fetched (wind & current vectors)',
-          hindcast_completed: 'Lagrangian drift hindcast calculated',
-          forecast_completed: 'Forward drift forecast calculated',
-          ais_fleet_filtered: 'AIS vessel fleet spatiotemporal filtering',
-          candidates_ranked: 'Attribution scoring & candidate ranking',
-        }
-
-        let consecutiveNetworkErrors = 0
-        const MAX_CONSECUTIVE_ERRORS = 5
-
-        while (job.status === 'queued' || job.status === 'running') {
-          if (Date.now() - startTime > maxWaitMs) {
-            throw new Error('Satellite processing timed out after 5 minutes.')
-          }
-          await new Promise(res => setTimeout(res, 800))
-          try {
-            job = await api.getJobStatus(jobId)
-            consecutiveNetworkErrors = 0
-          } catch (pollErr) {
-            consecutiveNetworkErrors += 1
-            if (consecutiveNetworkErrors >= MAX_CONSECUTIVE_ERRORS) {
-              throw pollErr
-            }
-            console.warn('Transient polling error (' + consecutiveNetworkErrors + '/' + MAX_CONSECUTIVE_ERRORS + '), retrying...', pollErr)
-            await new Promise(res => setTimeout(res, Math.min(1000 * consecutiveNetworkErrors, 4000)))
-            continue
-          }
-
-          if (job.progress_stage && !seenStages.has(job.progress_stage)) {
-            seenStages.add(job.progress_stage)
-            const desc = stageDescriptions[job.progress_stage] || job.progress_stage.replace(/_/g, ' ')
-            liveSteps.push(desc)
-            setProgressSteps([...liveSteps])
-            setRevealedCount(liveSteps.length)
-          }
-        }
-
-        if (job.status === 'completed' && job.result_investigation_id) {
-          inv = await api.getInvestigation(job.result_investigation_id)
-        } else if (job.status === 'failed') {
-          throw { response: { data: { detail: job.error || 'Background satellite analysis failed.' } } }
-        } else if (job.status === 'interrupted') {
-          throw { response: { data: { detail: 'Analysis was interrupted by a server restart. Please retry your investigation.' } } }
-        } else if (job.status === 'cancelled') {
-          throw { response: { data: { detail: 'Investigation job was cancelled.' } } }
-        } else {
-          throw { response: { data: { detail: 'Unexpected job status: ' + job.status } } }
-        }
+      inv = await resolveOperationIfPending(inv, startGen)
+      if (!inv || getAuthGeneration() !== startGen) {
+        setRunning(false)
+        setActiveJob(null)
+        return
       }
-      // A late-but-genuine success always wins over anything shown earlier
-      // for this same attempt: error was already cleared above, and this
-      // path never runs unless the request truly succeeded, so there is no
-      // path left by which a stale failure banner and a successful current
-      // investigation could ever be visible at the same time.
       storeInvestigationId(inv.id)
       try {
         stageProgress(inv)
@@ -325,15 +626,20 @@ export default function App() {
       }
     } catch (e) {
       console.error(e)
+      setActiveJob(null)
       setError(extractErrorDetail(e, 'Investigation on the uploaded satellite image failed. Check the file format (GeoTIFF/PNG) and try again.'))
-      retryRef.current = { type: 'real_satellite', file, params: { detector, centerLat, centerLon, sampleName } }
+      retryRef.current = {
+        type: 'real_satellite',
+        file,
+        params: { detector, centerLat, centerLon, sampleName, allowFallback, idempotencyKey },
+      }
       setCanRetry(true)
       setRunning(false)
       setProgressSteps([])
     } finally {
       satelliteUploadInFlightRef.current = false
     }
-  }, [stageProgress])
+  }, [stageProgress, resolveOperationIfPending])
 
   const handleRetry = useCallback(() => {
     const action = retryRef.current
@@ -341,9 +647,9 @@ export default function App() {
     setError(null)
     setCanRetry(false)
     if (action.type === 'demo') {
-      runDemo()
+      runDemo({ idempotencyKey: action.idempotencyKey })
     } else if (action.type === 'custom_ais') {
-      runCustomAis(action.file)
+      runCustomAis(action.file, { idempotencyKey: action.idempotencyKey })
     } else if (action.type === 'real_satellite') {
       runRealSatellite(action.file, action.params)
     }
@@ -353,8 +659,18 @@ export default function App() {
     ? investigation.candidates.findIndex(c => c.mmsi === selectedMmsi)
     : -1
 
+  const currentInvId = investigation?.id ?? null
+  const scopedOverride = persistenceOverride && (!persistenceOverride.investigationId || persistenceOverride.investigationId === currentInvId)
+    ? persistenceOverride
+    : null
+  const isDismissed = Boolean(currentInvId && dismissedBannerId === currentInvId)
+  const activePersistenceBanner = activeJob
+    ? derivePersistenceState(null, activeJob, true)
+    : (scopedOverride || (isDismissed ? null : derivePersistenceState(investigation, null, running)))
+
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <Sidebar active={activeTab} onSelect={setActiveTab} enabled={!!investigation} />
       <Header
         investigationId={investigation?.id}
@@ -364,10 +680,20 @@ export default function App() {
         onUploadSatelliteClick={() => setShowSatelliteUpload(true)}
         onOpenReport={() => setActiveTab('report')}
         hasInvestigation={!!investigation}
+        authUsername={authUsername}
+        authRequired={authRequired}
+        onSignOut={handleSignOut}
+        onOpenSignIn={() => setShowAuthModal(true)}
       />
-      <main className="app-main chart-grid-bg">
+      <main id="main-content" tabIndex={-1} className="app-main chart-grid-bg">
+        <PersistenceBanner
+          persistenceState={activePersistenceBanner}
+          onRetrySync={handleRefreshFromDb}
+          syncing={syncingPersistence}
+          onDismiss={activePersistenceBanner?.kind === 'saved' && currentInvId ? () => setDismissedBannerId(currentInvId) : undefined}
+        />
         {error && (
-          <div className="caveat-note" style={{ marginBottom: 'var(--sp-4)', borderLeftColor: 'var(--signal-coral)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--sp-3)' }}>
+          <div className="caveat-note" role="alert" style={{ marginBottom: 'var(--sp-4)', borderLeftColor: 'var(--signal-coral)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--sp-3)' }}>
             <span>{error}</span>
             {canRetry && (
               <button
@@ -434,16 +760,32 @@ export default function App() {
                   onUploadAis={() => setShowUpload(true)}
                   onUploadSatellite={() => setShowSatelliteUpload(true)}
                   onSelectInvestigation={(id) => {
+                    const startGen = getAuthGeneration()
+                    setPersistenceOverride(null)
+                    setError(null)
                     api.getInvestigation(id).then(inv => {
+                      if (getAuthGeneration() !== startGen) return
                       storeInvestigationId(inv.id)
-                      setInvestigation(inv)
+                      handleUpdateInvestigation(inv)
                     }).catch(console.error)
                   }}
                 />
               )}
               {activeTab === 'satellite' && <SatelliteTab investigation={investigation} />}
               {activeTab === 'ais' && (
-                <AisTab investigation={investigation} selectedMmsi={selectedMmsi} onSelectVessel={setSelectedMmsi} />
+                <AisTab
+                  investigation={investigation}
+                  selectedMmsi={selectedMmsi}
+                  onSelectVessel={setSelectedMmsi}
+                  onUpdateInvestigation={handleUpdateInvestigation}
+                  onPersistenceError={(msg) => setPersistenceOverride({
+                    kind: 'error',
+                    title: 'Save failed',
+                    message: msg,
+                    investigationId: investigation?.id,
+                    canRefreshFromDb: Boolean(investigation?.id),
+                  })}
+                />
               )}
               {activeTab === 'ranking' && (
                 <RankingTab investigation={investigation} onSelectVessel={setSelectedMmsi} />
@@ -472,6 +814,17 @@ export default function App() {
 
       {showSatelliteUpload && (
         <UploadSatelliteModal onClose={() => setShowSatelliteUpload(false)} onSubmit={runRealSatellite} />
+      )}
+
+      {showAuthModal && (
+        <AuthLoginModal
+          onClose={() => setShowAuthModal(false)}
+          onLogin={async (username, password) => {
+            await api.login(username, password)
+            setError(null)
+            setCanRetry(false)
+          }}
+        />
       )}
     </div>
   )

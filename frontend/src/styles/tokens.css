@@ -39,11 +39,11 @@
   /* --- text --- */
   --text-primary: #e7f1f5;
   --text-secondary: #9fb6c4;
-  --text-muted: #62808f;
+  --text-muted: #8aa6b5;
 
   /* --- signal colors (vessel-track vernacular) --- */
   --signal-cyan: #3fd8c4;       /* live data / observed / general readouts */
-  --signal-cyan-dim: #1f6e63;
+  --signal-cyan-dim: #2b8c7d;
   --signal-amber: #ffb84d;      /* candidates / attention / hindcast */
   --signal-amber-dim: #8a5d24;
   --signal-coral: #ff6b5c;      /* top-priority candidate / high-severity flags */
@@ -87,30 +87,25 @@
   --bg-panel-raised: #f6f9fb;
   --bg-inset: #e9eef2;
   --border-hairline: #d7e0e7;
-  --border-strong: #aebccb;
+  --border-strong: #6c8296;
 
   /* --- text --- */
   --text-primary: #10222e;
-  --text-secondary: #44606e;
-  --text-muted: #6c8390;
+  --text-secondary: #395260;
+  --text-muted: #425966;
 
-  /* --- signal colors, deepened/saturated (not just inverted) so
-     they read correctly as text/icon/border color on a light
-     panel — the dark theme's pastel values would fail contrast
-     here. Semantic role is unchanged: cyan = observed/live, amber
-     = attention/hindcast, coral = top priority, violet = forecast,
-     green = confirmed. --- */
-  --signal-cyan: #0a7d70;
-  --signal-cyan-dim: #6ba99c;
-  --signal-amber: #a8630a;
-  --signal-amber-dim: #d9a45f;
-  --signal-coral: #c73a2b;
-  --signal-coral-dim: #e2a89f;
-  --signal-violet: #6552c4;
-  --signal-green: #1d8c46;
+  /* --- signal colors, deepened/saturated for WCAG AA (>=4.5:1 on light panels & --bg-inset) --- */
+  --signal-cyan: #076e62;
+  --signal-cyan-dim: #1c6b5e;
+  --signal-amber: #8f4f00;
+  --signal-amber-dim: #734000;
+  --signal-coral: #b52b1d;
+  --signal-coral-dim: #8a2015;
+  --signal-violet: #5843b8;
+  --signal-green: #147336;
 
-  --on-signal-amber: #17110a;
-  --on-signal-green: #f4fff6;
+  --on-signal-amber: #ffffff;
+  --on-signal-green: #ffffff;
 
   --overlay-scrim: rgba(15, 33, 46, 0.35);
   --surface-floating: rgba(255, 255, 255, 0.92);

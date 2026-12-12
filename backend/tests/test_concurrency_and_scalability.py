@@ -20,23 +20,32 @@ CLIENT = TestClient(app)
 
 class TestConcurrentApiLoad:
     def test_concurrent_investigation_requests(self):
-        """Simulates 5 concurrent users requesting demo investigations simultaneously."""
+        """Simulates 5 concurrent users requesting demo investigations simultaneously.
+
+        With Phase 6 bounded concurrency (MAX_CONCURRENT_SYNC_INFERENCE=4), up to
+        4 simultaneous sync requests are admitted cleanly (HTTP 200) and overflow
+        is cleanly load-shed with HTTP 429 + Retry-After rather than timing out or 500ing.
+        """
         def run_one(i):
             t0 = time.perf_counter()
             r = CLIENT.post("/api/spill/detect", params={"mode": "demo"})
             dt = time.perf_counter() - t0
-            assert r.status_code == 200
-            inv = r.json()
-            assert inv["id"]
-            assert inv["satellite"]["scene_classification"]["scores"]
-            return dt
+            assert r.status_code in (200, 429)
+            if r.status_code == 200:
+                inv = r.json()
+                assert inv["id"]
+                assert inv["satellite"]["scene_classification"]["scores"]
+            else:
+                assert "Retry-After" in r.headers
+            return r.status_code, dt
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
-            latencies = list(ex.map(run_one, range(5)))
+            results = list(ex.map(run_one, range(5)))
 
-        assert len(latencies) == 5
-        # Verify all requests succeeded promptly
-        assert all(dt < 10.0 for dt in latencies)
+        assert len(results) == 5
+        successes = [code for code, _ in results if code == 200]
+        assert len(successes) >= 2
+        assert all(dt < 10.0 for _, dt in results)
 
     def test_concurrent_sqlite_wal_reads_and_writes(self):
         """Verifies that WAL mode prevents database lock errors when readers and writers collide."""

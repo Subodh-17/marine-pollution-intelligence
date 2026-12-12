@@ -14,7 +14,7 @@ import { defineConfig } from 'vite'
 // listening - and fail with ECONNREFUSED, even though the backend is up
 // and `curl http://127.0.0.1:8000/...` succeeds. Using the literal IPv4
 // address here removes the DNS/address-family ambiguity entirely.
-const BACKEND_ORIGIN = 'http://127.0.0.1:8000'
+const BACKEND_ORIGIN = process.env.VITE_DEV_PROXY_TARGET || 'http://127.0.0.1:8000'
 
 export default defineConfig({
   plugins: [react()],

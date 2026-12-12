@@ -1,4 +1,6 @@
 import axios from 'axios'
+import { isProtectedApiMediaUrl, resolveImageryUrl } from './lib/mediaUrl'
+import { clearAuthSession, getAuthGeneration, getAuthToken, notifyAuthRequired, setAuthSession } from './lib/auth'
 
 // Base URL resolution:
 // - Local dev (`npm run dev`): relative '/api', proxied by Vite's dev
@@ -39,6 +41,49 @@ function apiUrl(path) {
 }
 
 const client = axios.create({ baseURL: API_BASE_URL, timeout: 30000 })
+export { client as apiClient }
+
+function _extractBearerToken(headers) {
+  if (!headers) return null
+  const raw = headers.Authorization || headers.authorization
+  if (typeof raw !== 'string') return null
+  const m = raw.match(/^Bearer\s+(.+)$/i)
+  return m ? m[1].trim() : null
+}
+
+client?.interceptors?.request?.use((config) => {
+  const token = getAuthToken()
+  const authGeneration = getAuthGeneration()
+  const rawUrl = String(config?.url || '')
+  const isCrossOriginAbsolute =
+    /^https?:\/\//i.test(rawUrl) && !isProtectedApiMediaUrl(rawUrl, API_BASE_URL)
+  if (token && !isCrossOriginAbsolute) {
+    config.headers = config.headers || {}
+    if (!config.headers.Authorization && !config.headers.authorization) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
+  }
+  config._authToken = isCrossOriginAbsolute ? null : token || null
+  config._authGeneration = authGeneration
+  return config
+})
+
+client?.interceptors?.response?.use(
+  (response) => response,
+  (error) => {
+    const cfg = error?.config || {}
+    const reqUrl = String(cfg.url || '')
+    const isAuthAttempt = reqUrl.includes('/auth/login') || reqUrl.includes('/auth/register')
+    if (error?.response?.status === 401 && !isAuthAttempt) {
+      const expected =
+        cfg._authGeneration !== undefined
+          ? { generation: cfg._authGeneration, token: cfg._authToken ?? null }
+          : { token: _extractBearerToken(cfg.headers) }
+      notifyAuthRequired('unauthorized', expected)
+    }
+    return Promise.reject(error)
+  },
+)
 
 // Dev-only diagnostics: when a request fails, log the exact URL and status
 // that failed so a "could not reach backend" error in the UI can be
@@ -73,8 +118,35 @@ if (import.meta.env.DEV) {
   )
 }
 
+function generateIdempotencyKey() {
+  if (typeof globalThis !== 'undefined' && globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID()
+  }
+  return `op-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
 export const api = {
+  generateIdempotencyKey,
+
   health: () => client.get('/health').then(r => r.data),
+
+  login: async (username, password) => {
+    const res = await client.post('/auth/login', { username, password })
+    const token = res.data?.access_token
+    if (token) setAuthSession(token, username)
+    return res.data
+  },
+
+  register: async (username, password) => {
+    const res = await client.post('/auth/register', { username, password })
+    const token = res.data?.access_token
+    if (token) setAuthSession(token, username)
+    return res.data
+  },
+
+  me: () => client.get('/auth/me').then(r => r.data),
+
+  logout: () => clearAuthSession(),
 
   getCommandCenter: () => client.get('/command-center').then(r => r.data),
 
@@ -82,9 +154,10 @@ export const api = {
 
   // Given a 75s timeout (below Render's 100s proxy threshold): allows absorbing a
   // 35-50s container cold start plus live Open-Meteo fetches (~10-15s), avoiding client aborts.
-  runInvestigation: ({ mode = 'demo', searchRadiusKm = 50, timeWindowHours = 12 } = {}) =>
+  runInvestigation: ({ mode = 'demo', searchRadiusKm = 50, timeWindowHours = 12, idempotencyKey } = {}) =>
     client.post('/spill/detect', null, {
       params: { mode, search_radius_km: searchRadiusKm, time_window_hours: timeWindowHours },
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
       timeout: 75000,
     }).then(r => r.data),
 
@@ -94,22 +167,7 @@ export const api = {
     return client.post('/ais/upload', form).then(r => r.data)
   },
 
-  // Given its own long per-request timeout (5 min), NOT the client's global
-  // 30s default: this endpoint runs the full detection -> geometry -> drift
-  // -> AIS -> attribution pipeline against a real, potentially large
-  // GeoTIFF/PNG (and, for detector='ml', a genuine PyTorch/ONNX forward
-  // pass), which has been observed taking well over 30s end to end on a
-  // real image (~128s in one recorded run) - a real, expected duration for
-  // this one endpoint, not a hung request. The previous 30s *global*
-  // timeout aborted the client side of the request well before the backend
-  // (which keeps processing regardless of the client's own abort) could
-  // finish, so the frontend reported a failure for a request that then
-  // went on to genuinely succeed server-side moments later - see App.jsx's
-  // runRealSatellite for how a request that legitimately fails (a real
-  // network error, a 4xx/5xx, or this same timeout if 5 minutes still isn't
-  // enough) is still surfaced honestly. Every other endpoint keeps the
-  // client's normal 30s timeout; only this long-running upload gets one.
-  uploadSatelliteImage: (file, { detector = 'auto', centerLat = 19.05, centerLon = 71.20, asyncJob = false, allowFallback } = {}) => {
+  uploadSatelliteImage: (file, { detector = 'auto', centerLat = 19.05, centerLon = 71.20, asyncJob = false, allowFallback, idempotencyKey } = {}) => {
     const form = new FormData()
     form.append('file', file)
     const params = { detector, center_lat: centerLat, center_lon: centerLon }
@@ -121,11 +179,12 @@ export const api = {
     }
     return client.post('/satellite/upload', form, {
       params,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
       timeout: 300000,
     }).then(r => r.data)
   },
 
-  runSampleSatellite: ({ sampleName = 'demo_oil_scene_03.tif', detector = 'auto', centerLat = 19.05, centerLon = 71.20, asyncJob = false, allowFallback } = {}) => {
+  runSampleSatellite: ({ sampleName = 'demo_oil_scene_03.tif', detector = 'auto', centerLat = 19.05, centerLon = 71.20, asyncJob = false, allowFallback, idempotencyKey } = {}) => {
     const params = { sample_name: sampleName, detector, center_lat: centerLat, center_lon: centerLon }
     if (allowFallback !== undefined) {
       params.allow_fallback = allowFallback
@@ -135,11 +194,14 @@ export const api = {
     }
     return client.post('/satellite/sample', null, {
       params,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
       timeout: 120000,
     }).then(r => r.data)
   },
 
   getJobStatus: (id) => client.get('/jobs/' + id).then(r => r.data),
+
+  getOperationStatus: (id) => client.get('/operations/' + id).then(r => r.data),
 
   getSampleScenes: () => client.get('/satellite/samples').then(r => r.data),
 
@@ -172,6 +234,16 @@ export const api = {
   reportPdfUrl: (id) => apiUrl(`/report/${id}?fmt=pdf`),
 
   vesselsCsvUrl: (id) => apiUrl(`/export/${id}/vessels.csv`),
+
+  downloadReportPdf: (id) =>
+    client.get(`/report/${id}`, { params: { fmt: 'pdf' }, responseType: 'blob' }).then(r => r.data),
+
+  downloadVesselsCsv: (id) =>
+    client.get(`/export/${id}/vessels.csv`, { responseType: 'blob' }).then(r => r.data),
+
+  imageryUrl: (id, kind) => apiUrl(`/spill/${id}/imagery/${kind}`),
+
+  resolveImageryUrl: (urlOrPath) => resolveImageryUrl(urlOrPath, API_BASE_URL),
 
   getSpillPolygonGeojson: (id) => client.get(`/export/${id}/spill_polygon.geojson`).then(r => r.data),
 

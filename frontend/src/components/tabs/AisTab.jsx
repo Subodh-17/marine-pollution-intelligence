@@ -5,11 +5,12 @@ import './AisTab.css'
 
 const RANK_COLORS = ['var(--signal-coral)', 'var(--signal-amber)', 'var(--signal-cyan)', 'var(--layer-neutral)']
 
-export default function AisTab({ investigation, selectedMmsi, onSelectVessel }) {
+export default function AisTab({ investigation, selectedMmsi, onSelectVessel, onUpdateInvestigation, onPersistenceError }) {
   const [radius, setRadius] = useState(investigation.ais_summary.search_radius_km)
   const [window, setWindowH] = useState(investigation.ais_summary.time_window_hours)
   const [live, setLive] = useState(null) // { vessel_count, candidates, search_radius_km, time_window_hours }
   const [loading, setLoading] = useState(false)
+  const [filterError, setFilterError] = useState(null)
 
   const data = live || {
     candidates: investigation.candidates,
@@ -21,11 +22,34 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel }) 
 
   async function applyFilters() {
     setLoading(true)
+    setFilterError(null)
     try {
       const result = await api.reanalyzeAis(investigation.id, { searchRadiusKm: radius, timeWindowHours: window })
       setLive(result)
+      if (onUpdateInvestigation) {
+        onUpdateInvestigation(prev => prev && prev.id === investigation.id ? {
+          ...prev,
+          candidates: result.candidates ?? prev.candidates,
+          persisted: result.persisted ?? prev.persisted,
+          persistence_mode: result.persistence_mode ?? prev.persistence_mode,
+          persistence_status: result.persistence_status ?? prev.persistence_status,
+          persistence_warning: result.persistence_warning ?? null,
+          cache_reconciliation_incomplete: result.cache_reconciliation_incomplete ?? false,
+          ais_summary: {
+            ...prev.ais_summary,
+            search_radius_km: result.search_radius_km ?? radius,
+            time_window_hours: result.time_window_hours ?? window,
+            within_spatial_filter: result.within_spatial_filter ?? prev.ais_summary.within_spatial_filter,
+            unique_vessels_in_window: result.vessel_count ?? prev.ais_summary.unique_vessels_in_window,
+            excluded_vessels: result.excluded_vessels ?? prev.ais_summary.excluded_vessels,
+          },
+        } : prev)
+      }
     } catch (e) {
       console.error(e)
+      const detail = e?.response?.data?.detail || 'Could not re-analyze AIS traffic with the selected filters.'
+      setFilterError(detail)
+      onPersistenceError?.(detail)
     } finally {
       setLoading(false)
     }
@@ -43,7 +67,7 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel }) 
       <div className="section-head">
         <div>
           <span className="eyebrow">Stage 9–11 · AIS reconstruction</span>
-          <h2>AIS traffic & candidate filtering</h2>
+          <h1 className="page-title">AIS traffic & candidate filtering</h1>
         </div>
         <p>Source: {ais.ais_source}</p>
       </div>
@@ -51,17 +75,27 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel }) 
       <div className="panel" style={{ marginBottom: 'var(--sp-5)' }}>
         <div className="filter-row">
           <div className="filter-field">
-            <label>Search radius <b>{radius} km</b></label>
-            <input type="range" min="10" max="150" step="5" value={radius} onChange={e => setRadius(+e.target.value)} />
+            <label htmlFor="ais-radius-slider">Search radius <b>{radius} km</b></label>
+            <input id="ais-radius-slider" type="range" min="10" max="150" step="5" value={radius} onChange={e => setRadius(+e.target.value)} />
           </div>
           <div className="filter-field">
-            <label>Time window <b>±{window} h</b></label>
-            <input type="range" min="2" max="30" step="1" value={window} onChange={e => setWindowH(+e.target.value)} />
+            <label htmlFor="ais-window-slider">Time window <b>±{window} h</b></label>
+            <input id="ais-window-slider" type="range" min="2" max="30" step="1" value={window} onChange={e => setWindowH(+e.target.value)} />
           </div>
           <button className="btn-secondary" onClick={applyFilters} disabled={loading}>
             {loading ? 'Re-analyzing…' : 'Apply filters'}
           </button>
         </div>
+        {filterError && (
+          <p className="caveat-note" style={{ borderLeftColor: 'var(--signal-coral)', marginTop: 'var(--sp-3)', marginBottom: 0 }}>
+            {filterError}
+          </p>
+        )}
+        {!filterError && ((live?.persisted === false && live?.persistence_mode === 'memory_only') || live?.persistence_warning || investigation?.persistence_warning) && (
+          <p className="caveat-note" data-testid="ais-memory-only-warning" style={{ borderLeftColor: 'var(--signal-amber)', marginTop: 'var(--sp-3)', marginBottom: 0 }}>
+            {live?.persistence_warning || investigation?.persistence_warning || 'Persistence is disabled (DATABASE_ENABLED=false); updated AIS filters are stored in memory only.'}
+          </p>
+        )}
 
         <div className="ais-funnel">
           <div className="ais-funnel__step"><div className="n">{live ? live.total_raw_records : ais.total_raw_records}</div><div className="l">Raw pings</div></div>
@@ -79,11 +113,12 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel }) 
           investigation={mapInvestigation}
           height={440}
           defaultLayers={{ hindcast: false, forecast: false, satellite: false }}
+          legendHeadingTag="h2"
           selectedMmsi={selectedMmsi}
           onSelectVessel={onSelectVessel}
         />
         <div className="panel">
-          <h3 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 15 }}>Candidate vessels</h3>
+          <h2 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 15 }}>Candidate vessels</h2>
           {data.candidates.map((c, i) => (
             <div
               className="vessel-mini-row"
@@ -111,9 +146,9 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel }) 
       </div>
 
       <div className="panel" style={{ marginTop: 'var(--sp-5)' }}>
-        <h3 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 15 }}>
+        <h2 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 15 }}>
           Nearby vessels ruled out
-        </h3>
+        </h2>
         <p className="caveat-note" style={{ marginTop: 0 }}>
           Not every vessel in the raw AIS traffic becomes a candidate. These are the closest
           vessels the spatial/temporal filters actually excluded, and why — not just an aggregate

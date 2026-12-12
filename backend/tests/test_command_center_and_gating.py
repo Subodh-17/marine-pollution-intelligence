@@ -1,10 +1,33 @@
 """
 Tests for Command Center endpoint and API-level attribution safety gate enforcement.
 """
+from datetime import datetime, timezone
+
+import pytest
 from fastapi.testclient import TestClient
+
+from app.config import get_settings
 from app.main import app
 from app.investigation.orchestrator import _STORE, Investigation
-from datetime import datetime, timezone
+from app.persistence import db as pdb
+
+
+@pytest.fixture(autouse=True)
+def _isolated_cc_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUTH_ENABLED", "false")
+    monkeypatch.setenv("DATABASE_ENABLED", "true")
+    monkeypatch.setenv("DATABASE_MANDATORY", "false")
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "cc_gating.db"))
+    monkeypatch.setenv("ARTIFACTS_DIR", str(tmp_path / "cc_artifacts"))
+    monkeypatch.setenv("ENV_PROVIDER", "synthetic")
+    get_settings.cache_clear()
+    pdb.reset_schema_cache()
+    pdb.init_db()
+    _STORE.clear()
+    yield
+    _STORE.clear()
+    get_settings.cache_clear()
+    pdb.reset_schema_cache()
 
 
 def test_command_center_endpoint():

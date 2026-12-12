@@ -4,6 +4,8 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import './InteractiveMap.css'
 import { getProvenanceInfo } from '../lib/detectorProvenance'
+import { useAuthenticatedMedia } from '../lib/useAuthenticatedMedia'
+import { requestSignIn } from '../lib/auth'
 
 const RANK_COLORS = ['var(--signal-coral)', 'var(--signal-amber)', 'var(--signal-cyan)', 'var(--layer-neutral)']
 function colorForRank(i) { return RANK_COLORS[Math.min(i, RANK_COLORS.length - 1)] }
@@ -58,7 +60,8 @@ function pinIcon(color) {
   })
 }
 
-export default function InteractiveMap({ investigation, height = 460, defaultLayers = {}, selectedMmsi, onSelectVessel }) {
+export default function InteractiveMap({ investigation, height = 460, defaultLayers = {}, legendHeadingTag = 'h3', selectedMmsi, onSelectVessel }) {
+  const LegendHeading = legendHeadingTag
   const [layers, setLayers] = useState({
     satellite: false,
     spill: true,
@@ -76,6 +79,8 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
   // show a small, dismissable note instead of failing silently.
   const [basemapState, setBasemapState] = useState({ anyLoaded: false, anyError: false })
   const [providerIndex, setProviderIndex] = useState(0)
+  const [failedOverlayUrl, setFailedOverlayUrl] = useState(null)
+  const origMedia = useAuthenticatedMedia(investigation?.satellite?.original_image)
   // Bug fix: the failover decision below used to live entirely in React
   // state (`providerIndex` read from the enclosing render's closure inside
   // `handleTileError`). When a provider's tiles are completely unreachable
@@ -165,6 +170,9 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
         .map(p => [p.lat, p.lon])
     : []
 
+  const originalImageUrl = origMedia.src
+  const overlayUnavailable = origMedia.failed || !originalImageUrl || failedOverlayUrl === originalImageUrl
+
   const fitBounds = sceneBounds || (geo ? [[geo.centroid_lat - 0.3, geo.centroid_lon - 0.3], [geo.centroid_lat + 0.3, geo.centroid_lon + 0.3]] : null)
 
   return (
@@ -182,8 +190,13 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
         />
         {fitBounds && <FitBounds bounds={fitBounds} />}
 
-        {layers.satellite && sceneBounds && (
-          <ImageOverlay url={sat.original_image} bounds={sceneBounds} opacity={0.85} />
+        {layers.satellite && sceneBounds && originalImageUrl && !overlayUnavailable && (
+          <ImageOverlay
+            url={originalImageUrl}
+            bounds={sceneBounds}
+            opacity={0.85}
+            eventHandlers={{ error: () => setFailedOverlayUrl(originalImageUrl) }}
+          />
         )}
 
         {layers.spill && geo && geo.polygon_latlon.length > 2 && (
@@ -211,7 +224,7 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
               <Circle key={i} center={[p.lat, p.lon]} radius={(Number.isFinite(p?.uncertainty_km) && p.uncertainty_km > 0 ? p.uncertainty_km : 1) * 1000}
                 pathOptions={{ color: 'var(--signal-amber)', weight: 1, fillOpacity: 0.04, opacity: 0.35 }} />
             ))}
-            <Marker position={[origin.lat, origin.lon]} icon={pinIcon('var(--signal-amber)')}>
+            <Marker position={[origin.lat, origin.lon]} icon={pinIcon('var(--signal-amber)')} alt="Probable spill origin" title="Probable spill origin">
               <Popup>
                 <b>Probable origin</b><br />
                 {origin.timestamp}<br />
@@ -260,6 +273,8 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
               )}
               {line.length > 0 && (
                 <Marker position={line[line.length - 1]} icon={pinIcon(color)}
+                  alt={`Candidate vessel ${c.vessel_name || c.mmsi}`}
+                  title={`#${i + 1} ${c.vessel_name || c.mmsi} (Score ${c.final_score}/100)`}
                   eventHandlers={{ click: () => onSelectVessel && onSelectVessel(c.mmsi) }}>
                   <Popup>
                     <b>#{i + 1} {c.vessel_name || c.mmsi}</b><br />
@@ -282,8 +297,22 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
         </div>
       )}
 
+      {layers.satellite && sceneBounds && overlayUnavailable && (
+        <div className="map-basemap-notice" data-testid="map-sar-raster-unavailable">
+          {origMedia.authError ? (
+            <>
+              <span>SAR raster layer requires authentication (sign in to view).</span>
+              {' '}
+              <button type="button" className="btn-secondary" onClick={requestSignIn} style={{ marginLeft: 8, padding: "2px 8px" }}>Sign in</button>
+            </>
+          ) : (
+            'SAR raster layer unavailable (image artifact missing or evicted) — slick polygon and drift overlays remain active.'
+          )}
+        </div>
+      )}
+
       <div className="map-legend">
-        <h4>Layers</h4>
+        <LegendHeading>Layers</LegendHeading>
         <label><input type="checkbox" checked={layers.satellite} onChange={() => toggle('satellite')} /><span className="map-legend__swatch" style={{ background: 'var(--layer-neutral)' }} />SAR scene</label>
         <label><input type="checkbox" checked={layers.spill} onChange={() => toggle('spill')} /><span className="map-legend__swatch" style={{ background: 'var(--signal-coral)' }} />Slick + centroid</label>
         <label><input type="checkbox" checked={layers.hindcast} onChange={() => toggle('hindcast')} /><span className="map-legend__swatch" style={{ background: 'var(--signal-amber)' }} />Hindcast + origin</label>

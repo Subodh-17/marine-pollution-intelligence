@@ -156,7 +156,7 @@ class OnnxBackend:
         path = os.path.join(self.checkpoint_dir, MANIFEST_FILENAME)
         if not os.path.exists(path):
             self.load_errors.append(
-                f"{MANIFEST_FILENAME} not found in {self.checkpoint_dir} - refusing to load "
+                f"{MANIFEST_FILENAME} not found in checkpoint directory - refusing to load "
                 "ONNX models whose training provenance cannot be established. Run "
                 "`python -m app.ml.export_onnx` (needs PyTorch, offline/local) to produce it."
             )
@@ -178,7 +178,7 @@ class OnnxBackend:
         try:
             onnx_path = os.path.join(self.checkpoint_dir, filename)
             if not os.path.exists(onnx_path):
-                raise OnnxLoadError(f"{filename} not found in {self.checkpoint_dir}")
+                raise OnnxLoadError(f"{filename} not found in checkpoint directory")
 
             entry = (manifest.get("models") or {}).get(filename)
             if not isinstance(entry, dict):

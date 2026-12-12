@@ -39,6 +39,8 @@
   backdrop-filter: blur(4px);
   min-width: 168px;
 }
+.map-legend h2,
+.map-legend h3,
 .map-legend h4 {
   margin: 0 0 var(--sp-2);
   font-family: var(--font-mono);

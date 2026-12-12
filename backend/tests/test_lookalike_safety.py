@@ -116,7 +116,7 @@ class TestOrchestratorSurfacesOilStatus:
                                "demo_lookalike_scene_01.tif")
         if not os.path.exists(sample):
             pytest.skip("bundled sample SAR image not present")
-        inv = orch.run_investigation(mode="real_satellite", image_path=sample, detector="ml")
+        inv = orch.run_investigation(mode="real_satellite", image_path=sample, detector="ml", allow_fallback=True)
         sat = inv.satellite
         sc = sat["scene_classification"]
         notes_text = " ".join(sat["detection_notes"]).lower()
@@ -138,7 +138,7 @@ class TestOrchestratorSurfacesOilStatus:
                                "demo_lookalike_scene_01.tif")
         if not os.path.exists(sample):
             pytest.skip("bundled sample SAR image not present")
-        inv = orch.run_investigation(mode="real_satellite", image_path=sample, detector="ml")
+        inv = orch.run_investigation(mode="real_satellite", image_path=sample, detector="ml", allow_fallback=True)
         sat = inv.satellite
         sc = sat.get("scene_classification")
         if sc is not None and sc["oil_status"] in ("LOOKALIKE", "NO_OIL"):

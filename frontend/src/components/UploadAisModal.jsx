@@ -1,22 +1,24 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { useDialogA11y } from '../lib/useDialogA11y'
 
 export default function UploadAisModal({ onClose, onSubmit }) {
   const fileRef = useRef(null)
+  const dialogRef = useRef(null)
   const [fileName, setFileName] = useState(null)
   const [busy, setBusy] = useState(false)
   const submittingRef = useRef(false)
 
-  useEffect(() => {
-    const onKeyDown = e => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  useDialogA11y(dialogRef, () => {
+    if (!busy) onClose()
+  })
 
   return (
     <>
-      <div className="drawer-backdrop" onClick={onClose} />
+      <div className="drawer-backdrop" onClick={() => { if (!busy) onClose() }} />
       <div
-        className="panel"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="panel modal-dialog-panel"
         role="dialog"
         aria-modal="true"
         aria-labelledby="upload-ais-title"

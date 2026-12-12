@@ -15,6 +15,35 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
+def _reset_caches_after_monkeypatch():
+    """Runs outside `monkeypatch` so cached settings and in-memory stores are
+    always cleared AFTER `monkeypatch` restores environment variables."""
+    from app.config import get_settings
+    from app.investigation import orchestrator
+    from app.login_throttle import reset_login_throttle
+    from app.ml import detector as _ml_detector
+    from app.persistence import db as _db
+
+    orchestrator._STORE.clear()
+    with orchestrator._INV_UPDATE_LOCKS_GUARD:
+        orchestrator._INV_VERSIONS.clear()
+    get_settings.cache_clear()
+    reset_login_throttle()
+    _db.reset_schema_cache()
+    if _ml_detector._engine is None or not getattr(_ml_detector._engine, "available", True) or _ml_detector._engine_initially_failed:
+        _ml_detector.reset_ml_engine()
+    yield
+    orchestrator._STORE.clear()
+    with orchestrator._INV_UPDATE_LOCKS_GUARD:
+        orchestrator._INV_VERSIONS.clear()
+    get_settings.cache_clear()
+    reset_login_throttle()
+    _db.reset_schema_cache()
+    if _ml_detector._engine is None or not getattr(_ml_detector._engine, "available", True) or _ml_detector._engine_initially_failed:
+        _ml_detector.reset_ml_engine()
+
+
+@pytest.fixture(autouse=True)
 def _isolated_database(tmp_path, monkeypatch):
     """Section 6/12: every test gets its own throwaway SQLite file under
     pytest's tmp_path, never the real backend/data/app.db a locally-running

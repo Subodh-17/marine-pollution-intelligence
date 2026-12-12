@@ -125,7 +125,7 @@ class TestMLDeterministicPipeline:
     def test_clean_sea_under_ml_mode_falls_back_and_abstains_attribution(self):
         with open(NO_OIL_SCENE, "rb") as f:
             r = client.post(
-                "/api/satellite/upload?detector=ml&center_lat=18.92&center_lon=72.825",
+                "/api/satellite/upload?detector=ml&allow_fallback=true&center_lat=18.92&center_lon=72.825",
                 files={"file": ("demo_no_oil_scene_01.tif", f, "image/tiff")},
             )
         assert r.status_code == 200
@@ -138,7 +138,7 @@ class TestMLDeterministicPipeline:
     def test_lookalike_anomaly_under_ml_mode_falls_back_and_abstains_attribution(self):
         with open(LOOKALIKE_SCENE, "rb") as f:
             r = client.post(
-                "/api/satellite/upload?detector=ml&center_lat=18.92&center_lon=72.825",
+                "/api/satellite/upload?detector=ml&allow_fallback=true&center_lat=18.92&center_lon=72.825",
                 files={"file": ("demo_lookalike_scene_01.tif", f, "image/tiff")},
             )
         assert r.status_code == 200

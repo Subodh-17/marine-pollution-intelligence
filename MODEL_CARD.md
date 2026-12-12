@@ -180,11 +180,8 @@ trained on real Sentinel-1 data and are not a validated detector (see above) —
 real inference rather than static analysis or mocks, that the existing "not validated, expect
 fallback" framing in this document was accurate.
 
-**ML → Classical fallback (hardened this pass).** Requesting `detector=ml` does not guarantee an
-ML result. `app/investigation/orchestrator.py` automatically re-runs the classical detector
-instead — tagged `detector_provenance: "CLASSICAL_DARK_SPOT_ML_FALLBACK"`, `satellite.method:
-"classical_dark_spot_ml_fallback"`, never conflated with either a genuine ML result or a plain
-user-selected classical run — whenever any of the following hold:
+**ML → Classical fallback (hardened across passes).** When `allow_fallback=true` (explicit opt-in / API query param), requesting `detector=ml` re-runs the classical detector instead — tagged `detector_provenance: "CLASSICAL_DARK_SPOT_ML_FALLBACK"`, `satellite.method: "classical_dark_spot_ml_fallback"` (`detector_used: "classical"`), never conflated with either a genuine ML result or a plain user-selected classical run — whenever any of the following hold:
+(By default on `detector=ml`, `allow_fallback=false` fails explicitly with HTTP `422` when strict ML cannot execute; `detector=auto` with `allow_fallback=true` routes dual-pol SAR to ML and single-band or ineligible scenes cleanly to classical heuristics.)
 
 - the uploaded image is not dual-polarization (the ML models require a genuine 2-channel input);
 - the ML engine is unavailable (`MLDetectorEngine.available is False` — no torch installed,

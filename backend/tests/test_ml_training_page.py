@@ -129,10 +129,9 @@ class TestTorchUnavailableFallback:
 
     @pytest.fixture(autouse=True)
     def _fresh_engine_per_test(self):
-        previous_engine = detector_module._engine
-        detector_module._engine = None
+        detector_module.reset_ml_engine()
         yield
-        detector_module._engine = previous_engine
+        detector_module.reset_ml_engine()
 
     def test_training_history_reports_unavailable_without_torch(self, monkeypatch):
         monkeypatch.setattr(detector_module, "TORCH_AVAILABLE", False)
@@ -180,10 +179,9 @@ class TestOnnxServesWithoutTorch:
 
     @pytest.fixture(autouse=True)
     def _fresh_engine_per_test(self):
-        previous_engine = detector_module._engine
-        detector_module._engine = None
+        detector_module.reset_ml_engine()
         yield
-        detector_module._engine = previous_engine
+        detector_module.reset_ml_engine()
 
     def _onnx_artifacts_present(self):
         ckpt_dir = detector_module.CHECKPOINT_DIR
