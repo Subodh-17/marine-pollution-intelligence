@@ -22,8 +22,13 @@ function fmtBytes(bytes) {
 }
 
 function fmtPct(value) {
-  if (value === null || value === undefined) return 'Not available'
-  return `${(value * 100).toFixed(2)}%`
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return 'Unavailable'
+  return `${(Number(value) * 100).toFixed(2)}%`
+}
+
+function fmtNum(value, decimals = 3) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return 'Unavailable'
+  return Number(value).toFixed(decimals)
 }
 
 function fmtDate(iso) {
@@ -147,7 +152,7 @@ export default function MlTrainingTab() {
       <div className="section-head">
         <div>
           <span className="eyebrow">Model status & provenance</span>
-          <h2>ML Training</h2>
+          <h1 className="page-title">ML Training</h1>
         </div>
         <p>Genuine backend-verified model status - never hardcoded.</p>
       </div>
@@ -178,7 +183,7 @@ export default function MlTrainingTab() {
 function DatasetStatusSection() {
   return (
     <div className="panel ml-training-grid--full">
-      <h3 className="ml-panel-title">Training data</h3>
+      <h2 className="ml-panel-title">Training data</h2>
       <p className="ml-empty-note">
         <strong>Zenodo Sentinel-1 SAR Oil Spill Dataset</strong><br/><br/>
         Used for model development and evaluation. Training data is not required for inference.
@@ -222,7 +227,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
 
         {/* Section 1: Model overview */}
         <div className="panel">
-          <h3 className="ml-panel-title">Model overview</h3>
+          <h2 className="ml-panel-title">Model overview</h2>
           <table className="ml-table">
             <tbody>
               <Row label="Model name" value={fmt(info.model_name)} />
@@ -254,7 +259,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
 
         {/* Section 3: Dataset information */}
         <div className="panel">
-          <h3 className="ml-panel-title">Dataset information</h3>
+          <h2 className="ml-panel-title">Dataset information</h2>
           <table className="ml-table">
             <tbody>
               <Row label="Dataset name" value={fmt(info.dataset_used_for_training)} />
@@ -279,12 +284,12 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
         <div className="panel ml-training-grid--full">
           {historyRes.loading && !history ? (
             <>
-              <h3 className="ml-panel-title">Training history</h3>
+              <h2 className="ml-panel-title">Training history</h2>
               <p className="ml-empty-note">Loading training history…</p>
             </>
           ) : historyRes.error && !history ? (
             <>
-              <h3 className="ml-panel-title">Training history</h3>
+              <h2 className="ml-panel-title">Training history</h2>
               <div className="ml-retry-row">
                 <p className="caveat-note">Training history could not be loaded. This does not affect model status above.</p>
                 <button className="btn-secondary" onClick={onRetryHistory}>Retry training history</button>
@@ -293,7 +298,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
           ) : isHistoryAvailable ? (
             <>
               <div className="ml-history-header">
-                <h3 className="ml-panel-title" style={{ margin: 0 }}>Training history</h3>
+                <h2 className="ml-panel-title" style={{ margin: 0 }}>Training history</h2>
                 <div className="ml-history-controls">
                   {hasComponents && (
                     <div className="ml-control-group">
@@ -365,8 +370,18 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                 </div>
                 <div className="kpi-card">
                   <div className="kpi-card__label">Held-Out Test {isClassifier ? 'Accuracy' : 'IoU'}</div>
-                  <div className="kpi-card__value" style={{ color: 'var(--signal-amber)' }}>{isClassifier ? fmtPct(activeHistory?.reported_test_accuracy ?? 0.7933) : fmtPct(0.6324)}</div>
-                  <div className="kpi-card__sub">{isClassifier ? '79.33% ONNX / 78.4% PyTorch' : 'Macro oil scenes'}</div>
+                  <div className="kpi-card__value" style={{ color: 'var(--signal-amber)' }}>
+                    {isClassifier
+                      ? fmtPct(activeHistory?.reported_test_accuracy ?? metrics?.classifier_metrics?.accuracy)
+                      : fmtPct(metrics?.oil_scene_macro?.iou)}
+                  </div>
+                  <div className="kpi-card__sub">
+                    {isClassifier
+                      ? (activeHistory?.reported_test_accuracy != null || metrics?.classifier_metrics?.accuracy != null
+                        ? 'Held-out evaluation split'
+                        : 'Evaluation accuracy unavailable')
+                      : (metrics?.oil_scene_macro?.iou != null ? 'Macro oil scenes' : 'Evaluation IoU unavailable')}
+                  </div>
                 </div>
               </div>
 
@@ -374,26 +389,20 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
               <div className="ml-history-banner">
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
                   <span className="ml-history-banner-tag">Audit Verified</span>
-                  <strong>{isClassifier ? 'SceneClassifierV2: 40 Completed Epochs (Best Checkpoint: Epoch 32)' : 'SpillUNet: 20 Completed Epochs (Best Checkpoint: Epoch 18)'}</strong>
+                  <strong>
+                    {isClassifier
+                      ? `SceneClassifierV2: ${activeHistory?.total_epochs ?? 0} Epochs (Best Checkpoint: Epoch ${activeHistory?.best_epoch ?? 'N/A'})`
+                      : `SpillUNet: ${activeHistory?.total_epochs ?? 0} Epochs (Best Checkpoint: Epoch ${activeHistory?.best_epoch ?? 'N/A'})`}
+                  </strong>
                 </div>
                 {isClassifier ? (
-                  <>
-                    <div>
-                      <strong>Total Completed Epochs:</strong> 40 genuine training epochs recorded for SceneClassifierV2 (no 60-epoch run exists in repository history). Best checkpoint was preserved at Epoch 32 (Validation Loss: 0.2106, Validation Accuracy: 92.49%, Training Accuracy: 91.67%) while training ran through all 40 epochs (Final Epoch 40: Val Loss: 0.2416, Val Accuracy: 92.23%).
-                    </div>
-                    <div style={{ marginTop: '6px' }}>
-                      <strong>Reported 79.33% / 78.44% Accuracy:</strong> Represents <em>held-out generalization test accuracy</em> on the 450 untouched Zenodo Part III scenes (357/450 ONNX Runtime CPU, 353/450 PyTorch) evaluated post-hoc using the promoted Best Checkpoint (Epoch 32). The difference from the 92.49% validation accuracy reflects genuine out-of-sample generalization across unseen SAR acquisitions.
-                    </div>
-                  </>
+                  <div>
+                    <strong>Generalization Note:</strong> Validation metrics track checkpoint selection during training, whereas held-out accuracy (when reported from an evaluation run) measures untouched Part III scenes.
+                  </div>
                 ) : (
-                  <>
-                    <div>
-                      <strong>Total Completed Epochs:</strong> 20 genuine training epochs recorded for SpillUNet. Best checkpoint was preserved at Epoch 18 (Validation Loss: 0.3286, Validation IoU: 62.94%) while training concluded at Epoch 20 (Final Val Loss: 0.3275, Val IoU: 56.51%).
-                    </div>
-                    <div style={{ marginTop: '6px' }}>
-                      <strong>Reported Test Metrics:</strong> 63.24% macro oil-scene IoU and 35.77% pixel-pooled IoU across all 29.5M pixels on the 450 held-out Zenodo Part III scenes.
-                    </div>
-                  </>
+                  <div>
+                    <strong>Segmentation Note:</strong> Macro oil-scene IoU ({fmtPct(metrics?.oil_scene_macro?.iou)}) and pixel-pooled IoU ({fmtPct(metrics?.pixel_pooled?.iou)}) reflect actual backend evaluation outputs without empty-mask inflation.
+                  </div>
                 )}
               </div>
 
@@ -514,7 +523,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
             </>
           ) : (
             <>
-              <h3 className="ml-panel-title">Training history</h3>
+              <h2 className="ml-panel-title">Training history</h2>
               <p className="ml-empty-note">{activeHistory?.reason || history?.reason || 'No training history is available.'}</p>
             </>
           )}
@@ -522,7 +531,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
 
         {/* Section 5: Validation metrics */}
         <div className="panel ml-training-grid--full">
-          <h3 className="ml-panel-title">Validation metrics</h3>
+          <h2 className="ml-panel-title">Validation metrics</h2>
           {metricsRes.loading && !metrics ? (
             <p className="ml-empty-note">Loading validation metrics…</p>
           ) : metricsRes.error && !metrics ? (
@@ -534,74 +543,77 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
             <>
               {/* Honest Metric Hierarchy (Audit §1) */}
               <div style={{ marginBottom: 'var(--sp-4)' }}>
-                <h4 style={{ fontSize: '13px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 8px 0' }}>
+                <h3 style={{ fontSize: '13px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 8px 0' }}>
                   Metric Hierarchy: Pixel-Pooled vs. Macro Scene vs. Historical
-                </h4>
+                </h3>
                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '10px', lineHeight: 1.5 }}>
-                  The headline 89.62% recall is an unweighted average where 300 empty-mask scenes received hardcoded recall = 1.0. The honest pixel-pooled recall across all 29.5M pixels is <strong>39.49%</strong>, and oil-scene mean recall is <strong>68.86%</strong>.
+                  Unweighted scene averages inflate recall when empty-mask scenes receive recall = 1.0. Honest pixel-pooled recall ({fmtPct(metrics.pixel_pooled?.recall)}) and oil-scene macro recall ({fmtPct(metrics.oil_scene_macro?.recall)}) are reported directly from backend evaluation artifacts.
                 </div>
-                <table className="ml-category-table" style={{ marginBottom: 'var(--sp-4)' }}>
-                  <thead>
-                    <tr>
-                      <th>Aggregation Methodology</th>
-                      <th>Precision</th>
-                      <th>Recall</th>
-                      <th>F1 / Dice</th>
-                      <th>IoU</th>
-                      <th>Status / Caveat</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr style={{ background: 'rgba(63, 216, 196, 0.06)' }}>
-                      <td><strong>Pixel-Pooled (All Pixels)</strong></td>
-                      <td>{fmtPct(metrics.pixel_pooled?.precision ?? 0.7915)}</td>
-                      <td style={{ color: 'var(--signal-amber)', fontWeight: 'bold' }}>{fmtPct(metrics.pixel_pooled?.recall ?? 0.3949)}</td>
-                      <td>{fmtPct(metrics.pixel_pooled?.f1 ?? 0.5269)}</td>
-                      <td>{fmtPct(metrics.pixel_pooled?.iou ?? 0.3577)}</td>
-                      <td><span className="bento-badge bento-badge--green">Honest Benchmark</span></td>
-                    </tr>
-                    <tr>
-                      <td><strong>Oil-Scene Macro Mean</strong></td>
-                      <td>{fmtPct(metrics.oil_scene_macro?.precision ?? 0.9322)}</td>
-                      <td>{fmtPct(metrics.oil_scene_macro?.recall ?? 0.6886)}</td>
-                      <td>{fmtPct(metrics.oil_scene_macro?.f1 ?? 0.7382)}</td>
-                      <td>{fmtPct(metrics.oil_scene_macro?.iou ?? 0.6324)}</td>
-                      <td><span className="bento-badge bento-badge--cyan">150 Oil Scenes</span></td>
-                    </tr>
-                    <tr style={{ opacity: 0.75 }}>
-                      <td><em>Historical All-Scene Mean</em></td>
-                      <td>{fmtPct(metrics.precision)}</td>
-                      <td>{fmtPct(metrics.recall)}</td>
-                      <td>{fmtPct(metrics.f1)}</td>
-                      <td>{fmtPct(metrics.iou)}</td>
-                      <td><span className="bento-badge bento-badge--amber">Inflated Empty-GT</span></td>
-                    </tr>
-                  </tbody>
-                </table>
+                <div className="table-scroll-wrap">
+                  <table className="ml-category-table" style={{ marginBottom: 'var(--sp-4)' }}>
+                    <thead>
+                      <tr>
+                        <th>Aggregation Methodology</th>
+                        <th>Precision</th>
+                        <th>Recall</th>
+                        <th>F1 / Dice</th>
+                        <th>IoU</th>
+                        <th>Status / Caveat</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr style={{ background: 'rgba(63, 216, 196, 0.06)' }}>
+                        <td><strong>Pixel-Pooled (All Pixels)</strong></td>
+                        <td>{fmtPct(metrics.pixel_pooled?.precision)}</td>
+                        <td style={{ color: 'var(--signal-amber)', fontWeight: 'bold' }}>{fmtPct(metrics.pixel_pooled?.recall)}</td>
+                        <td>{fmtPct(metrics.pixel_pooled?.f1)}</td>
+                        <td>{fmtPct(metrics.pixel_pooled?.iou)}</td>
+                        <td><span className="bento-badge bento-badge--green">Honest Benchmark</span></td>
+                      </tr>
+                      <tr>
+                        <td><strong>Oil-Scene Macro Mean</strong></td>
+                        <td>{fmtPct(metrics.oil_scene_macro?.precision)}</td>
+                        <td>{fmtPct(metrics.oil_scene_macro?.recall)}</td>
+                        <td>{fmtPct(metrics.oil_scene_macro?.f1)}</td>
+                        <td>{fmtPct(metrics.oil_scene_macro?.iou)}</td>
+                        <td><span className="bento-badge bento-badge--cyan">Oil Scenes Only</span></td>
+                      </tr>
+                      <tr style={{ opacity: 0.75 }}>
+                        <td><em>Historical All-Scene Mean</em></td>
+                        <td>{fmtPct(metrics.precision)}</td>
+                        <td>{fmtPct(metrics.recall)}</td>
+                        <td>{fmtPct(metrics.f1)}</td>
+                        <td>{fmtPct(metrics.iou)}</td>
+                        <td><span className="bento-badge bento-badge--amber">Inflated Empty-GT</span></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </div>
 
               {/* SceneClassifierV2 Performance Card (Audit §1 & §4) */}
               <div style={{ marginBottom: 'var(--sp-4)', background: 'var(--bg-inset)', padding: '12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-hairline)' }}>
-                <h4 style={{ fontSize: '13px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 8px 0' }}>
-                  SceneClassifierV2 Performance (450 Scenes)
-                </h4>
+                <h3 style={{ fontSize: '13px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 8px 0' }}>
+                  SceneClassifierV2 Performance
+                </h3>
                 <div className="ml-metric-grid" style={{ marginBottom: '8px' }}>
-                  <div className="kpi-card"><div className="kpi-card__label">AUROC (Oil vs Rest)</div><div className="kpi-card__value" style={{ color: 'var(--signal-green)' }}>{metrics.classifier_metrics?.auroc ?? 0.986}</div></div>
-                  <div className="kpi-card"><div className="kpi-card__label">Oil Scene Recall</div><div className="kpi-card__value">{fmtPct(metrics.classifier_metrics?.oil_recall ?? metrics.classifier_metrics?.oil_metrics?.recall ?? 0.867)}</div></div>
-                  <div className="kpi-card"><div className="kpi-card__label">False Alarm Rate</div><div className="kpi-card__value" style={{ color: 'var(--signal-cyan)' }}>{fmtPct(metrics.classifier_metrics?.false_alarm_rate ?? 0.0167)}</div><div className="kpi-card__sub">{metrics.classifier_metrics?.oil_metrics?.false_positive ?? 5} / 300 non-oil</div></div>
-                  <div className="kpi-card"><div className="kpi-card__label">Expected Calibration Error</div><div className="kpi-card__value">{metrics.classifier_metrics?.expected_calibration_error ?? metrics.classifier_metrics?.ece ?? 0.0866}</div></div>
+                  <div className="kpi-card"><div className="kpi-card__label">AUROC (Oil vs Rest)</div><div className="kpi-card__value" style={{ color: 'var(--signal-green)' }}>{fmtNum(metrics.classifier_metrics?.auroc, 3)}</div></div>
+                  <div className="kpi-card"><div className="kpi-card__label">Oil Scene Recall</div><div className="kpi-card__value">{fmtPct(metrics.classifier_metrics?.oil_recall ?? metrics.classifier_metrics?.oil_metrics?.recall)}</div></div>
+                  <div className="kpi-card"><div className="kpi-card__label">False Alarm Rate</div><div className="kpi-card__value" style={{ color: 'var(--signal-cyan)' }}>{fmtPct(metrics.classifier_metrics?.false_alarm_rate)}</div><div className="kpi-card__sub">{metrics.classifier_metrics?.oil_metrics?.false_positive != null ? `${metrics.classifier_metrics.oil_metrics.false_positive} non-oil false positives` : 'Unavailable'}</div></div>
+                  <div className="kpi-card"><div className="kpi-card__label">Expected Calibration Error</div><div className="kpi-card__value">{fmtNum(metrics.classifier_metrics?.expected_calibration_error ?? metrics.classifier_metrics?.ece, 4)}</div></div>
                 </div>
                 <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                  Three-class overall accuracy: {fmtPct(metrics.classifier_metrics?.accuracy ?? 0.7933)} (ONNX Runtime CPU) / 78.4% (PyTorch). The primary classifier confusion is Lookalike called No-Oil, which is harmless for an oil alert system.
+                  Three-class overall accuracy: {fmtPct(metrics.classifier_metrics?.accuracy ?? activeHistory?.reported_test_accuracy)}.
                 </div>
               </div>
 
               {/* Slick-Size Quartile Breakdown (Audit §2) */}
               {metrics.slick_size_quartiles && (
                 <div style={{ marginBottom: 'var(--sp-4)' }}>
-                  <h4 style={{ fontSize: '13px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 6px 0' }}>
+                  <h3 style={{ fontSize: '13px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 6px 0' }}>
                     Slick-Size Quartile Degradation (Audit §2)
-                  </h4>
+                  </h3>
+                  <div className="table-scroll-wrap">
                   <table className="ml-category-table">
                     <thead>
                       <tr>
@@ -637,6 +649,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 </div>
               )}
 
@@ -651,9 +664,10 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
 
               {metrics.per_category && (
                 <div style={{ marginTop: 'var(--sp-4)' }}>
-                  <h4 style={{ fontSize: '13px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 6px 0' }}>
+                  <h3 style={{ fontSize: '13px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 6px 0' }}>
                     Per-Category Scene Segmentation
-                  </h4>
+                  </h3>
+                  <div className="table-scroll-wrap">
                   <table className="ml-category-table">
                     <thead>
                       <tr><th>Category</th><th>Precision</th><th>Recall</th><th>F1</th><th>IoU</th><th>Scenes</th></tr>
@@ -671,6 +685,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 </div>
               )}
 
@@ -690,7 +705,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
 
         {/* Section 6: Model provenance */}
         <div className="panel">
-          <h3 className="ml-panel-title">Model provenance</h3>
+          <h2 className="ml-panel-title">Model provenance</h2>
           <table className="ml-table">
             <tbody>
               <Row label="Training source" value={fmt(info.dataset_used_for_training)} />
@@ -710,7 +725,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
 
         {/* Section 7: Limitations */}
         <div className="panel">
-          <h3 className="ml-panel-title">Limitations</h3>
+          <h2 className="ml-panel-title">Limitations</h2>
           {info.limitations && info.limitations.length > 0 ? (
             <ul className="ml-limitations-list">
               {info.limitations.map((l, i) => <li key={i}>{l}</li>)}
@@ -722,7 +737,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
 
         {/* Section 8: Real Zenodo status */}
         <div className="panel ml-training-grid--full">
-          <h3 className="ml-panel-title">Real Zenodo status</h3>
+          <h2 className="ml-panel-title">Real Zenodo status</h2>
           {isReal ? (
             <p className="ml-empty-note">
               A real Zenodo-trained checkpoint is active and verified through metadata (see Model provenance above).

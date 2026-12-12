@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useRef } from 'react'
+import { useDialogA11y } from '../lib/useDialogA11y'
 import './VesselDetailDrawer.css'
 
 function formatTimeSafe(ts) {
@@ -13,12 +14,8 @@ function formatTimeSafe(ts) {
 }
 
 export default function VesselDetailDrawer({ investigation, mmsi, rank, onClose }) {
-  useEffect(() => {
-    if (!mmsi) return undefined
-    const onKeyDown = e => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [mmsi, onClose])
+  const drawerRef = useRef(null)
+  useDialogA11y(drawerRef, onClose)
 
   if (!mmsi) return null
   const c = investigation?.candidates?.find(v => v.mmsi === mmsi)
@@ -27,7 +24,7 @@ export default function VesselDetailDrawer({ investigation, mmsi, rank, onClose 
   return (
     <>
       <div className="drawer-backdrop" onClick={onClose} />
-      <aside className="drawer" role="dialog" aria-modal="true" aria-label={`Vessel detail: ${c.vessel_name || c.mmsi}`}>
+      <aside ref={drawerRef} tabIndex={-1} className="drawer" role="dialog" aria-modal="true" aria-label={`Vessel detail: ${c.vessel_name || c.mmsi}`}>
         <button className="drawer__close" onClick={onClose} aria-label="Close">×</button>
 
         <div className="drawer__header">

@@ -39,6 +39,11 @@ class SpillAvoidanceZone(BaseModel):
     centroid_lon: Optional[float] = None
     area_km2: Optional[float] = None
     active: bool = True
+    # Set only for zones derived from an investigation: "CONFIRMED_OIL" or
+    # "PRECAUTIONARY_UNCONFIRMED" (see app/routing/spill_provider.py), plus the
+    # attribution gating status it was derived from. None for demo/custom zones.
+    hazard_basis: Optional[str] = None
+    attribution_status: Optional[str] = None
 
 
 class RouteLegResponse(BaseModel):
@@ -103,6 +108,7 @@ class RoutePlanRequest(BaseModel):
     spill_buffer_nm: float = Field(2.0, ge=0.1, le=20.0, description="Safety buffer in Nautical Miles")
     avoid_spills: bool = True
     active_spill_ids: Optional[List[str]] = None
+    investigation_id: Optional[str] = Field(None, description="Optional investigation ID to resolve slick hazard zones from")
     custom_spill_polygons: Optional[List[List[List[float]]]] = None
     bunker_price_usd_per_mt: float = Field(650.0, ge=10.0, le=5000.0, description="Bunker fuel cost in USD per MT")
 

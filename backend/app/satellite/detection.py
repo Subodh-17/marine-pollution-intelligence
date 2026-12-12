@@ -38,13 +38,29 @@ from scipy import ndimage as ndi
 from app.satellite import geometry_utils as gu
 
 
+def normalize_verdict_label(label: str | None) -> str:
+    """Canonicalizes scene classification verdicts across Oil, No-Oil ('No Oil'),
+    Lookalike, and Uncertain so consumers never split counts between spelling variants."""
+    if not label:
+        return "Uncertain"
+    cleaned = str(label).strip().lower()
+    if cleaned in ("no oil", "no-oil", "no_oil"):
+        return "No-Oil"
+    if cleaned == "oil":
+        return "Oil"
+    if cleaned == "lookalike":
+        return "Lookalike"
+    return "Uncertain"
+
+
 @dataclass
 class DetectionResult:
     mask: np.ndarray                 # bool array, True = detected slick pixel
     candidate_masks: list            # list of bool arrays, one per connected candidate before final selection
-    confidence: float                # heuristic 0-1
+    confidence: float                # heuristic 0-1 or model probability depending on detector
     method: str = "hybrid_dark_spot_morphology"
     notes: list = field(default_factory=list)
+    confidence_kind: str = "heuristic_score"
     # ---- Extended fields (clean detector interface - see Part 2) --------------
     # These mirror the `detect(image, metadata) -> DetectionResult` interface
     # described in the production-readiness brief. They are additive: every
@@ -190,7 +206,9 @@ def detect_oil_slick(
             processing_time_ms=round((time.perf_counter() - _t0) * 1000, 2),
             scene_classification={
                 "label": "No Oil",
+                "canonical_label": "No-Oil",
                 "confidence": conf,
+                "confidence_kind": "heuristic_score",
                 "probabilities": {
                     "Oil": s_oil,
                     "No-Oil": s_no_oil,
@@ -557,7 +575,9 @@ def detect_oil_slick(
 
     scene_classification = {
         "label": label,
+        "canonical_label": normalize_verdict_label(label),
         "confidence": round(confidence, 4),
+        "confidence_kind": "heuristic_score",
         "probabilities": {
             "Oil": s_oil,
             "No-Oil": s_no_oil,

@@ -530,8 +530,8 @@ class MLDetectorEngine:
                 self.load_errors.append(f"classifier: {e}")
         else:
             self.load_errors.append(
-                f"classifier checkpoint not found - looked for: "
-                f"{[os.path.join(checkpoint_dir, f) for f, _ in _CLASSIFIER_CANDIDATES]}"
+                f"classifier checkpoint not found - looked for filenames: "
+                f"{[f for f, _ in _CLASSIFIER_CANDIDATES]}"
             )
 
         if seg_path:
@@ -547,13 +547,13 @@ class MLDetectorEngine:
                 self.segmenter_checkpoint_metadata = raw if isinstance(raw, dict) else {}
                 self.segmenter_checkpoint_path = seg_path
             except Exception as e:
-                self.load_errors.append(f"segmenter: {e}")
+                self.load_errors.append(f"segmenter: {type(e).__name__}")
                 self.segmenter_checkpoint_metadata = {}
                 self.segmenter_checkpoint_path = None
         else:
             self.load_errors.append(
-                f"segmenter checkpoint not found - looked for: "
-                f"{[os.path.join(checkpoint_dir, f) for f, _ in _SEGMENTER_CANDIDATES]}"
+                f"segmenter checkpoint not found - looked for filenames: "
+                f"{[f for f, _ in _SEGMENTER_CANDIDATES]}"
             )
             self.segmenter_checkpoint_metadata = {}
             self.segmenter_checkpoint_path = None
@@ -857,15 +857,16 @@ class MLDetectorEngine:
                 try:
                     with open(eval_path) as ef:
                         eval_data = json.load(ef)
-                    result["reported_test_accuracy"] = eval_data.get("accuracy", 0.7933)
-                    result["reported_test_accuracy_pytorch"] = eval_data.get("evaluation", {}).get("pytorch_runtime_accuracy", 0.7844)
+                    eval_meta = eval_data.get("evaluation") or {}
+                    result["reported_test_accuracy"] = eval_data.get("accuracy")
+                    result["reported_test_accuracy_pytorch"] = eval_meta.get("pytorch_runtime_accuracy")
                     result["test_evaluation"] = {
-                        "dataset": eval_data.get("evaluation", {}).get("dataset", "Zenodo Sentinel-1 SAR Oil Spill Dataset Part III"),
-                        "num_test_scenes": eval_data.get("evaluation", {}).get("test_images", 450),
-                        "onnx_accuracy": eval_data.get("accuracy", 0.7933),
-                        "pytorch_accuracy": eval_data.get("evaluation", {}).get("pytorch_runtime_accuracy", 0.7844),
-                        "best_checkpoint_epoch": eval_data.get("evaluation", {}).get("checkpoint_epoch", 32),
-                        "macro_f1": eval_data.get("macro_f1", 0.7882),
+                        "dataset": eval_meta.get("dataset"),
+                        "num_test_scenes": eval_meta.get("test_images"),
+                        "onnx_accuracy": eval_data.get("accuracy"),
+                        "pytorch_accuracy": eval_meta.get("pytorch_runtime_accuracy"),
+                        "best_checkpoint_epoch": eval_meta.get("checkpoint_epoch"),
+                        "macro_f1": eval_data.get("macro_f1"),
                     }
                 except Exception:
                     pass
@@ -1037,29 +1038,89 @@ class MLDetectorEngine:
             empty["reason"] = "evaluation_report.json exists but scored zero test scenes."
             return empty
 
-        # Also load classifier Part III evaluation if available
+        # Also load classifier Part III evaluation if available (never fabricate missing values)
         clf_path = os.path.join(self.checkpoint_dir, "classifier_v2_part3_evaluation.json")
         classifier_eval = None
         if os.path.exists(clf_path):
             try:
                 with open(clf_path, "r", encoding="utf-8") as f_clf:
                     clf_data = json.load(f_clf)
-                    classifier_eval = {
-                        "accuracy": clf_data.get("accuracy"),
-                        "macro_precision": clf_data.get("macro_precision"),
-                        "macro_recall": clf_data.get("macro_recall"),
-                        "macro_f1": clf_data.get("macro_f1"),
-                        "oil_metrics": clf_data.get("metrics", {}).get("Oil"),
-                        "no_oil_metrics": clf_data.get("metrics", {}).get("No-Oil"),
-                        "lookalike_metrics": clf_data.get("metrics", {}).get("Lookalike"),
-                        "confusion_matrix": clf_data.get("confusion_matrix"),
-                        "auroc": 0.986,
-                        "oil_auroc": 0.986,
-                        "false_alarm_rate": round((clf_data.get("metrics", {}).get("Oil", {}) or {}).get("false_positive", 5) / 300.0, 4),
-                        "oil_false_alarm_rate": round((clf_data.get("metrics", {}).get("Oil", {}) or {}).get("false_positive", 5) / 300.0, 4),
-                        "expected_calibration_error": 0.0866,
-                        "runtime_note": clf_data.get("_onnx_runtime_note"),
-                    }
+                metrics_map = clf_data.get("metrics") if isinstance(clf_data.get("metrics"), dict) else {}
+                oil_m = metrics_map.get("Oil") if isinstance(metrics_map.get("Oil"), dict) else {}
+                no_oil_m = metrics_map.get("No-Oil") if isinstance(metrics_map.get("No-Oil"), dict) else {}
+                look_m = metrics_map.get("Lookalike") if isinstance(metrics_map.get("Lookalike"), dict) else {}
+                preds = clf_data.get("predictions") if isinstance(clf_data.get("predictions"), list) else []
+
+                computed_auroc = clf_data.get("auroc")
+                if computed_auroc is None and preds:
+                    try:
+                        pos_scores = [
+                            float((p.get("probabilities") or {}).get("Oil"))
+                            for p in preds
+                            if p.get("true") == "Oil" and (p.get("probabilities") or {}).get("Oil") is not None
+                        ]
+                        neg_scores = [
+                            float((p.get("probabilities") or {}).get("Oil"))
+                            for p in preds
+                            if p.get("true") != "Oil" and (p.get("probabilities") or {}).get("Oil") is not None
+                        ]
+                        if pos_scores and neg_scores:
+                            auc_sum = sum(
+                                (1.0 if ps > ns else 0.5 if ps == ns else 0.0)
+                                for ps in pos_scores
+                                for ns in neg_scores
+                            )
+                            computed_auroc = round(auc_sum / (len(pos_scores) * len(neg_scores)), 4)
+                    except Exception:
+                        computed_auroc = None
+
+                far = clf_data.get("false_alarm_rate")
+                if far is None and "false_positive" in oil_m:
+                    neg_total = (no_oil_m.get("support") or 0) + (look_m.get("support") or 0)
+                    if neg_total > 0:
+                        far = round(float(oil_m["false_positive"]) / float(neg_total), 4)
+
+                ece = clf_data.get("expected_calibration_error")
+                if ece is None and preds:
+                    try:
+                        n_bins = 10
+                        total_n = 0
+                        ece_acc = 0.0
+                        binned: list[list[tuple[float, int]]] = [[] for _ in range(n_bins)]
+                        for p in preds:
+                            probs_p = p.get("probabilities") or {}
+                            pred_lbl = p.get("predicted")
+                            if pred_lbl in probs_p:
+                                conf_p = float(probs_p[pred_lbl])
+                                b = min(n_bins - 1, max(0, int(conf_p * n_bins)))
+                                binned[b].append((conf_p, 1 if p.get("true") == pred_lbl else 0))
+                                total_n += 1
+                        if total_n > 0:
+                            for bucket in binned:
+                                if bucket:
+                                    avg_c = sum(c for c, _ in bucket) / len(bucket)
+                                    avg_a = sum(a for _, a in bucket) / len(bucket)
+                                    ece_acc += (len(bucket) / total_n) * abs(avg_a - avg_c)
+                            ece = round(ece_acc, 4)
+                    except Exception:
+                        ece = None
+
+                classifier_eval = {
+                    "accuracy": clf_data.get("accuracy"),
+                    "macro_precision": clf_data.get("macro_precision"),
+                    "macro_recall": clf_data.get("macro_recall"),
+                    "macro_f1": clf_data.get("macro_f1"),
+                    "oil_metrics": oil_m or None,
+                    "no_oil_metrics": no_oil_m or None,
+                    "lookalike_metrics": look_m or None,
+                    "confusion_matrix": clf_data.get("confusion_matrix"),
+                    "auroc": computed_auroc,
+                    "oil_auroc": clf_data.get("oil_auroc") if clf_data.get("oil_auroc") is not None else computed_auroc,
+                    "false_alarm_rate": far,
+                    "oil_false_alarm_rate": clf_data.get("oil_false_alarm_rate") if clf_data.get("oil_false_alarm_rate") is not None else far,
+                    "expected_calibration_error": ece,
+                    "runtime_note": clf_data.get("_onnx_runtime_note"),
+                }
             except Exception:
                 classifier_eval = None
 
@@ -1105,14 +1166,30 @@ class MLDetectorEngine:
 
         Thresholding stays with the caller (`> 0.5`) so postprocessing is
         shared by both runtimes rather than duplicated per backend.
+        SpillUNet applies two 2x downsampling/upsampling stages, so inputs whose
+        height or width are not divisible by 4 are edge-padded on the bottom/right
+        and cropped back to exact (H, W) after inference.
         """
+        _, h, w = stacked.shape
+        pad_h = (4 - (h % 4)) % 4
+        pad_w = (4 - (w % 4)) % 4
+        model_in = (
+            np.pad(stacked, ((0, 0), (0, pad_h), (0, pad_w)), mode="edge")
+            if (pad_h or pad_w) else stacked
+        )
+
         if self.runtime == RUNTIME_ONNX_CPU:
-            return self._onnx.run_segmenter(stacked)
-        tensor_in = torch.from_numpy(stacked).unsqueeze(0).to(self.device)
-        self.segmenter.eval()
-        with torch.no_grad():
-            seg_logit = self.segmenter(tensor_in)
-            return torch.sigmoid(seg_logit).cpu().numpy()[0, 0]
+            prob = self._onnx.run_segmenter(model_in)
+        else:
+            tensor_in = torch.from_numpy(model_in).unsqueeze(0).to(self.device)
+            self.segmenter.eval()
+            with torch.no_grad():
+                seg_logit = self.segmenter(tensor_in)
+                prob = torch.sigmoid(seg_logit).cpu().numpy()[0, 0]
+
+        if pad_h or pad_w:
+            prob = prob[:h, :w]
+        return prob
 
     def get_runtime_info(self) -> dict:
         """Honest description of HOW inference would run - never claims a
@@ -1367,9 +1444,13 @@ class MLDetectorEngine:
                 else:
                     ml_reasoning = f"Classifier top prediction ({label}, {confidence*100:.1f}%) fell below reliable classification threshold ({ML_FALLBACK_CONFIDENCE_THRESHOLD*100:.0f}%)."
 
+                from app.satellite.detection import normalize_verdict_label
+                conf_kind = "calibrated_probability" if is_calibrated else "probability"
                 scene_classification = {
                     "label": label,
+                    "canonical_label": normalize_verdict_label(label),
                     "confidence": round(confidence, 4),
+                    "confidence_kind": conf_kind,
                     "raw_confidence": round(raw_confidence, 4),
                     "calibrated_confidence": round(confidence, 4) if is_calibrated else None,
                     "is_calibrated": is_calibrated,
@@ -1480,10 +1561,16 @@ class MLDetectorEngine:
         # about the production path, which serves these same weights through
         # ONNX Runtime CPU (see app/ml/onnx_engine.py).
         runtime_tag = "onnx" if self.runtime == RUNTIME_ONNX_CPU else "pytorch"
+        result_conf_kind = (
+            scene_classification.get("confidence_kind", "probability")
+            if scene_classification is not None
+            else "mean_mask_probability"
+        )
         return DetectionResult(
             mask=mask,
             candidate_masks=[mask] if mask.sum() > 0 else [],
             confidence=round(confidence, 4),
+            confidence_kind=result_conf_kind,
             method=(
                 f"ml_real_{runtime_tag}_spillunet" if real_trained
                 else f"ml_prototype_{runtime_tag}_cnn_unet"
@@ -1520,16 +1607,55 @@ class MLDetectorEngine:
 
 _engine: Optional[MLDetectorEngine] = None
 _engine_lock = threading.Lock()
+_engine_initially_failed: bool = False
+_engine_failed_at: float | None = None
+_ENGINE_RETRY_COOLDOWN_SECONDS: float = 5.0
 
 
-def get_ml_engine() -> MLDetectorEngine:
-    """Lazy singleton - avoids loading torch/checkpoints at import time for
-    installs that never touch the ML path (keeps classical-only startup fast
-    and avoids an unnecessary torch import on machines that don't have it).
-    Thread-safe double-checked locking prevents concurrent duplicate loads."""
-    global _engine
-    if _engine is None:
+def reset_ml_engine() -> None:
+    """Clears cached ML engine singleton so callers/tests can trigger a clean reload."""
+    global _engine, _engine_initially_failed, _engine_failed_at
+    with _engine_lock:
+        _engine = None
+        _engine_initially_failed = False
+        _engine_failed_at = None
+
+
+def get_ml_engine(retry_if_unavailable: bool = False) -> MLDetectorEngine:
+    """Lazy singleton with automatic recovery after transient initial load failures.
+
+    Preserves previously-healthy singletons during monkeypatch tests, while retrying
+    failed initialization after cooldown (or when `retry_if_unavailable=True`) so a
+    recovered model directory/runtime succeeds without a process restart."""
+    global _engine, _engine_initially_failed, _engine_failed_at
+    should_reload = (
+        _engine is None
+        or (
+            _engine_initially_failed
+            and not _engine.available
+            and (
+                retry_if_unavailable
+                or (_engine_failed_at is not None and (time.monotonic() - _engine_failed_at) >= _ENGINE_RETRY_COOLDOWN_SECONDS)
+            )
+        )
+    )
+    if should_reload:
         with _engine_lock:
-            if _engine is None:
-                _engine = MLDetectorEngine()
+            now_mono = time.monotonic()
+            still_reload = (
+                _engine is None
+                or (
+                    _engine_initially_failed
+                    and not _engine.available
+                    and (
+                        retry_if_unavailable
+                        or (_engine_failed_at is not None and (now_mono - _engine_failed_at) >= _ENGINE_RETRY_COOLDOWN_SECONDS)
+                    )
+                )
+            )
+            if still_reload:
+                candidate = MLDetectorEngine()
+                _engine = candidate
+                _engine_initially_failed = not bool(candidate.available)
+                _engine_failed_at = now_mono if _engine_initially_failed else None
     return _engine

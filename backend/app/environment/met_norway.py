@@ -252,9 +252,9 @@ class MetNorwayWeatherAdapter:
             times = hourly_marine.get("time", [])
             velocities = hourly_marine.get("ocean_current_velocity", [])
             directions = hourly_marine.get("ocean_current_direction", [])
-            hour_idx = ts_utc.hour
-            if hour_idx < len(velocities) and velocities[hour_idx] is not None:
-                current_speed = float(velocities[hour_idx])
+            hour_idx = next((idx for idx, t_str in enumerate(times) if isinstance(t_str, str) and t_str.startswith(ts_utc.strftime("%Y-%m-%dT%H:"))), ts_utc.hour)
+            if 0 <= hour_idx < len(velocities) and 0 <= hour_idx < len(directions) and velocities[hour_idx] is not None and directions[hour_idx] is not None:
+                current_speed = float(velocities[hour_idx]) / (3.6 if marine_resp.get("hourly_units", {}).get("ocean_current_velocity", "km/h") == "km/h" else 1.0)
                 current_dir = float(directions[hour_idx]) % 360.0
                 current_provider = "COPERNICUS_CMEMS"
                 coverage_status = "FULL_METOCEAN"

@@ -4,6 +4,44 @@ import DataSourceIndicator from '../DataSourceIndicator'
 import InteractiveMap from '../InteractiveMap'
 import api from '../../api'
 
+function isPlainObject(v) {
+  return Boolean(v) && typeof v === 'object' && !Array.isArray(v)
+}
+
+function isValidNonNegInt(v) {
+  return typeof v === 'number' && Number.isFinite(v) && Number.isInteger(v) && v >= 0
+}
+
+function isValidPrimitiveField(v) {
+  return v == null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
+}
+
+function isValidCommandCenterPayload(data) {
+  if (!isPlainObject(data)) return false
+  const inc = data.incidents
+  if (!isPlainObject(inc)) return false
+  for (const key of ['total_investigations', 'confirmed_oil', 'lookalike_count', 'review_required']) {
+    if (!isValidNonNegInt(inc[key])) return false
+  }
+  if (inc.no_oil_count !== undefined && !isValidNonNegInt(inc.no_oil_count)) return false
+  if (inc.confirmed_oil + inc.lookalike_count + (inc.no_oil_count ?? 0) + inc.review_required > inc.total_investigations) {
+    return false
+  }
+  if (data.data_sources !== undefined && !isPlainObject(data.data_sources)) return false
+  if (data.data_sources?.persistence != null && !isPlainObject(data.data_sources.persistence)) return false
+  if (data.model_readiness !== undefined && data.model_readiness !== null && !isPlainObject(data.model_readiness)) return false
+  if (data.recent_acquisitions !== undefined) {
+    if (!Array.isArray(data.recent_acquisitions)) return false
+    for (const item of data.recent_acquisitions) {
+      if (!isPlainObject(item)) return false
+      for (const f of ['id', 'created_at', 'mode', 'detector_provenance', 'area_km2', 'slick_quartile', 'attribution_status', 'candidate_count']) {
+        if (!isValidPrimitiveField(item[f])) return false
+      }
+    }
+  }
+  return true
+}
+
 export default function DashboardTab({
   investigation,
   selectedMmsi,
@@ -13,37 +51,100 @@ export default function DashboardTab({
   onUploadSatellite,
   onSelectInvestigation,
 }) {
-  const [commandData, setCommandData] = useState(null)
+  // Global command-center statistics. Keyed by request so a refetch (new
+  // investigation or Retry) never shows the previous response as current,
+  // and a failed request never falls back to numbers made up from the
+  // currently open investigation.
+  const [reloadCount, setReloadCount] = useState(0)
+  const requestKey = `${investigation?.id ?? ''}#${reloadCount}`
+  const [ccState, setCcState] = useState({ key: null, data: null, error: null })
+  const hasCommandCenterApi = typeof api?.getCommandCenter === 'function'
 
   useEffect(() => {
     let cancelled = false
-    if (typeof api?.getCommandCenter === 'function') {
-      api.getCommandCenter()
-        .then((data) => {
-          if (!cancelled) {
-            setCommandData(data)
-          }
-        })
-        .catch((err) => {
-          console.warn('Command center stats unavailable:', err)
-        })
-    }
+    if (!hasCommandCenterApi) return undefined
+    api.getCommandCenter()
+      .then((data) => {
+        if (cancelled) return
+        // A 200 without valid incident totals (e.g. {} or { incidents: [] })
+        // is not usable as global statistics; treat it as an error instead.
+        if (!isValidCommandCenterPayload(data)) {
+          setCcState({
+            key: requestKey,
+            data: null,
+            error: {
+              kind: 'invalid',
+              status: null,
+              detail: 'The command-center response was incomplete (no incident totals).',
+            },
+          })
+          return
+        }
+        setCcState({ key: requestKey, data, error: null })
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          const detail = err?.response?.data?.detail
+          const status = err?.response?.status ?? null
+          setCcState({
+            key: requestKey,
+            data: null,
+            error: {
+              kind: status ? 'http' : 'network',
+              status,
+              detail: typeof detail === 'string' ? detail : null,
+            },
+          })
+        }
+      })
     return () => { cancelled = true }
-  }, [investigation?.id])
+  }, [requestKey, hasCommandCenterApi])
 
-  const attrStatus = investigation?.satellite?.attribution_status
+  const isCurrent = ccState.key === requestKey
+  const commandData = isCurrent ? ccState.data : null
+  const commandError = isCurrent ? ccState.error : null
+  const commandLoading = hasCommandCenterApi && !isCurrent
+  const retryCommandCenter = () => setReloadCount((n) => n + 1)
+
+  // Persistence health as reported by the backend contract
+  // (data_sources.persistence). REAL-TIME requires OPERATIONAL, durable === true,
+  // complete === true, and is_fallback !== true.
+  const persistence = commandData?.data_sources?.persistence || null
+  const persistenceStatus = typeof persistence?.status === 'string' && persistence.status ? persistence.status : null
+  const hasValidDurable = typeof persistence?.durable === 'boolean'
+  const hasValidComplete = typeof persistence?.complete === 'boolean'
+  const isPersistenceDurable = persistence?.durable === true
+  const isPersistenceComplete = persistence?.complete === true
+  const isPersistenceContradicted = (
+    persistenceStatus === 'OPERATIONAL'
+    && (persistence?.durable === false || persistence?.complete === false || persistence?.is_fallback === true)
+  )
+  const isPersistenceUnverified = (
+    persistenceStatus === 'OPERATIONAL'
+    && !isPersistenceContradicted
+    && (!hasValidDurable || !hasValidComplete)
+  )
+  const isPersistenceOperational = (
+    persistenceStatus === 'OPERATIONAL'
+    && isPersistenceDurable
+    && isPersistenceComplete
+    && persistence?.is_fallback !== true
+  )
+  // Health not reported at all (older backend): never claim REAL-TIME.
+  const persistenceUnknown = Boolean(commandData) && !persistenceStatus
+  const errorLabel = commandError
+    ? (commandError.kind === 'invalid'
+      ? 'INVALID RESPONSE'
+      : commandError.status ? `HTTP ${commandError.status}` : 'UNREACHABLE')
+    : null
+
+  // Investigation-specific (this scene only) - shown separately, never as
+  // a substitute for the global totals.
+  const attrStatus = investigation?.satellite?.attribution_gating?.status || investigation?.satellite?.attribution_status
   const oilStatus = investigation?.satellite?.scene_classification?.oil_status
-  const isOil = attrStatus === 'CONFIRMED_OIL_ATTRIBUTION' || attrStatus === 'ATTRIBUTION_PERMITTED' || oilStatus === 'LIKELY_OIL'
-  const isLookalike = attrStatus === 'ABSTAINED_LOOKALIKE' || oilStatus === 'LOOKALIKE'
-  const isNoOil = attrStatus === 'ABSTAINED_EMPTY_MASK' || attrStatus === 'ABSTAINED_NO_OIL' || oilStatus === 'NO_OIL'
 
-  const incidents = commandData?.incidents || {
-    total_investigations: investigation ? 1 : 0,
-    confirmed_oil: isOil ? 1 : 0,
-    lookalike_count: isLookalike ? 1 : 0,
-    no_oil_count: isNoOil ? 1 : 0,
-    review_required: 0,
-  }
+  const incidents = commandData?.incidents || null
+  const fmtCount = (value) => (incidents ? value : '—')
 
   const modelReadiness = commandData?.model_readiness
   const honestMetrics = modelReadiness?.honest_metrics || {}
@@ -57,7 +158,7 @@ export default function DashboardTab({
       <div className="section-head">
         <div>
           <span className="eyebrow">Coastal Surveillance & Environmental Protection</span>
-          <h2>Maritime Pollution Intelligence Command Center</h2>
+          <h1 className="page-title">Maritime Pollution Intelligence Command Center</h1>
         </div>
         <div className="header-status-strip" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
           <span className="bento-badge bento-badge--cyan">
@@ -107,13 +208,13 @@ export default function DashboardTab({
         {/* Bento Cell 1: Interactive Map (Span 8) */}
         <div className="bento-card bento-col-8" style={{ minHeight: '480px', padding: '12px' }}>
           <div className="bento-card__header">
-            <h3 className="bento-card__title">
+            <h2 className="bento-card__title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--signal-cyan)" strokeWidth="2">
                 <circle cx="12" cy="12" r="10"/>
                 <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
               </svg>
               Tactical Maritime Map
-            </h3>
+            </h2>
             <div style={{ display: 'flex', gap: '6px' }}>
               {investigation ? (
                 <span className="bento-badge bento-badge--green">LIVE INCIDENT #{investigation.id}</span>
@@ -148,9 +249,9 @@ export default function DashboardTab({
                 <path d="M12 3v18M3 12h18"/>
                 <circle cx="12" cy="12" r="4"/>
               </svg>
-              <h4 style={{ margin: '0 0 8px 0', fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
+              <h3 style={{ margin: '0 0 8px 0', fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
                 No Active Geospatial Track Loaded
-              </h4>
+              </h3>
               <p style={{ margin: '0 0 16px 0', fontSize: '13px', color: 'var(--text-secondary)', maxWidth: '420px' }}>
                 Launch a demonstration investigation or upload custom Sentinel-1 SAR imagery to render the interactive slick polygon, hindcast origin trajectory, and AIS vessel tracks.
               </p>
@@ -166,48 +267,167 @@ export default function DashboardTab({
         {/* Bento Cell 2: Surveillance Queue & Incident Stats (Span 4) */}
         <div className="bento-card bento-card--glass bento-col-4">
           <div className="bento-card__header">
-            <h3 className="bento-card__title">
+            <h2 className="bento-card__title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--signal-amber)" strokeWidth="2">
                 <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/>
                 <path d="M13.73 21a2 2 0 01-3.46 0"/>
               </svg>
               Surveillance Posture
-            </h3>
-            <span className="bento-badge bento-badge--cyan">REAL-TIME</span>
+            </h2>
+            {commandLoading ? (
+              <span className="bento-badge bento-badge--cyan">LOADING</span>
+            ) : commandError || !hasCommandCenterApi ? (
+              <span className="bento-badge bento-badge--coral">
+                {commandError?.status ? `HTTP ${commandError.status}` : commandError?.kind === 'invalid' ? 'INVALID RESPONSE' : 'UNAVAILABLE'}
+              </span>
+            ) : isPersistenceOperational ? (
+              <span className="bento-badge bento-badge--cyan">REAL-TIME</span>
+            ) : (persistenceUnknown || isPersistenceUnverified) ? (
+              <span className="bento-badge bento-badge--amber">UNKNOWN</span>
+            ) : persistenceStatus ? (
+              <span className={`bento-badge ${persistenceStatus === 'DISABLED' ? 'bento-badge--amber' : 'bento-badge--coral'}`}>
+                {isPersistenceContradicted ? 'DEGRADED' : persistenceStatus}
+              </span>
+            ) : null}
           </div>
+
+          {(commandError || !hasCommandCenterApi) && (
+            <div
+              role="alert"
+              data-testid="command-center-error"
+              className="caveat-note"
+              style={{ borderLeftColor: 'var(--signal-coral)', marginTop: 0, marginBottom: '12px' }}
+            >
+              <strong>Global dashboard statistics are unavailable</strong>
+              {commandError?.status ? ` (HTTP ${commandError.status})` : ''}.
+              {commandError?.detail ? <> {commandError.detail}</> : null}
+              {' '}The totals below are not shown rather than estimated from the open investigation.
+              {hasCommandCenterApi && (
+                <div style={{ marginTop: '8px' }}>
+                  <button type="button" className="btn-secondary" onClick={retryCommandCenter}>
+                    Retry
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {persistenceUnknown && (
+            <div
+              role="status"
+              data-testid="persistence-unknown-notice"
+              className="caveat-note"
+              style={{ borderLeftColor: 'var(--signal-amber)', marginTop: 0, marginBottom: '12px' }}
+            >
+              <strong>Persistence health not reported</strong> - the backend did not include
+              persistence status, so whether these counts are durable and complete is unknown.
+            </div>
+          )}
+
+          {persistenceStatus && !isPersistenceOperational && (
+            <div
+              role="status"
+              data-testid="persistence-notice"
+              className="caveat-note"
+              style={{
+                borderLeftColor: persistenceStatus === 'DISABLED' ? 'var(--signal-amber)' : 'var(--signal-coral)',
+                marginTop: 0,
+                marginBottom: '12px',
+              }}
+            >
+              <strong>Persistence: {persistenceStatus}</strong>
+              {persistence.backend ? ` (${persistence.backend})` : ''}
+              {' - '}
+              {persistence.fallback_reason
+                || (persistenceStatus === 'DISABLED'
+                  ? 'Database persistence is disabled; these counts come from this server process only.'
+                  : isPersistenceUnverified
+                    ? 'Persistence durability or completeness metadata is missing or invalid; health cannot be verified.'
+                    : 'Counts are not confirmed durable and complete from the database.')}
+              {(persistence.durable === false || persistence.complete === false) && (
+                <div style={{ marginTop: '4px', fontFamily: 'var(--font-mono)', fontSize: '11px' }}>
+                  {[
+                    persistence.durable === false ? 'NOT DURABLE (lost on restart)' : null,
+                    persistence.complete === false ? 'MAY BE INCOMPLETE' : null,
+                  ].filter(Boolean).join(' · ')}
+                </div>
+              )}
+            </div>
+          )}
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '16px' }}>
             <div style={{ background: 'var(--bg-inset)', padding: '12px', borderRadius: '4px', border: '1px solid var(--border-hairline)' }}>
               <div style={{ fontSize: '10px', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>TOTAL SCENES</div>
               <div style={{ fontSize: '24px', fontWeight: 'bold', fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
-                {incidents.total_investigations}
+                {fmtCount(incidents?.total_investigations)}
               </div>
             </div>
             <div style={{ background: 'var(--bg-inset)', padding: '12px', borderRadius: '4px', border: '1px solid var(--border-hairline)' }}>
               <div style={{ fontSize: '10px', fontFamily: 'var(--font-mono)', color: 'var(--signal-coral)' }}>CONFIRMED OIL</div>
               <div style={{ fontSize: '24px', fontWeight: 'bold', fontFamily: 'var(--font-display)', color: 'var(--signal-coral)' }}>
-                {incidents.confirmed_oil}
+                {fmtCount(incidents?.confirmed_oil)}
               </div>
             </div>
             <div style={{ background: 'var(--bg-inset)', padding: '12px', borderRadius: '4px', border: '1px solid var(--border-hairline)' }}>
               <div style={{ fontSize: '10px', fontFamily: 'var(--font-mono)', color: 'var(--signal-amber)' }}>LOOKALIKES</div>
               <div style={{ fontSize: '24px', fontWeight: 'bold', fontFamily: 'var(--font-display)', color: 'var(--signal-amber)' }}>
-                {incidents.lookalike_count}
+                {fmtCount(incidents?.lookalike_count)}
               </div>
             </div>
             <div style={{ background: 'var(--bg-inset)', padding: '12px', borderRadius: '4px', border: '1px solid var(--border-hairline)' }}>
               <div style={{ fontSize: '10px', fontFamily: 'var(--font-mono)', color: 'var(--signal-cyan)' }}>REVIEW QUEUE</div>
               <div style={{ fontSize: '24px', fontWeight: 'bold', fontFamily: 'var(--font-display)', color: 'var(--signal-cyan)' }}>
-                {incidents.review_required}
+                {fmtCount(incidents?.review_required)}
               </div>
             </div>
           </div>
+
+          {investigation && (
+            <div
+              data-testid="current-investigation-status"
+              style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '-8px', marginBottom: '14px', lineHeight: 1.5 }}
+            >
+              <span style={{ fontFamily: 'var(--font-mono)' }}>CURRENT INVESTIGATION ONLY</span>
+              {' '}(this scene, not included as a global total): {' '}
+              <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}>
+                {attrStatus || 'NOT_RUN'}
+                {oilStatus ? ` · ${oilStatus}` : ''}
+              </span>
+            </div>
+          )}
 
           <div style={{ borderTop: '1px solid var(--border-hairline)', paddingTop: '12px' }}>
             <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', marginBottom: '8px' }}>
               DATA INGESTION PIPELINES
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} data-testid="persistence-row">
+                <span style={{ color: 'var(--text-secondary)' }}>Investigation Database:</span>
+                <span
+                  style={{
+                    fontFamily: 'var(--font-mono)',
+                    color: isPersistenceOperational
+                      ? 'var(--signal-green)'
+                      : persistenceStatus === 'DISABLED' || persistenceStatus === 'OPERATIONAL' || commandLoading
+                        ? 'var(--signal-amber)'
+                        : 'var(--signal-coral)',
+                  }}
+                >
+                  ● {commandLoading
+                    ? 'CHECKING'
+                    : commandError
+                      ? errorLabel
+                      : isPersistenceUnverified
+                        ? 'UNKNOWN'
+                        : isPersistenceContradicted
+                          ? (persistence?.durable === false
+                            ? 'DEGRADED (NOT DURABLE)'
+                            : persistence?.is_fallback === true
+                              ? 'DEGRADED (FALLBACK)'
+                              : 'DEGRADED (INCOMPLETE)')
+                          : (persistenceStatus || 'UNKNOWN')}
+                </span>
+              </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ color: 'var(--text-secondary)' }}>Sentinel-1 SAR C-Band:</span>
                 <span style={{ color: 'var(--signal-green)', fontFamily: 'var(--font-mono)' }}>● ACTIVE</span>
@@ -253,14 +473,14 @@ export default function DashboardTab({
         {/* Bento Cell 3: Model Reliability & Honesty Metrics Card (Span 4) */}
         <div className="bento-card bento-col-4">
           <div className="bento-card__header">
-            <h3 className="bento-card__title">
+            <h2 className="bento-card__title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--signal-green)" strokeWidth="2">
                 <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
                 <line x1="8" y1="21" x2="16" y2="21"/>
                 <line x1="12" y1="17" x2="12" y2="21"/>
               </svg>
               ML Model Reliability (Audit §1 & §2)
-            </h3>
+            </h2>
             <span className="bento-badge bento-badge--green">BENCHMARKED</span>
           </div>
 
@@ -272,25 +492,25 @@ export default function DashboardTab({
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', background: 'var(--bg-inset)', borderRadius: '4px' }}>
               <span>Classifier AUROC (Oil vs Rest):</span>
               <strong style={{ color: 'var(--signal-cyan)', fontFamily: 'var(--font-mono)' }}>
-                {honestMetrics.classifier_metrics?.auroc ?? 0.986}
+                {honestMetrics.classifier_metrics?.auroc != null ? honestMetrics.classifier_metrics.auroc : 'Unavailable'}
               </strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', background: 'var(--bg-inset)', borderRadius: '4px' }}>
               <span>Oil False Alarm Rate:</span>
               <strong style={{ color: 'var(--signal-green)', fontFamily: 'var(--font-mono)' }}>
-                {honestMetrics.classifier_metrics?.false_alarm_rate ? `${(honestMetrics.classifier_metrics.false_alarm_rate * 100).toFixed(1)}% (6/300)` : '2.0% (6/300)'}
+                {honestMetrics.classifier_metrics?.false_alarm_rate != null ? `${(honestMetrics.classifier_metrics.false_alarm_rate * 100).toFixed(1)}%` : 'Unavailable'}
               </strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', background: 'var(--bg-inset)', borderRadius: '4px' }}>
               <span>Pixel-Pooled Recall (Honest):</span>
               <strong style={{ color: 'var(--signal-amber)', fontFamily: 'var(--font-mono)' }}>
-                {honestMetrics.pixel_pooled?.recall ? `${(honestMetrics.pixel_pooled.recall * 100).toFixed(1)}%` : '39.5%'}
+                {honestMetrics.pixel_pooled?.recall != null ? `${(honestMetrics.pixel_pooled.recall * 100).toFixed(1)}%` : 'Unavailable'}
               </strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', background: 'var(--bg-inset)', borderRadius: '4px' }}>
               <span>Oil-Scene Macro Recall:</span>
               <strong style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>
-                {honestMetrics.oil_scene_macro?.recall ? `${(honestMetrics.oil_scene_macro.recall * 100).toFixed(1)}%` : '68.9%'}
+                {honestMetrics.oil_scene_macro?.recall != null ? `${(honestMetrics.oil_scene_macro.recall * 100).toFixed(1)}%` : 'Unavailable'}
               </strong>
             </div>
           </div>
@@ -300,7 +520,7 @@ export default function DashboardTab({
               Q4 Large-Slick Under-segmentation
             </div>
             <div style={{ fontSize: '11px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-              Slicks &gt;11% frame hold 73% of oil pixels; segmenter pixel recall is 32.4% due to ~50px U-Net receptive field. Precision remains 99.5%.
+              Large slicks (&gt;11% frame) exhibit lower segmenter pixel recall due to ~50px U-Net receptive-field limits while precision remains conservative against false expansion.
             </div>
           </div>
         </div>
@@ -308,12 +528,12 @@ export default function DashboardTab({
         {/* Bento Cell 4: Active Spill Diagnostics & Telemetry (Span 4) */}
         <div className="bento-card bento-col-4">
           <div className="bento-card__header">
-            <h3 className="bento-card__title">
+            <h2 className="bento-card__title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--signal-coral)" strokeWidth="2">
                 <path d="M12 2.69l5.66 5.66a8 8 0 11-11.31 0z"/>
               </svg>
               Slick Characterization & Geometry
-            </h3>
+            </h2>
             {geo ? (
               <span className="bento-badge bento-badge--coral">DETECTED</span>
             ) : (
@@ -368,12 +588,12 @@ export default function DashboardTab({
         {/* Bento Cell 5: Quick Action Launcher (Span 4) */}
         <div className="bento-card bento-col-4">
           <div className="bento-card__header">
-            <h3 className="bento-card__title">
+            <h2 className="bento-card__title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--signal-cyan)" strokeWidth="2">
                 <polygon points="5 3 19 12 5 21 5 3"/>
               </svg>
               Mission Operations
-            </h3>
+            </h2>
             <span className="bento-badge bento-badge--cyan">INTERACTIVE</span>
           </div>
 
@@ -417,18 +637,42 @@ export default function DashboardTab({
         {/* Bento Cell 6: Recent Satellite Acquisitions & Incident Stream (Span 12) */}
         <div className="bento-card bento-col-12">
           <div className="bento-card__header">
-            <h3 className="bento-card__title">
+            <h2 className="bento-card__title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--signal-cyan)" strokeWidth="2">
                 <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
               </svg>
               Recent Satellite Acquisitions & Incident Log
-            </h3>
-            <span className="bento-badge bento-badge--cyan">
-              {commandData?.recent_acquisitions?.length ?? 0} LOGGED INCIDENTS
-            </span>
+            </h2>
+            {commandData ? (
+              <span className="bento-badge bento-badge--cyan">
+                {commandData.recent_acquisitions?.length ?? 0} LOGGED INCIDENTS
+              </span>
+            ) : (
+              <span className={`bento-badge ${commandLoading ? 'bento-badge--cyan' : 'bento-badge--coral'}`}>
+                {commandLoading ? 'LOADING' : 'UNAVAILABLE'}
+              </span>
+            )}
           </div>
 
-          {commandData?.recent_acquisitions && commandData.recent_acquisitions.length > 0 ? (
+          {persistenceStatus && !isPersistenceOperational ? (
+            <p data-testid="incident-log-source-note" style={{ fontSize: '11px', color: 'var(--signal-amber)', margin: '0 0 8px 0' }}>
+              {isPersistenceUnverified
+                ? 'Persistence metadata is incomplete - whether these records are durable and complete is unknown.'
+                : `Showing ${persistence.summary_source === 'in_memory_fallback' ? 'in-memory fallback' : 'in-memory'} records (${persistenceStatus}) - not confirmed from a writable durable database.`}
+            </p>
+          ) : persistenceUnknown ? (
+            <p data-testid="incident-log-source-note" style={{ fontSize: '11px', color: 'var(--signal-amber)', margin: '0 0 8px 0' }}>
+              Persistence health not reported - whether these records are durable is unknown.
+            </p>
+          ) : null}
+
+          {!commandData ? (
+            <div style={{ padding: '16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+              {commandLoading
+                ? 'Loading incident log…'
+                : 'Incident log unavailable - global dashboard statistics could not be loaded.'}
+            </div>
+          ) : commandData.recent_acquisitions && commandData.recent_acquisitions.length > 0 ? (
             <div style={{ overflowX: 'auto' }}>
               <table className="rank-table" style={{ width: '100%', fontSize: '12px' }}>
                 <thead>
@@ -465,14 +709,14 @@ export default function DashboardTab({
                       <td style={{ fontFamily: 'var(--font-mono)' }}>{item.area_km2 ? `${item.area_km2} km²` : '—'}</td>
                       <td>
                         {item.slick_quartile ? (
-                          <span className={`bento-badge ${item.slick_quartile === 'q4' ? 'bento-badge--coral' : 'bento-badge--amber'}`}>
-                            {item.slick_quartile.toUpperCase()}
+                          <span className={`bento-badge ${String(item.slick_quartile).toUpperCase().startsWith('Q4') ? 'bento-badge--coral' : 'bento-badge--amber'}`}>
+                            {String(item.slick_quartile).toUpperCase()}
                           </span>
                         ) : '—'}
                       </td>
                       <td>
                         <span className={`bento-badge ${
-                          item.attribution_status === 'CONFIRMED_OIL_ATTRIBUTION' ? 'bento-badge--green' :
+                          (item.attribution_status === 'ATTRIBUTION_PERMITTED' || item.attribution_status === 'CONFIRMED_OIL_ATTRIBUTION') ? 'bento-badge--green' :
                           item.attribution_status === 'ABSTAINED_LOOKALIKE' ? 'bento-badge--coral' :
                           'bento-badge--amber'
                         }`}>
@@ -487,7 +731,11 @@ export default function DashboardTab({
             </div>
           ) : (
             <div style={{ padding: '16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
-              No historical investigations logged in persistent store. Run an investigation above to initialize the log.
+              {persistenceStatus && !isPersistenceOperational
+                ? 'No investigations in this server process\'s in-memory store.'
+                : persistenceUnknown
+                  ? 'No investigations reported (persistence health unknown).'
+                  : 'No historical investigations logged in persistent store. Run an investigation above to initialize the log.'}
             </div>
           )}
         </div>

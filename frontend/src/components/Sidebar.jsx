@@ -44,18 +44,24 @@ const ALWAYS_ENABLED_IDS = new Set(['dashboard', 'mltraining', 'routeplanner'])
 export default function Sidebar({ active, onSelect, enabled }) {
   return (
     <nav className="sidebar" aria-label="Investigation sections">
-      {ITEMS.map(item => (
-        <button
-          key={item.id}
-          className={`sidebar__item${active === item.id ? ' active' : ''}`}
-          onClick={() => onSelect(item.id)}
-          disabled={!ALWAYS_ENABLED_IDS.has(item.id) && !enabled}
-          title={item.label}
-        >
-          {ICONS[item.id]}
-          <span>{item.label}</span>
-        </button>
-      ))}
+      {ITEMS.map(item => {
+        const isActive = active === item.id
+        return (
+          <button
+            key={item.id}
+            type="button"
+            className={`sidebar__item${isActive ? ' active' : ''}`}
+            onClick={() => onSelect(item.id)}
+            disabled={!ALWAYS_ENABLED_IDS.has(item.id) && !enabled}
+            aria-current={isActive ? 'page' : undefined}
+            aria-label={item.label}
+            title={item.label}
+          >
+            {ICONS[item.id]}
+            <span>{item.label}</span>
+          </button>
+        )
+      })}
     </nav>
   )
 }

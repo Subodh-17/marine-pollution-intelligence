@@ -323,7 +323,7 @@ class TestMLFallbackClassification:
         from PIL import Image
         single_pol = tmp_path / "single_pol.png"
         Image.fromarray((np.random.rand(128, 128) * 255).astype("uint8")).save(single_pol)
-        inv = run_investigation(mode="real_satellite", image_path=str(single_pol), detector="ml")
+        inv = run_investigation(mode="real_satellite", image_path=str(single_pol), detector="ml", allow_fallback=True)
         sat = inv.satellite
         sc = sat["scene_classification"]
 

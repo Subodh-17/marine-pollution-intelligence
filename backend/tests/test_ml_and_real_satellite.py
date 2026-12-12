@@ -74,7 +74,7 @@ class TestRealSatelliteUpload:
         monkeypatch.setattr(engine, "load_errors", ["Torch not installed in this environment"])
         with open(OIL_SCENE, "rb") as f:
             r = client.post(
-                "/api/satellite/upload?detector=ml&center_lat=18.92&center_lon=72.825",
+                "/api/satellite/upload?detector=ml&allow_fallback=true&center_lat=18.92&center_lon=72.825",
                 files={"file": ("demo_oil_scene_01.tif", f, "image/tiff")},
             )
         assert r.status_code == 200
@@ -112,7 +112,7 @@ class TestRealSatelliteUpload:
         png_path = tmp_path / "single_band.png"
         Image.fromarray((np.random.rand(128, 128) * 255).astype("uint8")).save(png_path)
         with open(png_path, "rb") as f:
-            r = client.post("/api/satellite/upload?detector=ml", files={"file": ("single_band.png", f, "image/png")})
+            r = client.post("/api/satellite/upload?detector=ml&allow_fallback=true", files={"file": ("single_band.png", f, "image/png")})
         assert r.status_code == 200
         sat = r.json()["satellite"]
         assert sat["detector_provenance"] == "CLASSICAL_DARK_SPOT_ML_FALLBACK"
@@ -179,7 +179,7 @@ class TestMLConfidenceFallback:
                              lambda: self._fake_engine(empty_mask, confidence=0.99))
         with open(OIL_SCENE, "rb") as f:
             r = client.post(
-                "/api/satellite/upload?detector=ml&center_lat=18.92&center_lon=72.825",
+                "/api/satellite/upload?detector=ml&allow_fallback=true&center_lat=18.92&center_lon=72.825",
                 files={"file": ("demo_oil_scene_01.tif", f, "image/tiff")},
             )
         assert r.status_code == 200
@@ -199,7 +199,7 @@ class TestMLConfidenceFallback:
                              lambda: self._fake_engine(small_mask, confidence=0.1))
         with open(OIL_SCENE, "rb") as f:
             r = client.post(
-                "/api/satellite/upload?detector=ml&center_lat=18.92&center_lon=72.825",
+                "/api/satellite/upload?detector=ml&allow_fallback=true&center_lat=18.92&center_lon=72.825",
                 files={"file": ("demo_oil_scene_01.tif", f, "image/tiff")},
             )
         assert r.status_code == 200
@@ -256,7 +256,7 @@ class TestMLConfidenceFallback:
         monkeypatch.setattr(ml_detector_module, "get_ml_engine", lambda: ExplodingEngine())
         with open(OIL_SCENE, "rb") as f:
             r = client.post(
-                "/api/satellite/upload?detector=ml&center_lat=18.92&center_lon=72.825",
+                "/api/satellite/upload?detector=ml&allow_fallback=true&center_lat=18.92&center_lon=72.825",
                 files={"file": ("demo_oil_scene_01.tif", f, "image/tiff")},
             )
         assert r.status_code == 200
@@ -425,7 +425,7 @@ class TestMLConfidenceFallback:
                              lambda: self._fake_engine(np.zeros((512, 512), dtype=bool), confidence=0.0, available=False))
         with open(OIL_SCENE, "rb") as f:
             r = client.post(
-                "/api/satellite/upload?detector=ml&center_lat=18.92&center_lon=72.825",
+                "/api/satellite/upload?detector=ml&allow_fallback=true&center_lat=18.92&center_lon=72.825",
                 files={"file": ("demo_oil_scene_01.tif", f, "image/tiff")},
             )
         assert r.status_code == 200
@@ -448,7 +448,7 @@ class TestMLConfidenceFallback:
                              lambda: self._fake_engine(good_mask, confidence=float("nan")))
         with open(OIL_SCENE, "rb") as f:
             r = client.post(
-                "/api/satellite/upload?detector=ml&center_lat=18.92&center_lon=72.825",
+                "/api/satellite/upload?detector=ml&allow_fallback=true&center_lat=18.92&center_lon=72.825",
                 files={"file": ("demo_oil_scene_01.tif", f, "image/tiff")},
             )
         assert r.status_code == 200
@@ -468,7 +468,7 @@ class TestMLConfidenceFallback:
                              lambda: self._fake_engine(good_mask, confidence=float("inf")))
         with open(OIL_SCENE, "rb") as f:
             r = client.post(
-                "/api/satellite/upload?detector=ml&center_lat=18.92&center_lon=72.825",
+                "/api/satellite/upload?detector=ml&allow_fallback=true&center_lat=18.92&center_lon=72.825",
                 files={"file": ("demo_oil_scene_01.tif", f, "image/tiff")},
             )
         assert r.status_code == 200
@@ -493,7 +493,7 @@ class TestMLConfidenceFallback:
         monkeypatch.setattr(ml_detector_module, "get_ml_engine", lambda: MisbehavingEngine())
         with open(OIL_SCENE, "rb") as f:
             r = client.post(
-                "/api/satellite/upload?detector=ml&center_lat=18.92&center_lon=72.825",
+                "/api/satellite/upload?detector=ml&allow_fallback=true&center_lat=18.92&center_lon=72.825",
                 files={"file": ("demo_oil_scene_01.tif", f, "image/tiff")},
             )
         assert r.status_code == 200

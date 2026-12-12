@@ -4,20 +4,47 @@ services:
     runtime: python
     rootDir: backend
     buildCommand: pip install -r requirements.txt -r requirements-postgres.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
     healthCheckPath: /health
+    disk:
+      name: marine-intel-data
+      mountPath: /var/data
+      sizeGB: 2
     envVars:
       - key: APP_ENV
         value: production
+      - key: PYTHON_VERSION
+        value: "3.11.11"
       - key: ENV_PROVIDER
         value: auto
+      - key: AUTH_ENABLED
+        value: "true"
+      - key: AUTH_SECRET_KEY
+        sync: false
+      - key: AUTH_ALLOW_REGISTRATION
+        value: "false"
       - key: DATABASE_ENABLED
         value: "true"
+      - key: DATABASE_MANDATORY
+        value: "true"
+      - key: DATABASE_PATH
+        value: /var/data/app.db
+      - key: ARTIFACTS_DIR
+        value: /var/data/artifacts
+      - key: ARTIFACT_DECOUPLING_ENABLED
+        value: "true"
       - key: CORS_ALLOWED_ORIGINS
-        value: https://marine-pollution-intelligence-sih.vercel.app,http://localhost:5173,http://127.0.0.1:5173
+        value: https://marine-pollution-intelligence-sih.vercel.app
       - key: ML_RUNTIME
         value: auto
       - key: ML_MAX_INFERENCE_PIXELS
         value: "262144"
       - key: ML_TILING_ENABLED
         value: "true"
+      # Fail closed unless an explicit TRUSTED_PROXY_IPS allowlist is set by the operator.
+      - key: TRUST_PROXY_HEADERS
+        value: "false"
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: MAX_CONCURRENT_INFERENCE
+        value: "2"

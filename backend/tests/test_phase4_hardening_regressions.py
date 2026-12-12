@@ -123,6 +123,7 @@ def test_empty_ml_mask_never_reports_misleading_ml_provenance(monkeypatch):
         mode="real_satellite",
         image_path=sample_path,
         detector="ml",
+        allow_fallback=True,
     )
     sat = inv.satellite
     prov = sat.get("detector_provenance")

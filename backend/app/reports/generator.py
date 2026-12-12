@@ -252,7 +252,7 @@ def generate_markdown_report(inv: Investigation) -> str:
         for p in drift["forward_track"]:
             lines.append(f"- {_fmt_pt(p)}")
     else:
-        lines.append("Not computed — no slick was detected to forecast from.")
+        lines.append("Not computed — " + ("environmental data unavailable for drift forecast." if sat.get("geometry") else "no slick was detected to forecast from."))
 
     lines.append("\n## 10. AIS Traffic Reconstruction")
     if ais.get("ais_source") == "NOT_RUN":

@@ -80,7 +80,8 @@ def _dest_point(lat: float, lon: float, bearing_deg: float, distance_m: float) -
     brng = math.radians(bearing_deg)
     d_r = distance_m / EARTH_RADIUS_M
 
-    lat2 = math.asin(math.sin(lat1) * math.cos(d_r) + math.cos(lat1) * math.sin(d_r) * math.cos(brng))
+    lat2_sin = min(1.0, max(-1.0, math.sin(lat1) * math.cos(d_r) + math.cos(lat1) * math.sin(d_r) * math.cos(brng)))
+    lat2 = math.asin(lat2_sin)
     lon2 = lon1 + math.atan2(
         math.sin(brng) * math.sin(d_r) * math.cos(lat1),
         math.cos(d_r) - math.sin(lat1) * math.sin(lat2),
@@ -111,6 +112,7 @@ def _step_position(
     fallback_env: Any = None,
     anchor_lat: float | None = None,
     anchor_lon: float | None = None,
+    coverage_out: list | None = None,
 ) -> tuple[float, float, str]:
     """One Euler advection step. `direction` is +1 (forward in time) or -1 (backward)."""
     # Use regional trajectory anchor (observed slick centroid) for environmental forcing lookups
@@ -124,6 +126,9 @@ def _step_position(
             env = fallback_env
         else:
             raise
+
+    if coverage_out is not None:
+        coverage_out.append(getattr(env, "coverage_status", "FULL_METOCEAN"))
 
     # current: "direction current flows TOWARD" -> vector components
     cur_speed = env.current_speed_ms if env.current_speed_ms is not None else 0.0
@@ -190,10 +195,16 @@ def run_drift(
         observed_lat, observed_lon, observed_time, allow_synthetic=allow_synthetic, mode=mode
     )
 
+    all_sources: set[str] = set()
+    all_coverages: set[str] = set()
+
     def integrate(direction: int, target_hours: tuple) -> tuple[list, str]:
+        if not target_hours:
+            return [], getattr(initial_env, "source", "UNKNOWN")
         points = []
         lat, lon, t = observed_lat, observed_lon, observed_time
         sources = set()
+        step_covs: list[str] = []
         max_h = max(target_hours)
         elapsed_s = 0
         target_set = sorted(target_hours)
@@ -207,8 +218,10 @@ def run_drift(
                 fallback_env=initial_env,
                 anchor_lat=observed_lat if use_centroid_anchor else None,
                 anchor_lon=observed_lon if use_centroid_anchor else None,
+                coverage_out=step_covs,
             )
             sources.add(src)
+            all_sources.add(src)
             t = t + timedelta(seconds=direction * dt)
             elapsed_s += dt
             elapsed_h = elapsed_s / 3600.0
@@ -226,6 +239,7 @@ def run_drift(
                     label=label,
                 ))
                 next_idx += 1
+        all_coverages.update(step_covs)
         src_label = sources.pop() if len(sources) == 1 else "MIXED"
         return points, src_label
 
@@ -260,12 +274,7 @@ def run_drift(
         origin_confidence = "low"
 
     drift_status = "COMPLETED"
-    all_sources = set(sources) if "sources" in locals() else set()
-    if back_src:
-        all_sources.add(back_src)
-    if fwd_src:
-        all_sources.add(fwd_src)
-    if any("PARTIAL" in s or s == "REAL_MET_NORWAY" for s in all_sources):
+    if any(c == "PARTIAL_WIND_ONLY" for c in all_coverages) or any("PARTIAL" in s for s in all_sources):
         drift_status = "DEGRADED_PARTIAL_WIND"
         notes.append("Ocean surface currents were unavailable; drift trajectory is driven by atmospheric wind leeway.")
 

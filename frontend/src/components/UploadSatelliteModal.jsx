@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { useDialogA11y } from '../lib/useDialogA11y'
 
 export default function UploadSatelliteModal({ onClose, onSubmit }) {
   const fileRef = useRef(null)
+  const dialogRef = useRef(null)
   const [fileName, setFileName] = useState(null)
   const [detector, setDetector] = useState('auto')
   const [centerLat, setCenterLat] = useState(19.05)
@@ -19,17 +21,17 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
   // change for the user.
   const submittingRef = useRef(false)
 
-  useEffect(() => {
-    const onKeyDown = e => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  useDialogA11y(dialogRef, () => {
+    if (!busy) onClose()
+  })
 
   return (
     <>
-      <div className="drawer-backdrop" onClick={onClose} />
+      <div className="drawer-backdrop" onClick={() => { if (!busy) onClose() }} />
       <div
-        className="panel"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="panel modal-dialog-panel"
         role="dialog"
         aria-modal="true"
         aria-labelledby="upload-satellite-title"
@@ -48,6 +50,7 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
         <input
           ref={fileRef}
           type="file"
+          aria-label="Upload SAR GeoTIFF or PNG image"
           accept=".tif,.tiff,.geotiff,.png,.jpg,.jpeg,.webp"
           disabled={busy}
           onChange={e => setFileName(e.target.files[0]?.name || null)}
@@ -56,7 +59,7 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
 
         <div style={{ margin: '10px 0 14px', padding: '10px 12px', background: 'var(--bg-inset)', borderRadius: 6, border: '1px solid var(--border-hairline)' }}>
           <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            Or analyze a bundled benchmark SAR scene:
+            Or analyze a bundled sample SAR scene:
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
             <button
@@ -68,14 +71,20 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
                 if (submittingRef.current) return
                 submittingRef.current = true
                 setBusy(true)
-                onSubmit(null, { detector, centerLat, centerLon, sampleName: 'demo_oil_scene_03.tif' })
+                onSubmit(null, {
+                  detector,
+                  centerLat,
+                  centerLon,
+                  sampleName: 'demo_oil_scene_03.tif',
+                  allowFallback: detector === 'ml' ? false : undefined,
+                })
                   .finally(() => {
                     submittingRef.current = false
                     setBusy(false)
                   })
               }}
             >
-              🛢️ Oil Spill (Zenodo SAR)
+              Oil Spill (Zenodo SAR · Real)
             </button>
             <button
               type="button"
@@ -86,14 +95,20 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
                 if (submittingRef.current) return
                 submittingRef.current = true
                 setBusy(true)
-                onSubmit(null, { detector, centerLat, centerLon, sampleName: 'demo_oil_scene_01.tif' })
+                onSubmit(null, {
+                  detector,
+                  centerLat,
+                  centerLon,
+                  sampleName: 'demo_oil_scene_01.tif',
+                  allowFallback: detector === 'ml' ? false : undefined,
+                })
                   .finally(() => {
                     submittingRef.current = false
                     setBusy(false)
                   })
               }}
             >
-              🛢️ Oil Benchmark Scene
+              Oil Scene (Synthetic)
             </button>
             <button
               type="button"
@@ -104,14 +119,20 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
                 if (submittingRef.current) return
                 submittingRef.current = true
                 setBusy(true)
-                onSubmit(null, { detector, centerLat, centerLon, sampleName: 'demo_lookalike_scene_01.tif' })
+                onSubmit(null, {
+                  detector,
+                  centerLat,
+                  centerLon,
+                  sampleName: 'demo_lookalike_scene_01.tif',
+                  allowFallback: detector === 'ml' ? false : undefined,
+                })
                   .finally(() => {
                     submittingRef.current = false
                     setBusy(false)
                   })
               }}
             >
-              🌊 Lookalike Anomaly
+              Lookalike (Synthetic)
             </button>
             <button
               type="button"
@@ -122,14 +143,20 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
                 if (submittingRef.current) return
                 submittingRef.current = true
                 setBusy(true)
-                onSubmit(null, { detector, centerLat, centerLon, sampleName: 'demo_no_oil_scene_01.tif' })
+                onSubmit(null, {
+                  detector,
+                  centerLat,
+                  centerLon,
+                  sampleName: 'demo_no_oil_scene_01.tif',
+                  allowFallback: detector === 'ml' ? false : undefined,
+                })
                   .finally(() => {
                     submittingRef.current = false
                     setBusy(false)
                   })
               }}
             >
-              ✅ Clean Sea (No Oil)
+              Clean Water (No-Oil · Synthetic)
             </button>
           </div>
         </div>
@@ -212,7 +239,12 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
               try {
                 const safeLat = centerLat !== '' && Number.isFinite(parseFloat(centerLat)) ? parseFloat(centerLat) : 19.05
                 const safeLon = centerLon !== '' && Number.isFinite(parseFloat(centerLon)) ? parseFloat(centerLon) : 71.20
-                await onSubmit(fileRef.current.files[0], { detector, centerLat: safeLat, centerLon: safeLon })
+                await onSubmit(fileRef.current.files[0], {
+                  detector,
+                  centerLat: safeLat,
+                  centerLon: safeLon,
+                  allowFallback: detector === 'ml' ? false : undefined,
+                })
               } finally {
                 // The modal is typically closed by the parent (via onClose,
                 // triggered from onSubmit's own success/failure handling)

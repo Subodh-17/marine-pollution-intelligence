@@ -38,7 +38,7 @@ def test_analyze_sample_satellite_classical(client):
 
 
 def test_analyze_sample_satellite_ml(client):
-    r = client.post("/api/satellite/sample?sample_name=demo_oil_scene_01.tif&detector=ml")
+    r = client.post("/api/satellite/sample?sample_name=demo_oil_scene_03.tif&detector=ml")
     assert r.status_code == 200
     data = r.json()
     assert data["id"]

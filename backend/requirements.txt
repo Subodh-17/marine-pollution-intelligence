@@ -7,7 +7,6 @@ networkx>=3.0
 reportlab>=4.0
 matplotlib>=3.8
 python-multipart>=0.0.9
-pytest>=8.0
 httpx>=0.27
 
 # Real satellite image upload (app/satellite/real_image.py). Both are

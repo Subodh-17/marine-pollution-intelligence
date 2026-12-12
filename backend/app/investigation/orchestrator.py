@@ -14,9 +14,15 @@ independently (see backend/tests/).
 """
 from __future__ import annotations
 
+import copy
+import hashlib
+import json
 import math
 import os
+import re
+import time
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Callable
@@ -26,10 +32,15 @@ import numpy as np
 from app.satellite.synthetic import generate_synthetic_sar_scene
 from app.satellite.real_image import load_real_scene
 from app.satellite.preprocessing import lee_filter, normalize, simple_sea_mask
-from app.satellite.detection import detect_oil_slick
+from app.satellite.detection import detect_oil_slick, normalize_verdict_label
 from app.satellite.characterization import characterize_slick
 from app.satellite.age import estimate_age
-from app.satellite.visualization import render_grayscale, render_detection_overlay
+from app.satellite.visualization import (
+    render_grayscale,
+    render_detection_overlay,
+    render_grayscale_bytes,
+    render_detection_overlay_bytes,
+)
 from app.environment.adapters import resolve_environment_conditions
 from app.drift.model import run_drift
 from app.ais.pipeline import clean_records, spatial_filter, temporal_filter, reconstruct_trajectories, summarize_exclusions
@@ -41,6 +52,8 @@ from datetime import timedelta
 from app.config import get_settings
 from app.logging_config import get_logger, StageTimer
 from app.persistence import db as _db
+from app.persistence import artifacts as _artifacts
+from app.persistence import jobs as _jobs
 
 _log = get_logger("orchestrator")
 
@@ -62,14 +75,26 @@ class _BoundedInvestigationStore(OrderedDict):
     def __init__(self, max_entries: int = 100):
         super().__init__()
         self.max_entries = max_entries
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
 
     def __setitem__(self, key, value):
+        evicted: list[str] = []
         with self._lock:
             super().__setitem__(key, value)
             self.move_to_end(key)
             while len(self) > self.max_entries:
-                self.popitem(last=False)
+                ev_k, _ = self.popitem(last=False)
+                evicted.append(ev_k)
+        if evicted:
+            _cleanup_evicted_registry_entries(evicted)
+
+    def pop(self, key, *args):
+        with self._lock:
+            has_key = OrderedDict.__contains__(self, key)
+            res = super().pop(key, *args)
+        if has_key:
+            _cleanup_evicted_registry_entries([key])
+        return res
 
     def __getitem__(self, key):
         with self._lock:
@@ -95,9 +120,213 @@ class _BoundedInvestigationStore(OrderedDict):
     def clear(self):
         with self._lock:
             super().clear()
+        with _INV_UPDATE_LOCKS_GUARD:
+            _INV_VERSIONS.clear()
 
 
+class _LockSlot:
+    __slots__ = ("lock", "refs")
+
+    def __init__(self) -> None:
+        self.lock = threading.RLock()
+        self.refs = 0
+
+
+_INV_UPDATE_LOCKS_GUARD = threading.Lock()
+_INV_UPDATE_LOCKS: dict[str, _LockSlot] = {}
+_INV_VERSIONS: dict[str, int] = {}
 _STORE: _BoundedInvestigationStore = _BoundedInvestigationStore(max_entries=100)
+
+
+def _cleanup_evicted_registry_entries(keys: list[str]) -> None:
+    if not keys:
+        return
+    with _STORE._lock:
+        with _INV_UPDATE_LOCKS_GUARD:
+            for k in keys:
+                if OrderedDict.__contains__(_STORE, k):
+                    continue
+                slot = _INV_UPDATE_LOCKS.get(k)
+                if slot is None or slot.refs <= 0:
+                    _INV_VERSIONS.pop(k, None)
+                    if slot is not None and slot.refs <= 0:
+                        _INV_UPDATE_LOCKS.pop(k, None)
+
+
+@contextmanager
+def _acquire_investigation_update_lock(inv_id: str):
+    """Per-investigation lock with refcounted cleanup so idle/evicted IDs never
+    accumulate indefinitely and active/waiting threads never experience split locks."""
+    with _INV_UPDATE_LOCKS_GUARD:
+        slot = _INV_UPDATE_LOCKS.get(inv_id)
+        if slot is None:
+            slot = _LockSlot()
+            _INV_UPDATE_LOCKS[inv_id] = slot
+        slot.refs += 1
+    try:
+        with slot.lock:
+            yield
+    finally:
+        should_prune_version = False
+        with _INV_UPDATE_LOCKS_GUARD:
+            slot.refs -= 1
+            if slot.refs <= 0:
+                if _INV_UPDATE_LOCKS.get(inv_id) is slot:
+                    _INV_UPDATE_LOCKS.pop(inv_id, None)
+                should_prune_version = True
+        if should_prune_version:
+            _cleanup_evicted_registry_entries([inv_id])
+
+
+def _publish_investigation_atomic(
+    inv_id: str,
+    candidate,
+    new_ver: int,
+    *,
+    require_monotonic: bool = True,
+):
+    """Atomically publishes `candidate` into `_STORE` and `_INV_VERSIONS` using fixed lock order
+    (`_STORE._lock` -> `_INV_UPDATE_LOCKS_GUARD`), rejecting stale monotonic downgrades."""
+    evicted: list[str] = []
+    target_ver = int(new_ver or 0)
+    with _STORE._lock:
+        with _INV_UPDATE_LOCKS_GUARD:
+            existing = OrderedDict.get(_STORE, inv_id)
+            existing_ver = int(getattr(existing, "_version", 0) or 0) if existing is not None else -1
+            reg_ver = _INV_VERSIONS.get(inv_id, 0)
+            if require_monotonic:
+                if existing is not None and existing_ver >= target_ver:
+                    if existing_ver > reg_ver:
+                        _INV_VERSIONS[inv_id] = existing_ver
+                    return existing
+                if reg_ver > target_ver:
+                    return existing
+            if hasattr(candidate, "_version"):
+                candidate._version = target_ver
+            _INV_VERSIONS[inv_id] = max(reg_ver, target_ver) if require_monotonic else target_ver
+            OrderedDict.__setitem__(_STORE, inv_id, candidate)
+            _STORE.move_to_end(inv_id)
+            while len(_STORE) > _STORE.max_entries:
+                ev_k, _ = _STORE.popitem(last=False)
+                evicted.append(ev_k)
+    if evicted:
+        _cleanup_evicted_registry_entries(evicted)
+    return candidate
+
+
+def _extract_committed_meta(saved_flag: bool, inv_id: str) -> tuple[bool, dict | None]:
+    """Reads `_db.get_last_save_result()` defensively and reports whether DB COMMIT succeeded."""
+    meta: dict | None = None
+    try:
+        raw_meta = _db.get_last_save_result() if hasattr(_db, "get_last_save_result") else None
+        if isinstance(raw_meta, dict) and raw_meta.get("investigation_id") in (None, inv_id):
+            meta = raw_meta
+    except Exception:
+        meta = None
+    is_committed = bool(saved_flag) or (isinstance(meta, dict) and meta.get("committed") is True)
+    return is_committed, meta
+
+
+def _publish_persisted_with_recovery(
+    inv_id: str,
+    candidate,
+    target_ver: int,
+) -> tuple[object, list[str], bool]:
+    """Publishes a DB-committed investigation into `_STORE` monotonically.
+
+    When initial publication raises an ordinary `Exception`, attempts best-effort
+    reconciliation from authoritative committed DB state and preserves monotonic
+    `_INV_VERSIONS` tracking. Returns `(published_candidate, warnings, cache_ok)`."""
+    warnings: list[str] = []
+    target_v = max(1, int(target_ver or 0))
+    if hasattr(candidate, "_version"):
+        candidate._version = max(int(getattr(candidate, "_version", 0) or 0), target_v)
+    try:
+        published = _publish_investigation_atomic(inv_id, candidate, target_v, require_monotonic=True)
+        return (published if published is not None else candidate), warnings, True
+    except Exception as pub_exc:
+        warnings.append(f"post_commit_cache_publication_failed: {pub_exc}")
+        try:
+            _log.warning(
+                "post_commit_cache_publication_failed",
+                extra={"investigation_id": inv_id, "target_version": target_v, "error": str(pub_exc)},
+            )
+        except Exception:
+            pass
+
+    reconciled_cand = candidate
+    reconciled_ver = target_v
+    try:
+        loaded = _db.load_investigation(inv_id)
+        if isinstance(loaded, dict):
+            reconciled_cand = _rehydrated_from_dict(loaded)
+            if hasattr(reconciled_cand, "persisted"):
+                reconciled_cand.persisted = True
+            reconciled_ver = max(
+                reconciled_ver,
+                int(getattr(reconciled_cand, "_version", 0) or loaded.get("_version") or 0),
+            )
+    except Exception as load_exc:
+        warnings.append(f"post_commit_db_reconciliation_load_failed: {load_exc}")
+        try:
+            _log.warning(
+                "post_commit_db_reconciliation_load_failed",
+                extra={"investigation_id": inv_id, "error": str(load_exc)},
+            )
+        except Exception:
+            pass
+
+    try:
+        published = _publish_investigation_atomic(
+            inv_id, reconciled_cand, reconciled_ver, require_monotonic=True
+        )
+        eff_pub = published if published is not None else reconciled_cand
+        if hasattr(eff_pub, "persisted"):
+            eff_pub.persisted = True
+        try:
+            _log.warning(
+                "post_commit_cache_reconciled_from_db",
+                extra={"investigation_id": inv_id, "reconciled_version": reconciled_ver},
+            )
+        except Exception:
+            pass
+        return eff_pub, warnings, True
+    except Exception as rec_exc:
+        warnings.append(f"post_commit_cache_reconciliation_incomplete: {rec_exc}")
+        try:
+            _log.error(
+                "post_commit_cache_reconciliation_incomplete",
+                extra={
+                    "investigation_id": inv_id,
+                    "target_version": reconciled_ver,
+                    "error": str(rec_exc),
+                },
+            )
+        except Exception:
+            pass
+        try:
+            with _STORE._lock:
+                with _INV_UPDATE_LOCKS_GUARD:
+                    prev_reg = _INV_VERSIONS.get(inv_id, 0)
+                    if reconciled_ver > prev_reg:
+                        _INV_VERSIONS[inv_id] = reconciled_ver
+        except Exception:
+            pass
+        return reconciled_cand, warnings, False
+
+
+def get_registry_stats() -> dict[str, int]:
+    """Observability helper reporting bounded sizes of `_STORE`, `_INV_UPDATE_LOCKS`, and `_INV_VERSIONS`."""
+    with _STORE._lock:
+        store_count = len(_STORE)
+    with _INV_UPDATE_LOCKS_GUARD:
+        lock_count = len(_INV_UPDATE_LOCKS)
+        version_count = len(_INV_VERSIONS)
+    return {
+        "store_count": store_count,
+        "update_lock_count": lock_count,
+        "version_registry_count": version_count,
+    }
 
 
 def _sanitize_for_json(val):
@@ -141,6 +370,7 @@ class Investigation:
     # per-owner access when auth is enabled.
     owner: str = "anonymous"
     persisted: bool = False
+    _version: int = field(default=0, init=False, repr=False, compare=False)
 
     def to_dict(self):
         raw = {
@@ -158,7 +388,16 @@ class Investigation:
             "processing_time_ms": self.processing_time_ms,
             "persisted": self.persisted,
         }
-        return _sanitize_for_json(raw)
+        return _finalize_investigation_dict(self, raw)
+
+
+def _finalize_investigation_dict(obj, raw: dict) -> dict:
+    if getattr(obj, "cache_reconciliation_incomplete", False):
+        raw["cache_reconciliation_incomplete"] = True
+        raw["persistence_warning"] = (
+            "Investigation committed to database, but in-memory cache reconciliation was incomplete."
+        )
+    return _sanitize_for_json(raw)
 
 
 def _drift_result_to_dict(dr) -> dict:
@@ -181,6 +420,80 @@ def _drift_result_to_dict(dr) -> dict:
     }
 
 
+_HOST_PATH_RE = re.compile(
+    r"""(?:[A-Za-z]:\\[^\s'"\]\)]+|/(?:var|home|Users|app|opt|etc|tmp|mnt|srv|root|usr)/[^\s'"\]\)]*)"""
+)
+
+
+def _sanitize_fallback_reason(text: str | None) -> str | None:
+    if not isinstance(text, str):
+        return text
+    return _HOST_PATH_RE.sub("[redacted-path]", text)
+
+
+def _check_execution_deadline(
+    deadline: float | None,
+    cancel_event: threading.Event | None,
+    timeout_s: float,
+    stage: str,
+) -> None:
+    ctrl = _jobs.get_active_execution_control() if hasattr(_jobs, "get_active_execution_control") else None
+    if ctrl is not None and ctrl.phase in ("committing", "committed"):
+        return
+    if cancel_event is not None and cancel_event.is_set():
+        # Distinguish timeout vs user cancellation if deadline passed
+        if deadline is not None and time.monotonic() >= deadline:
+            raise _jobs.ProcessingTimeoutError(
+                f"Processing exceeded {timeout_s:.1f}s limit during '{stage}'."
+            )
+        raise _jobs.InvestigationCancelledError(
+            f"Processing cancelled cooperatively before/after '{stage}'."
+        )
+    if deadline is not None and time.monotonic() >= deadline:
+        raise _jobs.ProcessingTimeoutError(
+            f"Processing exceeded {timeout_s:.1f}s limit during '{stage}'."
+        )
+
+
+def _resolve_detector_used(det, detector_provenance: str) -> str:
+    if detector_provenance == "CLASSICAL_DARK_SPOT_ML_FALLBACK":
+        return "classical_dark_spot_ml_fallback"
+    d_name = getattr(det, "detector_name", "classical_dark_spot") or "classical_dark_spot"
+    if d_name.startswith("classical"):
+        return "classical_dark_spot"
+    m_info = getattr(det, "model_provenance_info", None) or {}
+    runtime = str(m_info.get("inference_runtime") or "").lower()
+    if "onnx" in runtime or "_onnx_" in str(getattr(det, "method", "")):
+        return "ml_onnx_cpu"
+    return "ml_pytorch"
+
+
+def _evaluate_ml_outcome(ml_det, engine, threshold: float) -> str | None:
+    """Shared strict/fallback evaluation rules for both `detector=auto` and `detector=ml`."""
+    if not getattr(engine, "available", False):
+        errs = "; ".join(_sanitize_fallback_reason(e) or "" for e in (getattr(engine, "load_errors", None) or []))
+        return f"ML engine unavailable in this environment ({errs})."
+    if (
+        getattr(ml_det, "method", None) in ("ml_prototype_inference_error", "ml_prototype_invalid_output")
+        or not getattr(ml_det, "success", False)
+    ):
+        return (
+            "ML inference raised a runtime exception, or produced an invalid/malformed "
+            "output (unsupported input, unexpected tensor shape, NaN/Inf confidence, "
+            "empty/invalid model output) - see detection_notes for safe diagnostics."
+        )
+    if getattr(ml_det, "mask", None) is None or ml_det.mask.sum() == 0:
+        return "ML segmenter produced an empty/invalid mask (no region above its detection threshold)."
+    if not math.isfinite(getattr(ml_det, "confidence", float("nan"))):
+        return f"ML confidence value was not finite ({ml_det.confidence!r}) - treated as an invalid result rather than trusted."
+    if getattr(ml_det, "scene_classification", None) is None and ml_det.confidence < threshold:
+        return (
+            f"ML confidence ({ml_det.confidence:.2f}) is below the configured, heuristic "
+            f"fallback threshold ({threshold:.2f} - see README_ML_STATUS.md)."
+        )
+    return None
+
+
 def run_investigation(
     mode: str = "demo",
     ais_csv_path: str | None = None,
@@ -195,7 +508,9 @@ def run_investigation(
     owner: str = "anonymous",
     input_file_sha256: str | None = None,
     progress_callback: Callable[[str], None] | None = None,
-    allow_fallback: bool = True,
+    allow_fallback: bool | None = None,
+    timeout_seconds: float | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> Investigation:
     """
     mode: "demo" (synthetic offline scenario) | "custom_ais" (demo scene +
@@ -215,6 +530,22 @@ def run_investigation(
     than a silently wrong hash of the wrong thing.
     """
     settings = get_settings()
+    guard_deadline, guard_cancel = _jobs.get_execution_guard()
+    eff_cancel = cancel_event or guard_cancel
+    eff_timeout_s = (
+        float(timeout_seconds)
+        if timeout_seconds is not None
+        else float(settings.processing_timeout_seconds or 0.0)
+    )
+    if timeout_seconds is not None and timeout_seconds > 0:
+        eff_deadline = time.monotonic() + eff_timeout_s
+    elif guard_deadline is not None:
+        eff_deadline = guard_deadline
+    elif eff_timeout_s > 0:
+        eff_deadline = time.monotonic() + eff_timeout_s
+    else:
+        eff_deadline = None
+
     progress = []
     total_timer = StageTimer()
     _stage_timer = StageTimer()
@@ -223,6 +554,7 @@ def run_investigation(
         nonlocal _stage_timer
         duration = _stage_timer.elapsed_ms()
         clean_stage = stage or step.lower().replace(" ", "_").replace("-", "_").replace("(", "").replace(")", "").strip("_")
+        _check_execution_deadline(eff_deadline, eff_cancel, eff_timeout_s, clean_stage)
         entry = {
             "step": step,
             "stage": clean_stage,
@@ -251,7 +583,13 @@ def run_investigation(
         )
         _stage_timer = StageTimer()
 
-    inv_id = str(uuid.uuid4())[:8]
+    inv_id = str(uuid.uuid4())
+    for _ in range(5):
+        with _STORE._lock:
+            in_store = OrderedDict.__contains__(_STORE, inv_id)
+        if not in_store:
+            break
+        inv_id = str(uuid.uuid4())
     _log.info(
         "investigation_started",
         extra={"investigation_id": inv_id, "mode": mode, "detector": detector},
@@ -325,6 +663,7 @@ def run_investigation(
     #                                      final result - never silently, and
     #                                      never presented as if the ML model
     #                                      had produced it.
+    eff_allow_fallback = (detector != "ml") if allow_fallback is None else bool(allow_fallback)
     is_flat_scene = getattr(scene, "is_flat_scene", False) if mode == "real_satellite" else False
     raw_dynamic_range = getattr(scene, "raw_dynamic_range", None) if mode == "real_satellite" else None
     fallback_used = False
@@ -332,43 +671,59 @@ def run_investigation(
 
     if detector == "auto":
         if mode == "real_satellite" and scene.is_dual_pol:
-            from app.ml.detector import get_ml_engine
+            from app.ml.detector import get_ml_engine, ML_FALLBACK_CONFIDENCE_THRESHOLD
             engine = get_ml_engine()
             if engine.available:
                 try:
                     ml_det = engine.detect(scene.vv, scene.vh)
-                    if ml_det.success and ml_det.method not in ("ml_prototype_inference_error", "ml_prototype_invalid_output") and math.isfinite(ml_det.confidence):
-                        det = ml_det
-                        detector_provenance = ml_det.provenance
-                        ml_model_info = ml_det.model_provenance_info
-                    else:
-                        det = detect_oil_slick(norm, sea_mask, is_flat_scene=is_flat_scene, raw_dynamic_range=raw_dynamic_range)
-                        det.method = "classical_dark_spot_ml_fallback"
-                        detector_provenance = "CLASSICAL_DARK_SPOT_ML_FALLBACK"
-                        fallback_used = True
-                        fallback_reason = "; ".join(ml_det.warnings or ml_det.notes) or "ML inference returned an invalid result."
-                        if det.scene_classification:
-                            det.scene_classification["detector_name"] = "Classical Detector (ML Fallback)"
-                        ml_notes.append(f"{getattr(engine, 'provenance', 'ML_UNAVAILABLE')}: Auto mode fell back to Classical SAR detector ({fallback_reason}).")
                 except Exception as e:
+                    from app.satellite.detection import DetectionResult
+                    ml_det = DetectionResult(
+                        mask=np.zeros_like(scene.vv, dtype=bool),
+                        candidate_masks=[],
+                        confidence=0.0,
+                        method="ml_prototype_inference_error",
+                        success=False,
+                        notes=[f"ML engine exception ({type(e).__name__})"],
+                    )
+                eval_fallback_reason = _evaluate_ml_outcome(ml_det, engine, ML_FALLBACK_CONFIDENCE_THRESHOLD)
+                if eval_fallback_reason is None:
+                    det = ml_det
+                    detector_provenance = ml_det.provenance
+                    ml_model_info = ml_det.model_provenance_info
+                else:
+                    if not eff_allow_fallback:
+                        raise RuntimeError(f"ML detection failed: {_sanitize_fallback_reason(eval_fallback_reason)}")
+                    ml_model_info = ml_det.model_provenance_info
                     det = detect_oil_slick(norm, sea_mask, is_flat_scene=is_flat_scene, raw_dynamic_range=raw_dynamic_range)
                     det.method = "classical_dark_spot_ml_fallback"
                     detector_provenance = "CLASSICAL_DARK_SPOT_ML_FALLBACK"
                     fallback_used = True
-                    fallback_reason = f"ML engine exception ({type(e).__name__}: {e})"
+                    fallback_reason = _sanitize_fallback_reason(eval_fallback_reason)
                     if det.scene_classification:
                         det.scene_classification["detector_name"] = "Classical Detector (ML Fallback)"
                     ml_notes.append(f"{getattr(engine, 'provenance', 'ML_UNAVAILABLE')}: Auto mode fell back to Classical SAR detector ({fallback_reason}).")
             else:
+                safe_errs = "; ".join(_sanitize_fallback_reason(e) or "" for e in engine.load_errors)
+                if not eff_allow_fallback:
+                    raise RuntimeError(
+                        f"ML detector is unavailable in this environment ({safe_errs}). "
+                        "Select 'Classical' or 'Auto' detector mode."
+                    )
                 det = detect_oil_slick(norm, sea_mask, is_flat_scene=is_flat_scene, raw_dynamic_range=raw_dynamic_range)
                 det.method = "classical_dark_spot_ml_fallback"
                 detector_provenance = "CLASSICAL_DARK_SPOT_ML_FALLBACK"
                 fallback_used = True
-                fallback_reason = "ML engine unavailable in this environment (" + "; ".join(engine.load_errors) + ")."
+                fallback_reason = f"ML engine unavailable in this environment ({safe_errs})."
                 if det.scene_classification:
                     det.scene_classification["detector_name"] = "Classical Detector (ML Fallback)"
                 ml_notes.append(f"{getattr(engine, 'provenance', 'ML_UNAVAILABLE')}: Auto mode fell back to Classical SAR detector ({fallback_reason}).")
         else:
+            if not eff_allow_fallback:
+                raise ValueError(
+                    "ML detector requires a dual-polarization (VV+VH) SAR image (2 channels: VV, VH). "
+                    "The uploaded image is single-band."
+                )
             det = detect_oil_slick(norm, sea_mask, is_flat_scene=is_flat_scene, raw_dynamic_range=raw_dynamic_range)
             detector_provenance = "CLASSICAL_DARK_SPOT"
             ml_notes.append(
@@ -378,7 +733,7 @@ def run_investigation(
     elif detector == "ml":
         if mode == "real_satellite":
             if not scene.is_dual_pol:
-                if not allow_fallback:
+                if not eff_allow_fallback:
                     raise ValueError(
                         "ML detector requires a dual-polarization (VV+VH) SAR image (2 channels: VV, VH). "
                         "The uploaded image is single-band. Select 'Auto' or 'Classical' detector mode."
@@ -398,16 +753,17 @@ def run_investigation(
             else:
                 from app.ml.detector import get_ml_engine, ML_FALLBACK_CONFIDENCE_THRESHOLD
                 engine = get_ml_engine()
-                if not engine.available and not allow_fallback:
+                if not engine.available and not eff_allow_fallback:
+                    safe_errs = "; ".join(_sanitize_fallback_reason(e) or "" for e in engine.load_errors)
                     raise RuntimeError(
-                        f"ML detector is unavailable in this environment ({'; '.join(engine.load_errors)}). "
+                        f"ML detector is unavailable in this environment ({safe_errs}). "
                         "Select 'Classical' or 'Auto' detector mode."
                     )
                 try:
                     ml_det = engine.detect(scene.vv, scene.vh)
                 except Exception as e:
-                    if not allow_fallback:
-                        raise RuntimeError(f"ML engine raised an unexpected exception: {type(e).__name__}: {e}")
+                    if not eff_allow_fallback:
+                        raise RuntimeError(f"ML engine raised an unexpected exception: {type(e).__name__}: {_sanitize_fallback_reason(str(e))}")
                     from app.satellite.detection import DetectionResult
                     try:
                         fallback_mask = np.zeros_like(scene.vv, dtype=bool)
@@ -420,45 +776,22 @@ def run_investigation(
                         method="ml_prototype_inference_error",
                         notes=[
                             f"{getattr(engine, 'provenance', 'ML_UNAVAILABLE')}: the ML engine raised an unexpected "
-                            f"exception outside its own safety wrapper ({type(e).__name__}: {e}). "
+                            f"exception outside its own safety wrapper ({type(e).__name__}). "
                             "Treated as a failed ML result, never a crash."
                         ],
                     )
 
                 ml_model_info = ml_det.model_provenance_info
-                eval_fallback_reason = None
-                if not engine.available:
-                    eval_fallback_reason = (
-                        "ML engine unavailable in this environment (" + "; ".join(engine.load_errors) + ")."
-                    )
-                elif ml_det.method in ("ml_prototype_inference_error", "ml_prototype_invalid_output") or not ml_det.success:
-                    eval_fallback_reason = (
-                        "ML inference raised a runtime exception, or produced an invalid/malformed "
-                        "output (unsupported input, unexpected tensor shape, NaN/Inf confidence, "
-                        "empty/invalid model output) - see detection_notes for the ML engine's own "
-                        "error detail."
-                    )
-                elif ml_det.mask is None or ml_det.mask.sum() == 0:
-                    eval_fallback_reason = "ML segmenter produced an empty/invalid mask (no region above its detection threshold)."
-                elif not math.isfinite(ml_det.confidence):
-                    eval_fallback_reason = (
-                        f"ML confidence value was not finite ({ml_det.confidence!r}) - treated as an "
-                        "invalid result rather than trusted."
-                    )
-                elif ml_det.scene_classification is None and ml_det.confidence < ML_FALLBACK_CONFIDENCE_THRESHOLD:
-                    eval_fallback_reason = (
-                        f"ML confidence ({ml_det.confidence:.2f}) is below the configured, heuristic "
-                        f"fallback threshold ({ML_FALLBACK_CONFIDENCE_THRESHOLD:.2f} - see README_ML_STATUS.md)."
-                    )
+                eval_fallback_reason = _evaluate_ml_outcome(ml_det, engine, ML_FALLBACK_CONFIDENCE_THRESHOLD)
 
                 if eval_fallback_reason is not None:
-                    if not allow_fallback:
-                        raise RuntimeError(f"ML detection failed: {eval_fallback_reason}")
+                    if not eff_allow_fallback:
+                        raise RuntimeError(f"ML detection failed: {_sanitize_fallback_reason(eval_fallback_reason)}")
                     det = detect_oil_slick(norm, sea_mask, is_flat_scene=is_flat_scene, raw_dynamic_range=raw_dynamic_range)
                     det.method = "classical_dark_spot_ml_fallback"
                     detector_provenance = "CLASSICAL_DARK_SPOT_ML_FALLBACK"
                     fallback_used = True
-                    fallback_reason = eval_fallback_reason
+                    fallback_reason = _sanitize_fallback_reason(eval_fallback_reason)
                     if det.scene_classification:
                         det.scene_classification["detector_name"] = "Classical Detector (ML Fallback)"
                     ml_notes.append(
@@ -801,178 +1134,393 @@ def run_investigation(
         "south": bottom_right[0], "east": bottom_right[1],
     }
 
-    satellite_payload = {
-        "geometry": geometry.to_dict() if geometry else None,
-        "scene_bounds": scene_bounds,
-        "confidence": det.confidence,
-        "age_estimate": age.__dict__ if age else None,
-        "detection_notes": det.notes + ml_notes,
-        "original_image": render_grayscale(image),
-        "processed_image": render_grayscale(norm),
-        "detection_overlay": render_detection_overlay(norm, det.mask),
-        "method": det.method,
-        "source": scene_source,
-        "detector_mode": detector,
-        "detector_provenance": detector_provenance,
-        "detector_version": det.detector_version,
-        "actual_detector": getattr(det, "detector_name", "classical_dark_spot"),
-        "fallback_used": fallback_used,
-        "fallback_reason": fallback_reason,
-        "geolocation_is_assumed": geolocation_is_assumed,
-        "geolocation_source": geolocation_source,
-        "geotiff_metadata": geotiff_metadata_info,
-        "dataset_reference": dataset_reference,
-        "model_provenance_info": ml_model_info,
-        "scene_classification": det.scene_classification,
-        "attribution_status": ais_summary.get("attribution_status", "NOT_RUN"),
-        "attribution_gating": {
+    orig_png = render_grayscale_bytes(image)
+    proc_png = render_grayscale_bytes(norm)
+    ovl_png = render_detection_overlay_bytes(norm, det.mask)
+
+    imagery_artifacts: dict | None = None
+    pinned_shas: set[str] = set()
+    inflight_lease_id: str | None = None
+
+    def _safe_release_inflight_lease(lid: str | None) -> None:
+        if not lid:
+            return
+        try:
+            _artifacts.release_artifact_lease(lid)
+        except Exception as rel_exc:
+            try:
+                if hasattr(_artifacts, "force_cleanup_abandoned_lease_state"):
+                    _artifacts.force_cleanup_abandoned_lease_state(lid)
+                else:
+                    _artifacts._release_owner_liveness_lock_handle_only(lid)
+            except Exception:
+                pass
+            try:
+                _log.warning(
+                    "post_investigation_lease_release_failed",
+                    extra={"investigation_id": inv_id, "lease_id": lid, "error": str(rel_exc)},
+                )
+            except Exception:
+                pass
+
+    try:
+        if settings.should_decouple_artifacts:
+            try:
+                import hashlib as _hl
+                pre_shas = {
+                    _hl.sha256(orig_png).hexdigest(),
+                    _hl.sha256(proc_png).hexdigest(),
+                    _hl.sha256(ovl_png).hexdigest(),
+                }
+                inflight_lease_id = _artifacts.acquire_artifact_lease(pre_shas, auto_renew=True)
+                meta_orig = _artifacts.store_png_bytes(orig_png)
+                pinned_shas.add(meta_orig["sha256"])
+                meta_proc = _artifacts.store_png_bytes(proc_png)
+                pinned_shas.add(meta_proc["sha256"])
+                meta_ovl = _artifacts.store_png_bytes(ovl_png)
+                pinned_shas.add(meta_ovl["sha256"])
+
+                orig_ref = _artifacts.imagery_url(inv_id, "original")
+                proc_ref = _artifacts.imagery_url(inv_id, "processed")
+                ovl_ref = _artifacts.imagery_url(inv_id, "overlay")
+                imagery_artifacts = {
+                    "original": {**meta_orig, "url": orig_ref},
+                    "processed": {**meta_proc, "url": proc_ref},
+                    "overlay": {**meta_ovl, "url": ovl_ref},
+                }
+            except Exception as exc:
+                held_inf = inflight_lease_id
+                inflight_lease_id = None
+                _safe_release_inflight_lease(held_inf)
+                pinned_shas.clear()
+                _log.warning(
+                    "imagery_artifact_store_failed",
+                    extra={"investigation_id": inv_id, "error": str(exc)},
+                )
+                imagery_artifacts = None
+
+        if imagery_artifacts is None:
+            import base64
+            orig_ref = "data:image/png;base64," + base64.b64encode(orig_png).decode("ascii")
+            proc_ref = "data:image/png;base64," + base64.b64encode(proc_png).decode("ascii")
+            ovl_ref = "data:image/png;base64," + base64.b64encode(ovl_png).decode("ascii")
+
+        canonical_verdict = normalize_verdict_label(
+            (det.scene_classification or {}).get("label") if isinstance(det.scene_classification, dict) else None
+        )
+        eff_conf_kind = (
+            "heuristic_score"
+            if detector_provenance.startswith("CLASSICAL")
+            else getattr(det, "confidence_kind", "probability")
+        )
+        satellite_payload = {
+            "geometry": geometry.to_dict() if geometry else None,
+            "scene_bounds": scene_bounds,
+            "confidence": det.confidence,
+            "confidence_kind": eff_conf_kind,
+            "age_estimate": age.__dict__ if age else None,
+            "detection_notes": det.notes + ml_notes,
+            "original_image": orig_ref,
+            "processed_image": proc_ref,
+            "detection_overlay": ovl_ref,
+            "method": det.method,
+            "source": scene_source,
+            "detector_mode": detector,
+            "detector_used": _resolve_detector_used(det, detector_provenance),
+            "detector_provenance": detector_provenance,
+            "detector_version": det.detector_version,
+            "actual_detector": getattr(det, "detector_name", "classical_dark_spot"),
+            "canonical_verdict": canonical_verdict,
+            "fallback_used": fallback_used,
+            "fallback_reason": _sanitize_fallback_reason(fallback_reason),
+            "geolocation_is_assumed": geolocation_is_assumed,
+            "geolocation_source": geolocation_source,
+            "geotiff_metadata": geotiff_metadata_info,
+            "dataset_reference": dataset_reference,
+            "model_provenance_info": ml_model_info,
+            "scene_classification": det.scene_classification,
+            "attribution_status": ais_summary.get("attribution_status", "NOT_RUN"),
+        }
+        if imagery_artifacts is not None:
+            satellite_payload["imagery_artifacts"] = imagery_artifacts
+        satellite_payload["attribution_gating"] = {
             "gated": ais_summary.get("attribution_gated", False),
             "status": ais_summary.get("attribution_status", "NOT_RUN"),
             "reason": ais_summary.get("attribution_decision_reason", ""),
             "oil_status": det.scene_classification.get("oil_status") if det.scene_classification else None,
             "mask_area_px": geometry.area_px if geometry else 0,
             "evidence_provenance": ais_summary.get("evidence_provenance"),
-        },
-    }
-
-    if geometry is None:
-        environment_payload = None
-    elif env:
-        environment_payload = {
-            "wind_speed_ms": env.wind_speed_ms,
-            "wind_dir_deg": env.wind_dir_deg,
-            "current_speed_ms": env.current_speed_ms,
-            "current_dir_deg": env.current_dir_deg,
-            "wave_height_m": env.wave_height_m,
-            "source": env.source,
-            "retrieved_at": env.retrieved_at,
-            "fallback_reason": env.fallback_reason,
-            "wind_provider": getattr(env, "wind_provider", None),
-            "current_provider": getattr(env, "current_provider", None),
-            "data_valid_time": getattr(env, "data_valid_time", None),
-            "data_age_hours": getattr(env, "data_age_hours", None),
-            "is_fallback": getattr(env, "is_fallback", False),
-            "coverage_status": getattr(env, "coverage_status", "FULL_METOCEAN"),
-            "notes": getattr(env, "notes", []),
-        }
-    else:
-        environment_payload = {
-            "wind_speed_ms": None,
-            "wind_dir_deg": None,
-            "current_speed_ms": None,
-            "current_dir_deg": None,
-            "wave_height_m": None,
-            "source": "UNAVAILABLE",
-            "retrieved_at": datetime.now(timezone.utc).isoformat(),
-            "fallback_reason": env_error_message or "Environmental data unavailable",
-            "wind_provider": "UNAVAILABLE",
-            "current_provider": "UNAVAILABLE",
-            "data_valid_time": None,
-            "data_age_hours": None,
-            "is_fallback": False,
-            "coverage_status": "UNAVAILABLE",
-            "notes": [
-                f"Operational real_satellite mode refused synthetic environmental data: {env_error_message}"
-            ],
         }
 
-    data_sources = {
-        "satellite": dataset_reference,
-        "ais": f"MarineCadastre AIS (reference schema) -> {ais_summary['ais_source']}",
-        "environment": (
-            "NOT_RUN" if geometry is None
-            else (
-                (env.source + (f" - {env.fallback_reason}" if env.fallback_reason else ""))
-                if env else f"UNAVAILABLE - {env_error_message or 'Live metocean feed unreachable'}"
+        if geometry is None:
+            environment_payload = None
+        elif env:
+            environment_payload = {
+                "wind_speed_ms": env.wind_speed_ms,
+                "wind_dir_deg": env.wind_dir_deg,
+                "current_speed_ms": env.current_speed_ms,
+                "current_dir_deg": env.current_dir_deg,
+                "wave_height_m": env.wave_height_m,
+                "source": env.source,
+                "retrieved_at": env.retrieved_at,
+                "fallback_reason": env.fallback_reason,
+                "wind_provider": getattr(env, "wind_provider", None),
+                "current_provider": getattr(env, "current_provider", None),
+                "data_valid_time": getattr(env, "data_valid_time", None),
+                "data_age_hours": getattr(env, "data_age_hours", None),
+                "is_fallback": getattr(env, "is_fallback", False),
+                "coverage_status": getattr(env, "coverage_status", "FULL_METOCEAN"),
+                "notes": getattr(env, "notes", []),
+            }
+        else:
+            environment_payload = {
+                "wind_speed_ms": None,
+                "wind_dir_deg": None,
+                "current_speed_ms": None,
+                "current_dir_deg": None,
+                "wave_height_m": None,
+                "source": "UNAVAILABLE",
+                "retrieved_at": datetime.now(timezone.utc).isoformat(),
+                "fallback_reason": env_error_message or "Environmental data unavailable",
+                "wind_provider": "UNAVAILABLE",
+                "current_provider": "UNAVAILABLE",
+                "data_valid_time": None,
+                "data_age_hours": None,
+                "is_fallback": False,
+                "coverage_status": "UNAVAILABLE",
+                "notes": [
+                    f"Operational real_satellite mode refused synthetic environmental data: {env_error_message}"
+                ],
+            }
+
+        data_sources = {
+            "satellite": dataset_reference,
+            "ais": f"MarineCadastre AIS (reference schema) -> {ais_summary['ais_source']}",
+            "environment": (
+                "NOT_RUN" if geometry is None
+                else (
+                    (env.source + (f" - {env.fallback_reason}" if env.fallback_reason else ""))
+                    if env else f"UNAVAILABLE - {env_error_message or 'Live metocean feed unreachable'}"
+                )
+            ),
+            # Explicit, exhaustive map of every `detector_provenance` value this
+            # orchestrator can produce (see the three/four-way assignment above:
+            # "CLASSICAL_DARK_SPOT" default, "CLASSICAL_DARK_SPOT_ML_FALLBACK",
+            # or whatever app/ml/detector.py's engine reports on success -
+            # "ML_PROTOTYPE_SYNTHETIC_TRAINED" or "ML_REAL_ZENODO_TRAINED").
+            # Deliberately no `.get(..., <ambiguous default>)` fallback: an
+            # unrecognized provenance value is a bug in this module, not
+            # something to silently paper over with a generic label, so it
+            # raises immediately instead of shipping a mislabelled result.
+            "detection_method": {
+                "CLASSICAL_DARK_SPOT": (
+                    "Classical SAR Detection (hybrid dark-spot thresholding + morphology + "
+                    "texture-based false-positive filtering; heuristic confidence, not a "
+                    "calibrated statistical probability)"
+                ),
+                "ML_PROTOTYPE_SYNTHETIC_TRAINED": (
+                    "ML prototype (PyTorch CNN + U-Net, synthetic-trained - see app/ml/README_ML_STATUS.md; "
+                    "uncalibrated softmax confidence, not a validated detector)"
+                ),
+                "ML_REAL_ZENODO_TRAINED": (
+                    "ML model (PyTorch SpillUNet, trained on the real Zenodo Sentinel-1 SAR Oil Spill "
+                    "Dataset - see docs/DATASET_SETUP.md and the evaluation report for held-out "
+                    "test-set metrics before treating this as validated for a new deployment context)"
+                ),
+                "CLASSICAL_DARK_SPOT_ML_FALLBACK": (
+                    "Classical SAR Detection / Fallback (ML was requested but did not produce a usable "
+                    "result - see detection_notes for why)"
+                ),
+            }[detector_provenance],
+            "drift_method": (
+                (
+                    "Physics-based simplified advection (wind leeway only; ocean current unavailable)"
+                    if drift_dict.get("drift_status") == "DEGRADED_PARTIAL_WIND"
+                    else "Physics-based simplified advection (current + wind leeway)"
+                )
+                if (drift_dict.get("drift_status") not in (None, "UNAVAILABLE") and drift_dict.get("probable_origin"))
+                else "NOT_RUN (environmental data unavailable)"
+            ),
+            "attribution_method": "Weighted spatio-temporal explainable scoring",
+        }
+
+        total_ms = total_timer.elapsed_ms()
+
+        # ---- Reproducibility: the exact configuration this run used ---------------
+        # A re-run of the same mode/inputs with these same values is expected to
+        # reproduce the same result (the synthetic demo is fully deterministic -
+        # see DEMO_OBSERVATION_TIME above and README.md's "Reproducibility"
+        # section for what "same" means for the real-upload/custom-AIS modes,
+        # which depend on the caller's own input file).
+        config_used = {
+            "mode": mode,
+            "detector_requested": detector,
+            "search_radius_km": search_radius_km,
+            "time_window_hours": time_window_hours,
+            "attribution_weights": weights or DEFAULT_WEIGHTS,
+            "ml_confidence_threshold": settings.ml_confidence_threshold,
+            "drift_backward_hours": list(settings.drift_backward_hours),
+            "drift_forward_hours": list(settings.drift_forward_hours),
+            "app_version": settings.app_version,
+            "detector_version": satellite_payload["detector_version"],
+            "input_file_sha256": input_file_sha256,
+        }
+
+        inv = Investigation(
+            id=inv_id,
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
+            mode=mode,
+            data_sources=data_sources,
+            satellite=satellite_payload,
+            environment=environment_payload,
+            drift=drift_dict,
+            ais_summary=ais_summary,
+            candidates=candidates,
+            progress_log=progress,
+            config_used=config_used,
+            processing_time_ms=total_ms,
+            owner=owner,
+        )
+        def _rebind_investigation_id(target_inv, new_id: str) -> None:
+            target_inv.id = new_id
+            sat = getattr(target_inv, "satellite", None)
+            if isinstance(sat, dict):
+                arts = sat.get("imagery_artifacts")
+                if isinstance(arts, dict):
+                    for kind_name, field_name in _artifacts.IMAGERY_KINDS.items():
+                        entry = arts.get(kind_name)
+                        if isinstance(entry, dict):
+                            fresh_url = _artifacts.imagery_url(new_id, kind_name)
+                            entry["url"] = fresh_url
+                            if isinstance(sat.get(field_name), str) and not sat[field_name].startswith("data:"):
+                                sat[field_name] = fresh_url
+
+        max_collision_retries = 5
+        saved = False
+        collision_exhausted = False
+        last_res = None
+        for attempt in range(max_collision_retries + 1):
+            with _acquire_investigation_update_lock(inv_id):
+                with _STORE._lock:
+                    store_collision = OrderedDict.__contains__(_STORE, inv_id)
+                if store_collision:
+                    if attempt < max_collision_retries:
+                        inv_id = str(uuid.uuid4())
+                        _rebind_investigation_id(inv, inv_id)
+                        continue
+                    collision_exhausted = True
+                    break
+
+                if not get_settings().database_enabled:
+                    inv.persisted = False
+                    _publish_investigation_atomic(inv_id, inv, 0, require_monotonic=False)
+                    saved = False
+                    break
+
+                if _jobs.get_active_execution_control() is not None:
+                    _jobs.enter_commit_phase(inv_id)
+                else:
+                    _check_execution_deadline(eff_deadline, eff_cancel, eff_timeout_s, "before_save")
+
+                try:
+                    if hasattr(_db, "reset_last_save_result"):
+                        _db.reset_last_save_result()
+                except Exception:
+                    pass
+
+                committed_in_db = False
+                try:
+                    if hasattr(_db, "expected_save_version"):
+                        with _db.expected_save_version(0, insert_only=True):
+                            saved = bool(_db.save_investigation(inv))
+                    else:
+                        saved = bool(_db.save_investigation(inv))
+                    committed_in_db, last_res = _extract_committed_meta(saved, inv_id)
+                    if saved:
+                        inv.persisted = True
+                        new_ver = (last_res or {}).get("new_version") if isinstance(last_res, dict) else None
+                        eff_ver = new_ver if (isinstance(new_ver, int) and new_ver > 0) else max(1, int(getattr(inv, "_version", 0) or 0))
+                        published_inv, pub_warnings, rec_ok = _publish_persisted_with_recovery(inv_id, inv, eff_ver)
+                        if pub_warnings:
+                            setattr(published_inv, "cache_reconciliation_incomplete", not rec_ok)
+                            setattr(published_inv, "post_commit_warnings", list(pub_warnings))
+                        _jobs.record_commit_result(inv_id, pub_warnings)
+                        inv = published_inv
+                        break
+                except Exception:
+                    is_committed, esc_meta = _extract_committed_meta(saved or committed_in_db, inv_id)
+                    if not is_committed:
+                        raise
+                    saved = True
+                    inv.persisted = True
+                    esc_ver = (esc_meta or {}).get("new_version") if isinstance(esc_meta, dict) else None
+                    eff_ver = esc_ver if (isinstance(esc_ver, int) and esc_ver > 0) else max(1, int(getattr(inv, "_version", 0) or 0))
+                    published_inv, pub_warnings, rec_ok = _publish_persisted_with_recovery(inv_id, inv, eff_ver)
+                    setattr(published_inv, "cache_reconciliation_incomplete", not rec_ok)
+                    if pub_warnings:
+                        setattr(published_inv, "post_commit_warnings", list(pub_warnings))
+                    _jobs.record_commit_result(inv_id, pub_warnings)
+                    inv = published_inv
+                    break
+                except BaseException:
+                    is_committed, esc_meta = _extract_committed_meta(saved or committed_in_db, inv_id)
+                    if is_committed:
+                        inv.persisted = True
+                        esc_ver = (esc_meta or {}).get("new_version") if isinstance(esc_meta, dict) else None
+                        eff_ver = esc_ver if (isinstance(esc_ver, int) and esc_ver > 0) else max(1, int(getattr(inv, "_version", 0) or 0))
+                        try:
+                            _publish_investigation_atomic(inv_id, inv, eff_ver, require_monotonic=True)
+                        except Exception:
+                            pass
+                    raise
+
+                if isinstance(last_res, dict) and last_res.get("status") == "CONFLICT":
+                    _log.warning(
+                        "investigation_id_collision_retry",
+                        extra={"collided_id": inv_id, "attempt": attempt + 1},
+                    )
+                    if attempt < max_collision_retries:
+                        inv_id = str(uuid.uuid4())
+                        _rebind_investigation_id(inv, inv_id)
+                        continue
+                    collision_exhausted = True
+                    break
+                break
+
+        if collision_exhausted:
+            raise _db.PersistenceError(
+                f"Investigation creation collided repeatedly for {inv_id}; retries exhausted."
             )
-        ),
-        # Explicit, exhaustive map of every `detector_provenance` value this
-        # orchestrator can produce (see the three/four-way assignment above:
-        # "CLASSICAL_DARK_SPOT" default, "CLASSICAL_DARK_SPOT_ML_FALLBACK",
-        # or whatever app/ml/detector.py's engine reports on success -
-        # "ML_PROTOTYPE_SYNTHETIC_TRAINED" or "ML_REAL_ZENODO_TRAINED").
-        # Deliberately no `.get(..., <ambiguous default>)` fallback: an
-        # unrecognized provenance value is a bug in this module, not
-        # something to silently paper over with a generic label, so it
-        # raises immediately instead of shipping a mislabelled result.
-        "detection_method": {
-            "CLASSICAL_DARK_SPOT": (
-                "Classical SAR Detection (hybrid dark-spot thresholding + morphology + "
-                "texture-based false-positive filtering; heuristic confidence, not a "
-                "calibrated statistical probability)"
-            ),
-            "ML_PROTOTYPE_SYNTHETIC_TRAINED": (
-                "ML prototype (PyTorch CNN + U-Net, synthetic-trained - see app/ml/README_ML_STATUS.md; "
-                "uncalibrated softmax confidence, not a validated detector)"
-            ),
-            "ML_REAL_ZENODO_TRAINED": (
-                "ML model (PyTorch SpillUNet, trained on the real Zenodo Sentinel-1 SAR Oil Spill "
-                "Dataset - see docs/DATASET_SETUP.md and the evaluation report for held-out "
-                "test-set metrics before treating this as validated for a new deployment context)"
-            ),
-            "CLASSICAL_DARK_SPOT_ML_FALLBACK": (
-                "Classical SAR Detection / Fallback (ML was requested but did not produce a usable "
-                "result - see detection_notes for why)"
-            ),
-        }[detector_provenance],
-        "drift_method": (
-            (
-                "Physics-based simplified advection (wind leeway only; ocean current unavailable)"
-                if drift_dict.get("drift_status") == "DEGRADED_PARTIAL_WIND"
-                else "Physics-based simplified advection (current + wind leeway)"
+
+        if get_settings().database_enabled and not saved:
+            inv.persisted = False
+            _log.error("investigation_persistence_failed", extra={"investigation_id": inv_id})
+            if get_settings().database_mandatory:
+                raise _db.PersistenceError(f"Mandatory database persistence failed for investigation {inv_id}")
+            # Optional DB persistence failed and `_STORE` did not retain `inv`:
+            # restore inline base64 PNG URIs so the returned Investigation never
+            # points at `/api/spill/{id}/imagery/{kind}` URLs that immediately 404.
+            if imagery_artifacts is not None:
+                import base64
+                inv.satellite.pop("imagery_artifacts", None)
+                inv.satellite["original_image"] = "data:image/png;base64," + base64.b64encode(orig_png).decode("ascii")
+                inv.satellite["processed_image"] = "data:image/png;base64," + base64.b64encode(proc_png).decode("ascii")
+                inv.satellite["detection_overlay"] = "data:image/png;base64," + base64.b64encode(ovl_png).decode("ascii")
+                pinned_shas.clear()
+    finally:
+        if inflight_lease_id is not None:
+            held_inf = inflight_lease_id
+            inflight_lease_id = None
+            _safe_release_inflight_lease(held_inf)
+    if imagery_artifacts is not None:
+        try:
+            _artifacts.prune_artifacts(
+                pinned_sha256s=pinned_shas if pinned_shas else None,
+                deep_verify=False,
+                coalesce=True,
             )
-            if (drift_dict.get("drift_status") not in (None, "UNAVAILABLE") and drift_dict.get("probable_origin"))
-            else "NOT_RUN (environmental data unavailable)"
-        ),
-        "attribution_method": "Weighted spatio-temporal explainable scoring",
-    }
-
-    total_ms = total_timer.elapsed_ms()
-
-    # ---- Reproducibility: the exact configuration this run used ---------------
-    # A re-run of the same mode/inputs with these same values is expected to
-    # reproduce the same result (the synthetic demo is fully deterministic -
-    # see DEMO_OBSERVATION_TIME above and README.md's "Reproducibility"
-    # section for what "same" means for the real-upload/custom-AIS modes,
-    # which depend on the caller's own input file).
-    config_used = {
-        "mode": mode,
-        "detector_requested": detector,
-        "search_radius_km": search_radius_km,
-        "time_window_hours": time_window_hours,
-        "attribution_weights": weights or DEFAULT_WEIGHTS,
-        "ml_confidence_threshold": settings.ml_confidence_threshold,
-        "drift_backward_hours": list(settings.drift_backward_hours),
-        "drift_forward_hours": list(settings.drift_forward_hours),
-        "app_version": settings.app_version,
-        "detector_version": satellite_payload["detector_version"],
-        "input_file_sha256": input_file_sha256,
-    }
-
-    inv = Investigation(
-        id=inv_id,
-        created_at=datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
-        mode=mode,
-        data_sources=data_sources,
-        satellite=satellite_payload,
-        environment=environment_payload,
-        drift=drift_dict,
-        ais_summary=ais_summary,
-        candidates=candidates,
-        progress_log=progress,
-        config_used=config_used,
-        processing_time_ms=total_ms,
-        owner=owner,
-    )
-    saved = _db.save_investigation(inv)  # Section 6: survives a backend restart; never raises (see db.py)
-    inv.persisted = bool(saved)
-    if get_settings().database_enabled and not saved:
-        _log.error("investigation_persistence_failed", extra={"investigation_id": inv_id})
-        _STORE.pop(inv_id, None)
-        if get_settings().database_mandatory:
-            raise _db.PersistenceError(f"Mandatory database persistence failed for investigation {inv_id}")
-    else:
-        _STORE[inv_id] = inv
+        except Exception as exc:  # pragma: no cover - defensive cleanup
+            _log.warning("post_investigation_artifact_prune_failed", extra={"error": str(exc)})
     _log.info(
         "investigation_completed",
         extra={
@@ -1007,6 +1555,9 @@ class _CandidateView:
     def to_dict(self) -> dict:
         return self._d
 
+    def __deepcopy__(self, memo) -> "_CandidateView":
+        return _CandidateView(copy.deepcopy(self._d, memo))
+
 
 @dataclass
 class RehydratedInvestigation:
@@ -1031,6 +1582,7 @@ class RehydratedInvestigation:
     processing_time_ms: float | None
     owner: str = "anonymous"
     persisted: bool = True
+    _version: int = field(default=0, init=False, repr=False, compare=False)
 
     def to_dict(self) -> dict:
         raw = {
@@ -1041,34 +1593,370 @@ class RehydratedInvestigation:
             "candidates": [c.to_dict() for c in self.candidates],
             "progress_log": self.progress_log, "config_used": self.config_used,
             "processing_time_ms": self.processing_time_ms,
-            "persisted": True,
+            "persisted": self.persisted,
         }
-        return _sanitize_for_json(raw)
+        return _finalize_investigation_dict(self, raw)
 
 
-def get_investigation(inv_id: str):
-    """Looks up an investigation by id. Checks the fast in-memory store
-    first (unchanged behavior/performance for the common same-process
-    case), then falls back to the SQLite-backed store - Section 6's actual
-    "survives a backend restart" requirement - and, if found there,
-    write-through-caches it back into `_STORE` so a repeated lookup for the
-    same id doesn't re-hit the database every time."""
-    inv = _STORE.get(inv_id)
-    if inv is not None:
-        return inv
-    data = _db.load_investigation(inv_id)
-    if data is None:
-        return None
-    rehydrated = RehydratedInvestigation(
-        id=data["id"], created_at=data["created_at"], mode=data["mode"],
-        data_sources=data["data_sources"], satellite=data["satellite"],
-        environment=data["environment"], drift=data["drift"],
+def _investigation_state_digest(inv) -> str:
+    payload = {
+        "candidates": [c.to_dict() for c in (getattr(inv, "candidates", None) or [])],
+        "ais_summary": getattr(inv, "ais_summary", None) or {},
+        "satellite_status": (getattr(inv, "satellite", None) or {}).get("attribution_status"),
+        "satellite_gating": (getattr(inv, "satellite", None) or {}).get("attribution_gating"),
+    }
+    raw = json.dumps(_sanitize_for_json(payload), sort_keys=True, default=str).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def clone_investigation(inv):
+    """Creates a detached deep-copied candidate investigation so mutations never alter `_STORE`."""
+    cls = type(inv)
+    if cls in (Investigation, RehydratedInvestigation):
+        cloned = cls(
+            id=inv.id,
+            created_at=inv.created_at,
+            mode=inv.mode,
+            data_sources=copy.deepcopy(inv.data_sources),
+            satellite=copy.deepcopy(inv.satellite),
+            environment=copy.deepcopy(inv.environment),
+            drift=copy.deepcopy(inv.drift),
+            ais_summary=copy.deepcopy(inv.ais_summary),
+            candidates=copy.deepcopy(inv.candidates),
+            progress_log=copy.deepcopy(inv.progress_log),
+            config_used=copy.deepcopy(inv.config_used),
+            processing_time_ms=inv.processing_time_ms,
+            owner=getattr(inv, "owner", "anonymous"),
+            persisted=getattr(inv, "persisted", False),
+        )
+        cloned._version = getattr(inv, "_version", 0)
+        return cloned
+    return copy.deepcopy(inv)
+
+
+def validate_investigation_candidate(candidate) -> None:
+    """Validates candidate shape and serializability before attempting persistence or publication."""
+    if candidate is None or not getattr(candidate, "id", None):
+        raise ValueError("Investigation candidate is missing a valid id.")
+    if not isinstance(getattr(candidate, "ais_summary", None), dict):
+        raise ValueError("Investigation candidate ais_summary must be a dictionary.")
+    cands = getattr(candidate, "candidates", None)
+    if not isinstance(cands, list):
+        raise ValueError("Investigation candidate candidates must be a list.")
+    for item in cands:
+        if not hasattr(item, "to_dict"):
+            raise ValueError("Investigation candidate entry does not support to_dict().")
+    payload = candidate.to_dict()
+    if not isinstance(payload, dict) or payload.get("id") != candidate.id:
+        raise ValueError("Investigation candidate serialization produced an invalid payload.")
+    json.dumps(payload, default=str)
+
+
+def _rehydrated_from_dict(data: dict) -> RehydratedInvestigation:
+    obj = RehydratedInvestigation(
+        id=data["id"],
+        created_at=data["created_at"],
+        mode=data["mode"],
+        data_sources=data["data_sources"],
+        satellite=data["satellite"],
+        environment=data["environment"],
+        drift=data["drift"],
         ais_summary=data["ais_summary"],
         candidates=[_CandidateView(c) for c in (data.get("candidates") or [])],
         progress_log=data.get("progress_log") or [],
         config_used=data.get("config_used") or {},
         processing_time_ms=data.get("processing_time_ms"),
         owner=data.get("_owner") or "anonymous",
+        persisted=True,
     )
-    _STORE[inv_id] = rehydrated
-    return rehydrated
+    obj._version = int(data.get("_version", 0) or 0)
+    return obj
+
+
+def checkout_investigation_for_update(inv) -> tuple[object, dict]:
+    """Captures an optimistic-concurrency snapshot (preferring authoritative DB version
+    when persisted) and returns `(detached_candidate, token)`."""
+    inv_id = inv.id
+    with _acquire_investigation_update_lock(inv_id):
+        current = _STORE.get(inv_id) or inv
+        settings = get_settings()
+        eff_ver = getattr(current, "_version", 0)
+        if settings.database_enabled and hasattr(_db, "get_investigation_db_version"):
+            try:
+                db_ver = _db.get_investigation_db_version(inv_id)
+            except Exception:
+                db_ver = None
+            if db_ver is not None:
+                allow_unpersisted_resync = (
+                    db_ver < eff_ver and not getattr(current, "persisted", True)
+                )
+                if db_ver > eff_ver or allow_unpersisted_resync:
+                    fresh_data = _db.load_investigation(inv_id)
+                    if fresh_data is not None:
+                        fresh_obj = _rehydrated_from_dict(fresh_data)
+                        current = _publish_investigation_atomic(
+                            inv_id,
+                            fresh_obj,
+                            fresh_obj._version,
+                            require_monotonic=not allow_unpersisted_resync,
+                        ) or fresh_obj
+                        eff_ver = getattr(current, "_version", 0)
+                    else:
+                        eff_ver = db_ver
+                else:
+                    eff_ver = max(eff_ver, db_ver)
+        with _INV_UPDATE_LOCKS_GUARD:
+            if eff_ver > _INV_VERSIONS.get(inv_id, 0):
+                _INV_VERSIONS[inv_id] = eff_ver
+            reg_ver = _INV_VERSIONS.get(inv_id, eff_ver)
+        token = {
+            "version": eff_ver,
+            "reg_version": reg_ver,
+            "digest": _investigation_state_digest(current),
+        }
+        return clone_investigation(current), token
+
+
+def commit_investigation_update(
+    inv_id: str,
+    checkout_token: dict,
+    candidate,
+    *,
+    save_fn: Callable[[object], bool] | None = None,
+) -> dict:
+    """Validates candidate, checks optimistic version under per-investigation lock and via
+    atomic database CAS (`expected_save_version`), and atomically publishes into `_STORE`
+    strictly AFTER persistence commits (or explicitly in configured memory-only mode).
+    Post-COMMIT bookkeeping failures NEVER fail a committed save or prevent `_STORE` update."""
+    validate_investigation_candidate(candidate)
+    saver = save_fn or _db.save_investigation
+
+    with _acquire_investigation_update_lock(inv_id):
+        # Read without triggering side-effect writes into `_STORE` on a failing conflict path.
+        current = _STORE.get(inv_id)
+        settings = get_settings()
+        db_ver: int | None = None
+        if settings.database_enabled and hasattr(_db, "get_investigation_db_version"):
+            try:
+                db_ver = _db.get_investigation_db_version(inv_id)
+            except Exception:
+                db_ver = None
+
+        if current is None and db_ver is None:
+            return {
+                "ok": False,
+                "conflict": False,
+                "not_found": True,
+                "persisted": False,
+                "status_code": 404,
+                "persistence_status": "NOT_FOUND",
+                "reason": "investigation_not_found",
+            }
+
+        cur_ver = getattr(current, "_version", 0) if current is not None else (db_ver or 0)
+        with _INV_UPDATE_LOCKS_GUARD:
+            reg_ver = _INV_VERSIONS.get(inv_id, cur_ver)
+
+        if current is not None:
+            cur_digest = _investigation_state_digest(current)
+            if (
+                cur_ver != checkout_token.get("version")
+                or reg_ver != checkout_token.get("reg_version")
+                or cur_digest != checkout_token.get("digest")
+            ):
+                return {
+                    "ok": False,
+                    "conflict": True,
+                    "not_found": False,
+                    "persisted": False,
+                    "status_code": 409,
+                    "persistence_status": "CONFLICT",
+                    "reason": "concurrent_modification",
+                    "base_version": checkout_token.get("version"),
+                    "current_version": max(cur_ver, reg_ver),
+                }
+
+        if db_ver is not None and db_ver != checkout_token.get("version"):
+            return {
+                "ok": False,
+                "conflict": True,
+                "not_found": False,
+                "persisted": False,
+                "status_code": 409,
+                "persistence_status": "CONFLICT",
+                "reason": "concurrent_modification",
+                "base_version": checkout_token.get("version"),
+                "current_version": db_ver,
+            }
+
+        if not settings.database_enabled:
+            if settings.database_mandatory:
+                return {
+                    "ok": False,
+                    "conflict": False,
+                    "not_found": False,
+                    "persisted": False,
+                    "status_code": 503,
+                    "persistence_mode": "database_mandatory",
+                    "persistence_status": "UNAVAILABLE",
+                    "reason": "database_disabled_while_mandatory",
+                }
+            candidate.persisted = False
+            new_ver = max(cur_ver, reg_ver, int(checkout_token.get("version") or 0)) + 1
+            _publish_investigation_atomic(inv_id, candidate, new_ver, require_monotonic=False)
+            return {
+                "ok": True,
+                "conflict": False,
+                "not_found": False,
+                "persisted": False,
+                "persistence_mode": "memory_only",
+                "persistence_status": "DISABLED",
+                "reason": "database_disabled",
+                "candidate": candidate,
+            }
+
+        candidate.persisted = True
+        try:
+            if hasattr(_db, "reset_last_save_result"):
+                _db.reset_last_save_result()
+        except Exception:
+            pass
+
+        exp_ver = checkout_token.get("version")
+        saved = False
+        committed_in_db = False
+        save_meta: dict | None = None
+        post_commit_warnings: list[str] = []
+        cache_reconciliation_incomplete = False
+        try:
+            if hasattr(_db, "expected_save_version"):
+                with _db.expected_save_version(exp_ver):
+                    saved = bool(saver(candidate))
+            else:  # pragma: no cover - defensive
+                saved = bool(saver(candidate))
+            committed_in_db, save_meta = _extract_committed_meta(saved, inv_id)
+        except Exception:
+            is_committed, save_meta = _extract_committed_meta(saved or committed_in_db, inv_id)
+            if not is_committed:
+                raise
+            saved = True
+            committed_in_db = True
+        except BaseException:
+            is_committed, esc_meta = _extract_committed_meta(saved or committed_in_db, inv_id)
+            if is_committed:
+                esc_new_ver = (esc_meta or {}).get("new_version") if isinstance(esc_meta, dict) else None
+                eff_new_ver = (
+                    esc_new_ver
+                    if (isinstance(esc_new_ver, int) and esc_new_ver > 0)
+                    else max(cur_ver, reg_ver, int(exp_ver or 0)) + 1
+                )
+                try:
+                    _publish_investigation_atomic(inv_id, candidate, eff_new_ver, require_monotonic=True)
+                except Exception:
+                    pass
+            raise
+
+        if not saved:
+            status = (save_meta or {}).get("status") or "PERSISTENCE_FAILED"
+            reason = (save_meta or {}).get("reason") or "persistence_rejected_or_failed"
+            if status == "CONFLICT":
+                return {
+                    "ok": False,
+                    "conflict": True,
+                    "not_found": False,
+                    "persisted": False,
+                    "status_code": 409,
+                    "persistence_mode": "database_mandatory" if settings.database_mandatory else "database",
+                    "persistence_status": "CONFLICT",
+                    "reason": reason,
+                    "base_version": exp_ver,
+                    "current_version": (save_meta or {}).get("actual_version"),
+                }
+            if status == "NOT_FOUND":
+                return {
+                    "ok": False,
+                    "conflict": False,
+                    "not_found": True,
+                    "persisted": False,
+                    "status_code": 404,
+                    "persistence_mode": "database_mandatory" if settings.database_mandatory else "database",
+                    "persistence_status": "NOT_FOUND",
+                    "reason": reason,
+                }
+            if status == "UNAVAILABLE":
+                status_code = 503
+            else:
+                status_code = 500
+            return {
+                "ok": False,
+                "conflict": False,
+                "not_found": False,
+                "persisted": False,
+                "status_code": status_code,
+                "persistence_mode": "database_mandatory" if settings.database_mandatory else "database",
+                "persistence_status": status,
+                "reason": reason,
+                "error": (save_meta or {}).get("error"),
+            }
+
+        # Committed in DB: update version & publish candidate into `_STORE` safely.
+        meta_new_ver = (save_meta or {}).get("new_version") if isinstance(save_meta, dict) else None
+        if isinstance(meta_new_ver, int) and meta_new_ver > 0:
+            new_ver = meta_new_ver
+        else:
+            new_ver = max(cur_ver, reg_ver, int(exp_ver or 0)) + 1
+        published, pub_warnings, rec_ok = _publish_persisted_with_recovery(inv_id, candidate, new_ver)
+        if pub_warnings:
+            post_commit_warnings.extend(pub_warnings)
+            cache_reconciliation_incomplete = not rec_ok
+        cleanup_warnings = list((save_meta or {}).get("cleanup_warnings") or [])
+        cleanup_warnings.extend(post_commit_warnings)
+        cleanup_incomplete = bool((save_meta or {}).get("cleanup_incomplete")) or bool(post_commit_warnings)
+        return {
+            "ok": True,
+            "conflict": False,
+            "not_found": False,
+            "persisted": True,
+            "persistence_mode": "database_mandatory" if settings.database_mandatory else "database",
+            "persistence_status": "PERSISTED",
+            "reason": None,
+            "save_meta": save_meta,
+            "cleanup_incomplete": cleanup_incomplete,
+            "cleanup_warnings": cleanup_warnings,
+            "cache_reconciliation_incomplete": cache_reconciliation_incomplete,
+            "candidate": published,
+        }
+
+
+def get_investigation(inv_id: str):
+    """Looks up an investigation by id. Checks the fast in-memory store
+    first, refreshes transparently from database when another process has
+    committed a newer persisted version, and falls back to database
+    rehydration across restarts."""
+    inv = _STORE.get(inv_id)
+    if inv is not None:
+        settings = get_settings()
+        if settings.database_enabled and hasattr(_db, "get_investigation_db_version"):
+            try:
+                db_ver = _db.get_investigation_db_version(inv_id)
+            except Exception:
+                db_ver = None
+            if db_ver is not None and db_ver > int(getattr(inv, "_version", 0) or 0):
+                data = _db.load_investigation(inv_id)
+                if data is not None:
+                    refreshed = _rehydrated_from_dict(data)
+                    published = _publish_investigation_atomic(
+                        inv_id, refreshed, refreshed._version, require_monotonic=True
+                    )
+                    if published is not None:
+                        return published
+                    return _STORE.get(inv_id) or refreshed
+        return inv
+    data = _db.load_investigation(inv_id)
+    if data is None:
+        return None
+    rehydrated = _rehydrated_from_dict(data)
+    published = _publish_investigation_atomic(
+        inv_id, rehydrated, rehydrated._version, require_monotonic=True
+    )
+    return published if published is not None else rehydrated

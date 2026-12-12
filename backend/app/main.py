@@ -6,6 +6,7 @@ Run with:  uvicorn app.main:app --reload --port 8000
 from __future__ import annotations
 
 import asyncio
+import math
 import os
 import tempfile
 import time
@@ -14,13 +15,20 @@ import hashlib
 import numpy as np
 from contextlib import asynccontextmanager
 
+import json
 from typing import Optional
-from fastapi import FastAPI, UploadFile, File, HTTPException, Query, Request, Depends
+from fastapi import FastAPI, UploadFile, File, Header, HTTPException, Query, Request, Depends
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
+from starlette.background import BackgroundTask
 
-from app.investigation.orchestrator import run_investigation, get_investigation
+from app.investigation.orchestrator import (
+    run_investigation,
+    get_investigation,
+    checkout_investigation_for_update,
+    commit_investigation_update,
+)
 from app.reports.generator import generate_markdown_report, generate_pdf_report, generate_csv_report
 from app.scoring.attribution import DEFAULT_WEIGHTS, SEARCH_RADIUS_KM_DEFAULT, TIME_WINDOW_HOURS_DEFAULT, rank_candidates
 from app.config import get_settings, INSECURE_DEFAULT_AUTH_SECRET_KEY
@@ -28,6 +36,13 @@ from app.logging_config import configure_logging, get_logger
 from app.auth import get_current_user, check_ownership
 from app.persistence import db as _persistence_db
 from app.persistence import jobs as jobs_module
+from app.login_throttle import (
+    enforce_login_allowed,
+    get_login_throttle,
+    is_https_request,
+    reserve_login_attempt,
+    resolve_client_ip,
+)
 import app.auth as auth_module
 
 settings = get_settings()
@@ -62,7 +77,19 @@ async def _lifespan(app: FastAPI):
     # stated priorities: visible immediately, never fatal.
     if live_settings.database_enabled:
         try:
-            _persistence_db.init_db()
+            # The only place a missing mandatory SQLite database may be created,
+            # and only when DATABASE_CREATE_IF_MISSING=true (first-time install).
+            if live_settings.app_env == "production":
+                if live_settings.database_create_if_missing or live_settings.database_create_target_path:
+                    _log.warning(
+                        "database_create_if_missing_ignored_in_production",
+                        extra={"path": live_settings.database_path},
+                    )
+                _persistence_db.init_db(allow_create=False)
+            elif live_settings.database_create_if_missing:
+                _persistence_db.init_db(allow_create=True)
+            else:
+                _persistence_db.init_db()
             _log.info("database_ready", extra={"backend": "postgresql" if live_settings.database_url else "sqlite"})
             recovery_summary = jobs_module.recover_interrupted_jobs()
             if recovery_summary["recovered_retried"] or recovery_summary["marked_interrupted"]:
@@ -82,7 +109,12 @@ async def _lifespan(app: FastAPI):
     # real AUTH_SECRET_KEY needs to know immediately, in a place they will
     # actually look (deploy logs), not discover it only if someone
     # forges a token against the known placeholder value later.
-    if live_settings.auth_enabled and live_settings.auth_secret_key == INSECURE_DEFAULT_AUTH_SECRET_KEY:
+    if live_settings.auth_enabled and (
+        not live_settings.auth_secret_key
+        or not live_settings.auth_secret_key.strip()
+        or live_settings.auth_secret_key == INSECURE_DEFAULT_AUTH_SECRET_KEY
+        or len(live_settings.auth_secret_key.strip()) < 16
+    ):
         _log.error(
             "insecure_auth_secret_key_in_use",
             extra={
@@ -91,13 +123,18 @@ async def _lifespan(app: FastAPI):
                 # record's own computed message and raises a KeyError at
                 # emit time - caught by this check's own regression test).
                 "detail": (
-                    "AUTH_ENABLED=true but AUTH_SECRET_KEY is still the publicly-known "
-                    "development placeholder - anyone can forge a valid auth token. Set a "
-                    "real secret (see docs/DEPLOYMENT.md section 6) before exposing this "
+                    "AUTH_ENABLED=true but AUTH_SECRET_KEY is missing, too short, or still the "
+                    "publicly-known development placeholder - anyone can forge a valid auth token. "
+                    "Set a real secret (see docs/DEPLOYMENT.md section 6) before exposing this "
                     "deployment publicly."
                 )
             },
         )
+        if live_settings.app_env == "production":
+            raise RuntimeError(
+                "AUTH_SECRET_KEY must be configured with a strong non-default secret (>=16 chars) "
+                "when APP_ENV=production and AUTH_ENABLED=true."
+            )
 
     yield
 
@@ -114,6 +151,7 @@ app.add_middleware(
     allow_origins=list(settings.cors_allowed_origins),
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["ETag", "X-Request-ID"],
 )
 
 
@@ -127,11 +165,63 @@ app.add_middleware(
 # paths - to the frontend. See app/logging_config.py for the JSON log
 # format actually emitted.
 
+import re as _re
+
+_HOST_PATH_RE = _re.compile(
+    r"""(?:[A-Za-z]:\\[^\s'"\]\)]+|/(?:var|home|Users|app|opt|etc|tmp|mnt|srv|root|usr)/[^\s'"\]\)]*)"""
+)
+
+
+def _sanitize_client_text(text: str | None) -> str | None:
+    if not isinstance(text, str):
+        return text
+    return _HOST_PATH_RE.sub("[redacted-path]", text)
+
+
+def _sanitize_error_list(items) -> list[str]:
+    if not isinstance(items, list):
+        return []
+    return [_sanitize_client_text(str(x)) or "" for x in items]
+
+
+def _is_origin_allowed(origin: str, live_settings) -> bool:
+    if not origin:
+        return False
+    low = origin.strip().lower()
+    if live_settings.app_env == "production" and (
+        "://localhost" in low or "://127.0.0.1" in low or "://[::1]" in low
+    ):
+        return False
+    allowed = tuple(live_settings.cors_allowed_origins)
+    return "*" in allowed or origin in allowed
+
+
+def _apply_security_headers(response: Response, live_settings, request: Request) -> None:
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault(
+        "Permissions-Policy",
+        "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    )
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    )
+    if is_https_request(request, live_settings):
+        response.headers.setdefault(
+            "Strict-Transport-Security",
+            "max-age=31536000; includeSubDomains",
+        )
+
+
 @app.middleware("http")
 async def request_logging_middleware(request: Request, call_next):
     request_id = uuid.uuid4().hex[:12]
     start = time.perf_counter()
     request.state.request_id = request_id
+    live_settings = get_settings()
+    origin = request.headers.get("origin")
     try:
         response = await call_next(request)
     except Exception:
@@ -144,11 +234,44 @@ async def request_logging_middleware(request: Request, call_next):
             "unhandled_exception_in_middleware",
             extra={"request_id": request_id, "path": str(request.url.path), "duration_ms": duration_ms},
         )
-        return JSONResponse(
+        err_resp = JSONResponse(
             status_code=500,
             content={"detail": "Internal server error", "request_id": request_id},
             headers={"X-Request-ID": request_id},
         )
+        _apply_security_headers(err_resp, live_settings, request)
+        return err_resp
+    if origin:
+        if _is_origin_allowed(origin, live_settings):
+            if "access-control-allow-origin" not in response.headers:
+                response.headers["Access-Control-Allow-Origin"] = origin
+                existing_vary = response.headers.get("Vary", "")
+                if "origin" not in existing_vary.lower():
+                    response.headers["Vary"] = f"{existing_vary}, Origin".strip(", ")
+            if request.method == "OPTIONS" and response.status_code >= 400:
+                response = Response(
+                    status_code=200,
+                    headers={
+                        "Access-Control-Allow-Origin": origin,
+                        "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+                        "Access-Control-Allow-Headers": request.headers.get(
+                            "access-control-request-headers", "Authorization, Content-Type"
+                        ),
+                        "Access-Control-Expose-Headers": "ETag, X-Request-ID",
+                        "Vary": "Origin",
+                    },
+                )
+        else:
+            for h_name in (
+                "access-control-allow-origin",
+                "access-control-allow-credentials",
+                "access-control-allow-methods",
+                "access-control-allow-headers",
+                "access-control-expose-headers",
+            ):
+                if h_name in response.headers:
+                    del response.headers[h_name]
+    _apply_security_headers(response, live_settings, request)
     duration_ms = round((time.perf_counter() - start) * 1000, 2)
     response.headers["X-Request-ID"] = request_id
     _log.info(
@@ -245,6 +368,52 @@ def health_api_prefixed():
     return {"status": "ok"}
 
 
+def _public_artifact_warning(summary: dict) -> str | None:
+    """Returns a static generic public warning label; never exposes lease IDs, PIDs, or paths."""
+    reason = summary.get("reason")
+    if summary.get("status") == "EPHEMERAL_INLINE_FALLBACK":
+        return "DATABASE_URL is configured without durable ARTIFACTS_DIR; keeping SAR images inline in DB JSON."
+    if summary.get("status") == "UNAVAILABLE":
+        return "Artifact health check failed."
+    if summary.get("owner_lock_probe_errors", 0) > 0:
+        return "owner_lock_probe_failed"
+    if summary.get("long_lived_owner_pins", 0) > 0:
+        return "long_lived_owner_lease_active"
+    if isinstance(reason, str) and reason:
+        return reason
+    if summary.get("warning") == "DATABASE_URL is configured without durable ARTIFACTS_DIR; keeping SAR images inline in DB JSON.":
+        return summary.get("warning")
+    if isinstance(summary.get("warning"), str) and summary["warning"] in (
+        "owner_lock_probe_failed",
+        "long_lived_owner_lease_active",
+        "Artifact health check failed.",
+    ):
+        return summary["warning"]
+    return None
+
+
+def _sanitize_public_artifact_summary(art_summary: dict, *, auth_enabled: bool) -> dict:
+    """Strips lease IDs, worker PIDs, filesystem paths, and raw internal warnings from public `/ready`."""
+    safe_warning = _public_artifact_warning(art_summary)
+    if auth_enabled:
+        return {
+            "status": art_summary.get("status"),
+            "durable": art_summary.get("durable"),
+            "decoupling_active": art_summary.get("decoupling_active"),
+            "retention_blocked": art_summary.get("retention_blocked", False),
+            "integrity_mode": art_summary.get("integrity_mode"),
+            "over_capacity": art_summary.get("over_capacity", False),
+            "long_lived_owner_pins": art_summary.get("long_lived_owner_pins", 0),
+            "owner_lock_probe_errors": art_summary.get("owner_lock_probe_errors", 0),
+            "warning": safe_warning,
+        }
+    redacted = dict(art_summary)
+    redacted.pop("offending_lease_file", None)
+    redacted.pop("warnings", None)
+    redacted["warning"] = safe_warning
+    return redacted
+
+
 @app.get("/ready")
 def ready():
     checks = {}
@@ -280,14 +449,30 @@ def ready():
     # regardless, just without restart-survival, exactly like the
     # DATABASE_ENABLED=false / no-torch cases this app already treats as
     # "degraded but ready", not "not ready".
-    if get_settings().database_enabled:
+    settings_now = get_settings()
+    if settings_now.database_enabled:
         try:
             _persistence_db.init_db()
             checks["database"] = "ok"
         except _persistence_db.PersistenceError as e:
             checks["database"] = f"error: {e}"
+            if settings_now.database_mandatory:
+                overall_ok = False
     else:
         checks["database"] = "disabled"
+        if settings_now.database_mandatory:
+            overall_ok = False
+
+    if checks["database"] == "ok":
+        from app.persistence import artifacts as _artifacts
+        art_summary = _artifacts.get_artifact_health_summary()
+        checks["artifacts"] = _sanitize_public_artifact_summary(
+            art_summary, auth_enabled=bool(settings_now.auth_enabled)
+        )
+    elif checks["database"] == "disabled":
+        checks["artifacts"] = {"status": "IN_MEMORY_MODE", "durable": False, "retention_blocked": False}
+    else:
+        checks["artifacts"] = {"status": "SKIPPED_DB_UNHEALTHY", "durable": False, "retention_blocked": False}
 
     return {
         "status": "ready" if overall_ok else "not_ready",
@@ -321,6 +506,61 @@ def get_public_config():
     }
 
 
+_CONFIRMED_OIL_STATUSES = (
+    "ATTRIBUTION_PERMITTED",
+    "CONFIRMED_OIL_ATTRIBUTION",
+    "ABSTAINED_INVALID_TIMESTAMP",
+    "ABSTAINED_STALE_AIS",
+)
+_NO_OIL_STATUSES = ("ABSTAINED_NO_OIL", "ABSTAINED_EMPTY_MASK")
+_REVIEW_STATUSES = ("REVIEW_REQUIRED_UNCERTAIN", "ABSTAINED_BELOW_MIN_AREA")
+
+
+def _incident_buckets(by_status: dict) -> dict:
+    """Maps per-status counts onto the command-center incident cards. Shared
+    by the database and in-memory paths so both bucket identically."""
+    out = {"confirmed_oil": 0, "lookalike_count": 0, "no_oil_count": 0, "review_required": 0}
+    for status, n in by_status.items():
+        if status in _CONFIRMED_OIL_STATUSES:
+            out["confirmed_oil"] += n
+        elif status == "ABSTAINED_LOOKALIKE":
+            out["lookalike_count"] += n
+        elif status in _NO_OIL_STATUSES:
+            out["no_oil_count"] += n
+        elif status in _REVIEW_STATUSES:
+            out["review_required"] += n
+    return out
+
+
+def _summarize_in_memory_investigations(store: dict, owner: str | None, recent_limit: int = 10) -> dict:
+    """Same shape as persistence.db.summarize_investigations, built from the
+    in-memory store - used only when the database is disabled/unreachable."""
+    invs = [
+        inv for inv in list(store.values())
+        if owner is None or getattr(inv, "owner", "anonymous") == owner
+    ]
+    by_status: dict = {}
+    for inv in invs:
+        sat = getattr(inv, "satellite", {}) or {}
+        status = _persistence_db.resolve_attribution_status({"satellite": sat}) or "NOT_RUN"
+        by_status[status] = by_status.get(status, 0) + 1
+    recent = []
+    for inv in reversed(invs[-recent_limit:]):
+        sat = getattr(inv, "satellite", {}) or {}
+        geo = sat.get("geometry") or {}
+        recent.append({
+            "id": inv.id,
+            "created_at": inv.created_at,
+            "mode": inv.mode,
+            "detector_provenance": sat.get("detector_provenance") or "CLASSICAL_DARK_SPOT",
+            "area_km2": geo.get("area_km2", 0),
+            "attribution_status": _persistence_db.resolve_attribution_status({"satellite": sat}) or "NOT_RUN",
+            "candidate_count": len(getattr(inv, "candidates", []) or []),
+            "slick_quartile": geo.get("slick_quartile"),
+        })
+    return {"total": len(invs), "by_status": by_status, "recent": recent}
+
+
 @app.get("/api/command-center")
 def command_center(current_user: str = Depends(get_current_user)):
     """Intelligence Command Center summary:
@@ -330,46 +570,190 @@ def command_center(current_user: str = Depends(get_current_user)):
     from app.investigation.orchestrator import _STORE
     from app.ml.detector import get_ml_engine
 
-    total_count = _persistence_db.count_investigations() or len(_STORE)
-    confirmed_oil = 0
-    lookalike_count = 0
-    no_oil_count = 0
-    review_required = 0
+    live_settings = get_settings()
+    owner_filter = current_user if live_settings.auth_enabled else None
+    db_backend_name = (
+        "PostgreSQL"
+        if (live_settings.database_enabled and _persistence_db._using_postgres())
+        else ("SQLite Local" if live_settings.database_enabled else "In-Memory")
+    )
 
-    all_invs = list(_STORE.values())
-    for inv in all_invs:
-        sat = getattr(inv, "satellite", {}) or {}
-        gating = sat.get("attribution_gating", {}) or {}
-        status = gating.get("status") or sat.get("attribution_status", "NOT_RUN")
-        if status == "CONFIRMED_OIL_ATTRIBUTION":
-            confirmed_oil += 1
-        elif status == "ABSTAINED_LOOKALIKE":
-            lookalike_count += 1
-        elif status == "ABSTAINED_NO_OIL":
-            no_oil_count += 1
-        elif status in ("REVIEW_REQUIRED_UNCERTAIN", "ABSTAINED_BELOW_MIN_AREA"):
-            review_required += 1
+    if not live_settings.database_enabled:
+        if live_settings.database_mandatory:
+            raise HTTPException(
+                503,
+                "Mandatory database persistence is enabled, but database storage is disabled.",
+            )
+        summary = _summarize_in_memory_investigations(_STORE, owner_filter, recent_limit=10)
+        persistence_health = {
+            "backend": "In-Memory",
+            "status": "DISABLED",
+            "summary_source": "in_memory",
+            "durable": False,
+            "complete": False,
+            "is_fallback": False,
+        }
+    else:
+        try:
+            summary = _persistence_db.summarize_investigations(
+                owner=owner_filter,
+                recent_limit=10,
+                raise_on_error=True,
+            )
+            if summary is None:
+                raise _persistence_db.PersistenceError(
+                    "Database is temporarily unavailable.",
+                    category="database_unavailable",
+                )
+            if summary.get("read_only"):
+                persistence_health = {
+                    "backend": db_backend_name,
+                    "status": "DEGRADED_READ_ONLY",
+                    "summary_source": "database_readonly",
+                    "durable": False,
+                    "complete": True,
+                    "is_fallback": False,
+                    "failure_category": "database_readonly",
+                    "fallback_reason": "Database file is read-only; reads succeeded but new writes cannot persist.",
+                }
+            else:
+                persistence_health = {
+                    "backend": db_backend_name,
+                    "status": "OPERATIONAL",
+                    "summary_source": "database",
+                    "durable": True,
+                    "complete": True,
+                    "is_fallback": False,
+                }
+        except _persistence_db.PersistenceError as exc:
+            category = getattr(exc, "category", "database_unavailable")
+            if live_settings.database_mandatory:
+                if category == "malformed_legacy_json":
+                    raise HTTPException(
+                        500,
+                        "Mandatory database read failed due to malformed stored record data.",
+                    )
+                if category == "database_query_failed":
+                    raise HTTPException(
+                        503,
+                        "Mandatory database summary query failed.",
+                    )
+                if category == "database_missing":
+                    raise HTTPException(
+                        503,
+                        "Mandatory database persistence is unavailable: the expected database file is missing or empty.",
+                    )
+                if category == "invalid_database_path":
+                    raise HTTPException(
+                        503,
+                        "Mandatory database persistence is unavailable: the configured database path is invalid.",
+                    )
+                if category == "database_corrupt":
+                    raise HTTPException(
+                        503,
+                        "Mandatory database persistence is unavailable: the database file is corrupt or unreadable.",
+                    )
+                if category == "database_unrelated":
+                    raise HTTPException(
+                        503,
+                        "Mandatory database persistence is unavailable: the configured database does not belong to this application.",
+                    )
+                if category == "database_schema_incomplete":
+                    raise HTTPException(
+                        503,
+                        "Mandatory database persistence is unavailable: the database has an empty or incomplete application schema.",
+                    )
+                if category == "database_readonly":
+                    raise HTTPException(
+                        503,
+                        "Mandatory database persistence is unavailable: the database file is read-only and cannot persist updates.",
+                    )
+                raise HTTPException(
+                    503,
+                    "Mandatory database persistence is currently unavailable.",
+                )
 
-    recent_items = []
-    for inv_id, inv in list(_STORE.items())[-10:]:
-        sat = getattr(inv, "satellite", {}) or {}
-        geo = sat.get("geometry") or {}
-        gating = sat.get("attribution_gating") or {}
-        recent_items.append({
-            "id": inv.id,
-            "created_at": inv.created_at,
-            "mode": inv.mode,
-            "detector_provenance": sat.get("detector_provenance", "CLASSICAL_DARK_SPOT"),
-            "area_km2": geo.get("area_km2", 0),
-            "attribution_status": gating.get("status") or sat.get("attribution_status", "NOT_RUN"),
-            "candidate_count": len(getattr(inv, "candidates", []) or []),
-            "slick_quartile": geo.get("slick_quartile"),
-        })
-    recent_items.reverse()
+            summary = _summarize_in_memory_investigations(_STORE, owner_filter, recent_limit=10)
+            degraded_map = {
+                "database_unavailable": (
+                    "UNAVAILABLE_IN_MEMORY_FALLBACK",
+                    "Database unavailable; showing incomplete in-memory session counts only (not durable).",
+                ),
+                "database_query_failed": (
+                    "DEGRADED_QUERY_FAILED",
+                    "Database summary query failed; showing incomplete in-memory session counts only (not durable).",
+                ),
+                "malformed_legacy_json": (
+                    "DEGRADED_MALFORMED_RECORD",
+                    "Stored legacy record JSON is malformed; showing incomplete in-memory session counts only (not durable).",
+                ),
+                # Integrity failures reuse the existing unavailable status;
+                # failure_category carries the specific cause.
+                "invalid_database_path": (
+                    "UNAVAILABLE_IN_MEMORY_FALLBACK",
+                    "Configured database path is invalid; showing incomplete in-memory session counts only (not durable).",
+                ),
+                "database_corrupt": (
+                    "UNAVAILABLE_IN_MEMORY_FALLBACK",
+                    "Database file is corrupt or unreadable; showing incomplete in-memory session counts only (not durable).",
+                ),
+                "database_missing": (
+                    "UNAVAILABLE_IN_MEMORY_FALLBACK",
+                    "Expected database file is missing; showing incomplete in-memory session counts only (not durable).",
+                ),
+                "database_unrelated": (
+                    "UNAVAILABLE_IN_MEMORY_FALLBACK",
+                    "Configured database does not belong to this application; showing incomplete in-memory session counts only (not durable).",
+                ),
+                "database_schema_incomplete": (
+                    "UNAVAILABLE_IN_MEMORY_FALLBACK",
+                    "Database schema is empty or incomplete; showing incomplete in-memory session counts only (not durable).",
+                ),
+                "database_readonly": (
+                    "DEGRADED_READ_ONLY",
+                    "Database file is read-only and could not be updated; showing incomplete in-memory session counts only (not durable).",
+                ),
+            }
+            degraded_status, fallback_notice = degraded_map.get(
+                category,
+                (
+                    "UNAVAILABLE_IN_MEMORY_FALLBACK",
+                    "Database unavailable; showing incomplete in-memory session counts only (not durable).",
+                ),
+            )
+            persistence_health = {
+                "backend": db_backend_name,
+                "status": degraded_status,
+                "summary_source": "in_memory_fallback",
+                "durable": False,
+                "complete": False,
+                "is_fallback": True,
+                "failure_category": category,
+                "fallback_reason": fallback_notice,
+            }
 
-    jobs_summary = {"active": 0, "completed": 0, "failed": 0, "recent": []}
+    buckets = _incident_buckets(summary["by_status"])
+    total_count = summary["total"]
+    confirmed_oil = buckets["confirmed_oil"]
+    lookalike_count = buckets["lookalike_count"]
+    no_oil_count = buckets["no_oil_count"]
+    review_required = buckets["review_required"]
+    recent_items = summary["recent"]
+
+    jobs_summary = {
+        "active": 0,
+        "completed": 0,
+        "failed": 0,
+        "recent": [],
+        "source": "in_memory_process",
+        "durable": False,
+    }
     with jobs_module._JOBS_LOCK:
-        for j in list(jobs_module._JOBS.values())[-10:]:
+        user_jobs = [
+            j for j in list(jobs_module._JOBS.values())
+            if owner_filter is None or getattr(j, "owner", "anonymous") == owner_filter
+        ]
+        for j in user_jobs[-10:]:
             if j.status in ("queued", "running"):
                 jobs_summary["active"] += 1
             elif j.status == "completed":
@@ -429,20 +813,27 @@ def command_center(current_user: str = Depends(get_current_user)):
             "status": "OPERATIONAL",
             "method": "Physics-based advection (current + wind leeway)",
         },
-        "persistence": {
-            "backend": "PostgreSQL" if _persistence_db._using_postgres() else ("SQLite Local" if settings.database_enabled else "In-Memory"),
-            "status": "OPERATIONAL",
-        },
+        "persistence": persistence_health,
+        "artifacts": (
+            __import__("app.persistence.artifacts", fromlist=["get_artifact_health_summary"]).get_artifact_health_summary()
+            if persistence_health.get("status") == "OPERATIONAL"
+            else {
+                "status": "SKIPPED_DB_DEGRADED" if live_settings.database_enabled else "IN_MEMORY_MODE",
+                "durable": False,
+                "decoupling_active": live_settings.should_decouple_artifacts,
+            }
+        ),
     }
 
     return {
         "incidents": {
-            "total_investigations": max(total_count, len(recent_items)),
+            "total_investigations": total_count,
             "confirmed_oil": confirmed_oil,
             "lookalike_count": lookalike_count,
             "no_oil_count": no_oil_count,
             "review_required": review_required,
         },
+        "status_breakdown": dict(summary["by_status"]),
         "jobs": jobs_summary,
         "model_readiness": ml_readiness,
         "data_sources": data_sources,
@@ -452,7 +843,7 @@ def command_center(current_user: str = Depends(get_current_user)):
 
 
 @app.get("/api/investigations")
-def get_investigations_list(limit: int = Query(20, le=100), current_user: str = Depends(get_current_user)):
+def get_investigations_list(limit: int = Query(20, ge=1, le=100), current_user: str = Depends(get_current_user)):
     """List recent investigations."""
     from app.investigation.orchestrator import _STORE
     owner_filter = current_user if get_settings().auth_enabled else None
@@ -483,13 +874,28 @@ def get_investigations_list(limit: int = Query(20, le=100), current_user: str = 
 # respond, but login is only ever REQUIRED elsewhere in the API when
 # AUTH_ENABLED=true. See app/auth.py's module docstring and DEMO_GUIDE.md.
 @app.post("/api/auth/login")
-def auth_login(credentials: dict):
+def auth_login(credentials: dict, request: Request):
     username = str(credentials.get("username", "")).strip()
     password = str(credentials.get("password", ""))
     if not username or not password:
         raise HTTPException(400, "Both 'username' and 'password' are required.")
-    if not auth_module.authenticate(username, password):
+    live_settings = get_settings()
+    client_ip = resolve_client_ip(request, live_settings)
+    throttle = get_login_throttle()
+    reservation = reserve_login_attempt(
+        client_ip=client_ip,
+        username=username,
+        settings=live_settings,
+    )
+    try:
+        authenticated = auth_module.authenticate(username, password)
+    except Exception:
+        throttle.release_reservation(reservation)
+        raise
+    if not authenticated:
+        throttle.finalize_failure(reservation=reservation, settings=live_settings)
         raise HTTPException(401, "Incorrect username or password.")
+    throttle.record_success(reservation=reservation)
     return auth_module.create_access_token(username)
 
 
@@ -499,46 +905,364 @@ def auth_register(credentials: dict):
         raise HTTPException(403, "Self-registration is disabled on this deployment (AUTH_ALLOW_REGISTRATION=false).")
     username = str(credentials.get("username", "")).strip()
     password = str(credentials.get("password", ""))
+    if auth_module.is_configured_operator(username):
+        raise HTTPException(403, "Configured operator accounts cannot be self-registered.")
     try:
         auth_module.create_user(username, password)
     except auth_module.AuthError as e:
         raise HTTPException(400, str(e))
-    return auth_module.create_access_token(username)
+    # Never honor client-supplied role fields during self-registration (F-06)
+    return auth_module.create_access_token(username, role="user")
 
 
 @app.get("/api/auth/me")
 def auth_me(current_user: str = Depends(get_current_user)):
-    return {"username": current_user, "auth_enabled": get_settings().auth_enabled}
+    return {
+        "username": current_user,
+        "role": "operator" if auth_module.is_configured_operator(current_user) else "user",
+        "auth_enabled": get_settings().auth_enabled,
+    }
+
+
+import threading as _threading
+
+MAX_CONCURRENT_SYNC_INFERENCE = 4
+_SYNC_INFLIGHT_COUNT = 0
+_SYNC_INFLIGHT_LOCK = _threading.Lock()
+
+
+class _OperationCommittingAccepted(Exception):
+    """Raised internally when HTTP deadline elapses while DB commit is in progress."""
+    def __init__(self, payload: dict):
+        super().__init__("Operation committing")
+        self.payload = payload
+
+
+def _parse_idempotency_key(raw_key: str | None) -> str | None:
+    if raw_key is None:
+        return None
+    cleaned = raw_key.strip()
+    if not cleaned or len(cleaned) > 128:
+        raise HTTPException(
+            400,
+            "Invalid Idempotency-Key header (must be 1 to 128 non-whitespace characters).",
+        )
+    return cleaned
+
+
+def _make_request_fingerprint(scope: str, payload: dict) -> str:
+    canonical = json.dumps({"scope": scope, "payload": payload}, sort_keys=True, default=str)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _raise_for_busy_persistence(exc: _persistence_db.PersistenceError) -> None:
+    if isinstance(exc, _persistence_db.PersistenceBusyError) or getattr(exc, "category", None) in (
+        "database_busy",
+        "database_unavailable",
+    ):
+        raise HTTPException(
+            503,
+            "Database is temporarily busy; please retry shortly.",
+            headers={"Retry-After": "2"},
+        ) from exc
+
+
+def _reserve_or_resolve_idempotent_submission(
+    *,
+    current_user: str,
+    scope: str,
+    operation_type: str,
+    idempotency_key: str | None,
+    fingerprint: str,
+    async_mode: bool,
+    payload: dict | None = None,
+    max_retries: int = 0,
+) -> tuple[JSONResponse | None, jobs_module.Job | None]:
+    """Atomically reserves a DB operation BEFORE execution/capacity acquisition."""
+    if not idempotency_key:
+        return None, None
+    initial_status = "queued" if async_mode else "running"
+    try:
+        outcome, op_job = jobs_module.reserve_or_find_operation(
+            operation_type=operation_type,
+            owner=current_user,
+            status=initial_status,
+            progress_stage=initial_status,
+            worker_active=(not async_mode),
+            idempotency_scope=scope,
+            idempotency_key=idempotency_key,
+            request_fingerprint=fingerprint,
+            payload=payload,
+            max_retries=max_retries,
+        )
+    except _persistence_db.PersistenceError as exc:
+        _raise_for_busy_persistence(exc)
+        raise
+    if outcome == "reserved":
+        return None, op_job
+    if outcome == "conflict":
+        raise HTTPException(
+            422,
+            "Idempotency-Key cannot be reused with different request parameters or payload.",
+        )
+    if outcome == "completed" or (op_job.result_investigation_id and op_job.status in ("completed", "completed_after_deadline")):
+        if async_mode:
+            return JSONResponse(status_code=200, content=op_job.to_dict()), None
+        if op_job.result_investigation_id:
+            inv = get_investigation(op_job.result_investigation_id)
+            if inv is not None:
+                check_ownership(inv.owner, current_user)
+                return JSONResponse(status_code=200, content=inv.to_dict()), None
+        return JSONResponse(status_code=200, content=op_job.to_dict()), None
+    return JSONResponse(status_code=202, content=op_job.to_dict()), None
+
+
+async def _reserve_or_resolve_idempotent_submission_async(
+    *,
+    current_user: str,
+    scope: str,
+    operation_type: str,
+    idempotency_key: str | None,
+    fingerprint: str,
+    async_mode: bool,
+    payload: dict | None = None,
+    max_retries: int = 0,
+) -> tuple[JSONResponse | None, jobs_module.Job | None]:
+    return await asyncio.to_thread(
+        _reserve_or_resolve_idempotent_submission,
+        current_user=current_user,
+        scope=scope,
+        operation_type=operation_type,
+        idempotency_key=idempotency_key,
+        fingerprint=fingerprint,
+        async_mode=async_mode,
+        payload=payload,
+        max_retries=max_retries,
+    )
+
+
+def _resolve_idempotent_submission(
+    *,
+    current_user: str,
+    scope: str,
+    idempotency_key: str | None,
+    fingerprint: str,
+    async_mode: bool,
+) -> JSONResponse | None:
+    resp, _ = _reserve_or_resolve_idempotent_submission(
+        current_user=current_user,
+        scope=scope,
+        operation_type=scope,
+        idempotency_key=idempotency_key,
+        fingerprint=fingerprint,
+        async_mode=async_mode,
+    )
+    return resp
+
+
+async def _run_bounded_sync_investigation(
+    *args,
+    operation_type: str = "investigation",
+    idempotency_scope: str | None = None,
+    idempotency_key: str | None = None,
+    request_fingerprint: str | None = None,
+    cleanup_file_path: str | None = None,
+    reserved_op: jobs_module.Job | None = None,
+    **kwargs,
+):
+    """Bounds synchronous `async_job=false` investigations using the shared global
+    `MAX_CONCURRENT_INFERENCE` pool, holding capacity until worker exit even on
+    HTTP deadline expiry, and atomically arbitrating `committing` -> HTTP 202."""
+    global _SYNC_INFLIGHT_COUNT
+    with _SYNC_INFLIGHT_LOCK:
+        if _SYNC_INFLIGHT_COUNT >= MAX_CONCURRENT_SYNC_INFERENCE:
+            if reserved_op is not None:
+                await asyncio.to_thread(jobs_module.release_unstarted_operation, reserved_op.id)
+            raise HTTPException(
+                429,
+                "Synchronous investigation capacity is busy. Retry shortly or submit with async_job=true.",
+                headers={"Retry-After": "5"},
+            )
+        _SYNC_INFLIGHT_COUNT += 1
+
+    acquired = await asyncio.to_thread(jobs_module.try_acquire_execution_slot, timeout=0.5)
+    if not acquired:
+        with _SYNC_INFLIGHT_LOCK:
+            _SYNC_INFLIGHT_COUNT = max(0, _SYNC_INFLIGHT_COUNT - 1)
+        if reserved_op is not None:
+            await asyncio.to_thread(jobs_module.release_unstarted_operation, reserved_op.id)
+        if cleanup_file_path:
+            try:
+                os.unlink(cleanup_file_path)
+            except OSError:
+                pass
+        raise HTTPException(
+            429,
+            "Inference capacity is busy across active workers. Retry shortly or poll existing operations.",
+            headers={"Retry-After": "5"},
+        )
+
+    timeout_s = max(0.0, float(get_settings().processing_timeout_seconds or 0.0))
+    deadline = (time.monotonic() + timeout_s) if timeout_s > 0 else None
+    ctrl = jobs_module.ExecutionControl(deadline=deadline)
+    if reserved_op is not None:
+        op = reserved_op
+        ctrl.operation_id = op.id
+        op._control = ctrl
+        op._cancel_event = ctrl.cancel_event
+        op.worker_active = True
+    else:
+        op = await asyncio.to_thread(
+            jobs_module.create_sync_operation,
+            operation_type=operation_type,
+            owner=str(kwargs.get("owner") or "anonymous"),
+            idempotency_scope=idempotency_scope,
+            idempotency_key=idempotency_key,
+            request_fingerprint=request_fingerprint,
+            control=ctrl,
+        )
+
+    def _worker():
+        global _SYNC_INFLIGHT_COUNT
+        res_inv = None
+        err_str = None
+        try:
+            with jobs_module.operation_heartbeat(op.id):
+                with jobs_module.execution_guard(control=ctrl):
+                    res_inv = run_investigation(
+                        *args,
+                        timeout_seconds=timeout_s if timeout_s > 0 else None,
+                        cancel_event=ctrl.cancel_event,
+                        **kwargs,
+                    )
+            return res_inv
+        except Exception as exc:
+            err_str = str(exc)
+            raise
+        finally:
+            inv_id = (
+                (res_inv.id if res_inv is not None else None)
+                or ctrl.committed_investigation_id
+            )
+            jobs_module.finalize_sync_operation(
+                op.id,
+                result_investigation_id=inv_id,
+                error=err_str,
+                control=ctrl,
+            )
+            if cleanup_file_path:
+                try:
+                    os.unlink(cleanup_file_path)
+                except OSError:
+                    pass
+            jobs_module.release_execution_slot()
+            with _SYNC_INFLIGHT_LOCK:
+                _SYNC_INFLIGHT_COUNT = max(0, _SYNC_INFLIGHT_COUNT - 1)
+
+    loop = asyncio.get_running_loop()
+    fut = loop.run_in_executor(jobs_module.get_worker_executor(), _worker)
+    try:
+        if timeout_s > 0:
+            end_mono = time.monotonic() + timeout_s
+            while True:
+                remaining = end_mono - time.monotonic()
+                if remaining <= 0:
+                    raise asyncio.TimeoutError()
+                try:
+                    return await asyncio.wait_for(asyncio.shield(fut), timeout=min(remaining, 15.0))
+                except asyncio.TimeoutError:
+                    if time.monotonic() >= end_mono:
+                        raise
+                    jobs_module.refresh_operation_heartbeat(op.id)
+        return await fut
+    except (asyncio.TimeoutError, jobs_module.ProcessingTimeoutError):
+        phase = await asyncio.to_thread(jobs_module.handle_deadline_expiry, ctrl, timeout_s)
+        if phase == "committed" and ctrl.committed_investigation_id:
+            committed_inv = await asyncio.to_thread(get_investigation, ctrl.committed_investigation_id)
+            if committed_inv is not None:
+                return committed_inv
+            phase = "committing"
+        if phase == "committing":
+            latest = await asyncio.to_thread(jobs_module.get_operation, op.id)
+            payload = latest.to_dict() if latest is not None else op.to_dict()
+            payload["status"] = "committing"
+            payload["detail"] = (
+                "Processing deadline elapsed while database commit is in progress; "
+                "poll status_url for final persisted result."
+            )
+            raise _OperationCommittingAccepted(payload)
+        raise HTTPException(
+            504,
+            f"Processing exceeded the {timeout_s:.1f}s timeout; cooperative cancellation requested "
+            "(worker capacity stays reserved until thread exit).",
+        )
+
+
+def _compute_file_sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        while True:
+            chunk = fh.read(1024 * 1024)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
 
 
 @app.post("/api/spill/detect")
 async def spill_detect(
     mode: str = Query("demo", description="'demo' (synthetic offline scenario), 'custom_ais' (requires prior AIS upload), or 'live_ais' (attempts a configured live AIS provider, falls back to synthetic)"),
-    search_radius_km: float = Query(SEARCH_RADIUS_KM_DEFAULT),
-    time_window_hours: float = Query(TIME_WINDOW_HOURS_DEFAULT),
+    search_radius_km: float = Query(SEARCH_RADIUS_KM_DEFAULT, gt=0.0, le=2000.0),
+    time_window_hours: float = Query(TIME_WINDOW_HOURS_DEFAULT, gt=0.0, le=720.0),
+    idempotency_key_raw: str | None = Header(default=None, alias="Idempotency-Key"),
     current_user: str = Depends(get_current_user),
 ):
     """Runs the full end-to-end pipeline: detection -> characterisation ->
-    hindcast -> AIS analysis -> attribution scoring. Returns the complete
-    investigation object (this single call powers the 'Run Demo
-    Investigation' button)."""
+    hindcast -> AIS analysis -> attribution scoring under bounded concurrency and
+    configured `PROCESSING_TIMEOUT_SECONDS`. Returns the complete investigation
+    object (powers the 'Run Demo Investigation' workflow)."""
     ais_path = _get_user_ais_path(current_user) if mode == "custom_ais" else None
     if mode == "custom_ais" and not ais_path:
         raise HTTPException(400, "mode=custom_ais requires an AIS CSV to be uploaded first via POST /api/ais/upload.")
+    idem_key = _parse_idempotency_key(idempotency_key_raw)
+    fp = _make_request_fingerprint(
+        "spill_detect",
+        {
+            "mode": mode,
+            "ais_path": os.path.basename(ais_path) if ais_path else None,
+            "search_radius_km": search_radius_km,
+            "time_window_hours": time_window_hours,
+        },
+    )
+    existing_resp, reserved_op = await _reserve_or_resolve_idempotent_submission_async(
+        current_user=current_user,
+        scope="spill_detect",
+        operation_type="spill_detect",
+        idempotency_key=idem_key,
+        fingerprint=fp,
+        async_mode=False,
+    )
+    if existing_resp is not None:
+        return existing_resp
     try:
-        inv = await asyncio.to_thread(
-            run_investigation,
+        inv = await _run_bounded_sync_investigation(
             mode=mode, ais_csv_path=ais_path,
             search_radius_km=search_radius_km, time_window_hours=time_window_hours,
             owner=current_user,
+            operation_type="spill_detect",
+            idempotency_scope="spill_detect",
+            idempotency_key=idem_key,
+            request_fingerprint=fp,
+            reserved_op=reserved_op,
         )
+    except _OperationCommittingAccepted as acc:
+        return JSONResponse(status_code=202, content=acc.payload)
+    except HTTPException:
+        raise
     except _persistence_db.PersistenceError as e:
+        _raise_for_busy_persistence(e)
         raise HTTPException(500, f"Database persistence failure: {e}")
     except ValueError as e:
-        # e.g. the uploaded AIS CSV is empty or missing required columns
-        # (mmsi/timestamp/lat/lon) - a malformed-input problem, not a server
-        # fault, so this is a 400 with a specific, actionable message rather
-        # than an unhandled 500/raw traceback.
         raise HTTPException(400, f"Could not run investigation: {e}")
     return inv.to_dict()
 
@@ -599,6 +1323,42 @@ def _save_upload_with_size_limit(file, suffix: str, max_bytes: int) -> tuple[str
     return tmp.name, hasher.hexdigest()
 
 
+async def _save_upload_with_size_limit_async(file: UploadFile, suffix: str, max_bytes: int) -> tuple[str, str]:
+    """Async streaming upload saver: reads bounded chunks without blocking the
+    asyncio event loop and offloads temp file writes + SHA-256 hashing."""
+    tmp = await asyncio.to_thread(tempfile.NamedTemporaryFile, delete=False, suffix=suffix)
+    tmp_path = tmp.name
+    await asyncio.to_thread(tmp.close)
+    written = 0
+    chunk_size = 1024 * 1024
+    hasher = hashlib.sha256()
+
+    def _append_chunk(chunk_bytes: bytes) -> None:
+        hasher.update(chunk_bytes)
+        with open(tmp_path, "ab") as fh:
+            fh.write(chunk_bytes)
+
+    try:
+        while True:
+            chunk = await file.read(chunk_size)
+            if not chunk:
+                break
+            written += len(chunk)
+            if written > max_bytes:
+                raise HTTPException(
+                    413,
+                    f"Uploaded file exceeds the maximum allowed size of {max_bytes / (1024 * 1024):.0f} MB.",
+                )
+            await asyncio.to_thread(_append_chunk, chunk)
+    except Exception:
+        try:
+            await asyncio.to_thread(os.unlink, tmp_path)
+        except OSError:
+            pass
+        raise
+    return tmp_path, hasher.hexdigest()
+
+
 @app.post("/api/ais/upload")
 async def upload_ais(file: UploadFile = File(...), current_user: str = Depends(get_current_user)):
     """Accepts a MarineCadastre-format (or generically-headered) AIS CSV for
@@ -610,7 +1370,7 @@ async def upload_ais(file: UploadFile = File(...), current_user: str = Depends(g
             400,
             f"Unsupported AIS file type '{ext}'. Supported: {', '.join(s.allowed_ais_extensions)}",
         )
-    tmp_path, upload_sha256 = _save_upload_with_size_limit(file, ext, s.max_upload_size_bytes)
+    tmp_path, upload_sha256 = await _save_upload_with_size_limit_async(file, ext, s.max_upload_size_bytes)
     # Section 9 fix: a previous upload's temp file was silently orphaned on
     # disk every time a new one replaced it - clean it up now that it's about
     # to be superseded, scoped per user to prevent cross-user races.
@@ -635,46 +1395,78 @@ async def upload_ais(file: UploadFile = File(...), current_user: str = Depends(g
 async def upload_satellite_image(
     file: UploadFile = File(...),
     detector: str = Query("auto", pattern="^(classical|ml|auto)$"),
-    allow_fallback: bool = Query(True, description="When True, falls back to classical detector if ML fails or input is unsupported. When False, fails explicitly with an error."),
-    center_lat: float = Query(19.05, description="Approximate scene-center latitude - used only if the file has no usable embedded geolocation."),
-    center_lon: float = Query(71.20, description="Approximate scene-center longitude - used only if the file has no usable embedded geolocation."),
-    search_radius_km: float = Query(SEARCH_RADIUS_KM_DEFAULT),
-    time_window_hours: float = Query(TIME_WINDOW_HOURS_DEFAULT),
+    allow_fallback: bool | None = Query(None, description="Defaults to False for detector='ml' (strict) and True for detector='auto'. Explicit overrides apply."),
+    center_lat: float = Query(19.05, ge=-90.0, le=90.0, description="Approximate scene-center latitude - used only if the file has no usable embedded geolocation."),
+    center_lon: float = Query(71.20, ge=-180.0, le=180.0, description="Approximate scene-center longitude - used only if the file has no usable embedded geolocation."),
+    search_radius_km: float = Query(SEARCH_RADIUS_KM_DEFAULT, gt=0.0, le=2000.0),
+    time_window_hours: float = Query(TIME_WINDOW_HOURS_DEFAULT, gt=0.0, le=720.0),
     async_job: bool = Query(False, description="When True, runs investigation as an asynchronous background job, returning HTTP 202 with job status."),
+    idempotency_key_raw: str | None = Header(default=None, alias="Idempotency-Key"),
     current_user: str = Depends(get_current_user),
 ):
     """
-    Runs the full investigation pipeline against a REAL user-uploaded SAR-like
-    image (GeoTIFF or PNG), as opposed to the synthetic demo scene. Supports
-    single-band or dual-polarization (VV+VH) GeoTIFFs. If the GeoTIFF carries
-    real embedded geo-referencing tags (see app/satellite/geotiff_metadata.py),
-    that is used for scene location instead of center_lat/center_lon, and the
-    response's satellite.geolocation_source will say so.
+    Runs the full investigation pipeline against a user-uploaded SAR image
+    (GeoTIFF or PNG).
 
-    detector='classical' (default) uses the same literature-standard
-    dark-spot detector as the demo. detector='ml' requires a dual-pol image
-    and routes through the prototype PyTorch models - see /api/ml/status and
-    app/ml/README_ML_STATUS.md before trusting its output; it is a real but
-    synthetic-trained model. If the image isn't dual-pol, the ML engine is
-    unavailable, its output mask is empty, or its confidence is below the
-    configured threshold (app/ml/detector.py::ML_FALLBACK_CONFIDENCE_THRESHOLD),
-    this automatically re-runs the classical detector instead and reports
-    `satellite.detector_provenance = "CLASSICAL_DARK_SPOT_ML_FALLBACK"` -
-    never silently, and never as if the ML model had produced the result.
+    Detector semantics:
+    - `detector="auto"` (default): attempts ML (ONNX Runtime CPU / PyTorch) on
+      dual-polarization (VV+VH) imagery; automatically runs Classical SAR on
+      single-band inputs or falls back on invalid/empty/unavailable ML output
+      with explicit sanitized `fallback_reason` and `detector_used`.
+    - `detector="ml"`: requests ML inference; pair with `allow_fallback=false`
+      to fail strictly with HTTP 422 when ML cannot produce a valid dual-pol
+      prediction instead of falling back to classical.
+    - `detector="classical"`: explicitly runs the classical dark-spot detector.
+
+    Responses include `satellite.detector_used`, `satellite.confidence_kind`
+    (`calibrated_probability` / `probability` / `mean_mask_probability` /
+    `heuristic_score`), and `satellite.canonical_verdict` (`Oil` / `No-Oil` /
+    `Lookalike` / `Uncertain`; `No Oil` and `No-Oil` normalize identically).
     """
     s = get_settings()
+    eff_allow_fallback = (detector != "ml") if allow_fallback is None else bool(allow_fallback)
+    idem_key = _parse_idempotency_key(idempotency_key_raw)
     ext = os.path.splitext(file.filename or "")[1].lower()
     if ext not in s.allowed_satellite_extensions:
         raise HTTPException(
             400,
             f"Unsupported file type '{ext}'. Supported: {', '.join(s.allowed_satellite_extensions)}",
         )
-    tmp_path, upload_sha256 = _save_upload_with_size_limit(file, ext, s.max_upload_size_bytes)
+    tmp_path, upload_sha256 = await _save_upload_with_size_limit_async(file, ext, s.max_upload_size_bytes)
     handed_off_to_job = False
     try:
-        _check_image_dimensions(tmp_path, ext)
+        fp = _make_request_fingerprint(
+            "satellite_upload",
+            {
+                "sha256": upload_sha256,
+                "detector": detector,
+                "allow_fallback": eff_allow_fallback,
+                "center_lat": center_lat,
+                "center_lon": center_lon,
+                "search_radius_km": search_radius_km,
+                "time_window_hours": time_window_hours,
+            },
+        )
+        existing_resp, reserved_op = await _reserve_or_resolve_idempotent_submission_async(
+            current_user=current_user,
+            scope="satellite_upload",
+            operation_type="satellite_upload",
+            idempotency_key=idem_key,
+            fingerprint=fp,
+            async_mode=async_job,
+        )
+        if existing_resp is not None:
+            return existing_resp
+
+        try:
+            await asyncio.to_thread(_check_image_dimensions, tmp_path, ext)
+        except Exception:
+            if reserved_op is not None:
+                await asyncio.to_thread(jobs_module.release_unstarted_operation, reserved_op.id)
+            raise
+
         if async_job:
-            job_id = str(uuid.uuid4())
+            job_id = reserved_op.id if reserved_op is not None else str(uuid.uuid4())
             _user_name = file.filename or "the uploaded file"
 
             def _work():
@@ -683,7 +1475,7 @@ async def upload_satellite_image(
                         mode="real_satellite",
                         image_path=tmp_path,
                         detector=detector,
-                        allow_fallback=allow_fallback,
+                        allow_fallback=eff_allow_fallback,
                         center_lat=center_lat,
                         center_lon=center_lon,
                         search_radius_km=search_radius_km,
@@ -698,6 +1490,7 @@ async def upload_satellite_image(
                     safe_msg = _re.sub(r"'[^']*[/\\][^']*'", f"'{_user_name}'", raw_msg)
                     if safe_msg == raw_msg:
                         safe_msg = raw_msg.replace(tmp_path, _user_name)
+                    safe_msg = _sanitize_client_text(safe_msg) or safe_msg
                     raise RuntimeError(safe_msg) from None
                 finally:
                     try:
@@ -706,26 +1499,48 @@ async def upload_satellite_image(
                         pass
 
             try:
-                job = jobs_module.submit_job("satellite_upload", _work, owner=current_user, job_id=job_id)
+                job = await asyncio.to_thread(
+                    jobs_module.submit_job,
+                    "satellite_upload",
+                    _work,
+                    owner=current_user,
+                    job_id=job_id,
+                    enforce_shared_capacity=True,
+                    idempotency_scope="satellite_upload",
+                    idempotency_key=idem_key,
+                    request_fingerprint=fp,
+                    reserved_job=reserved_op,
+                )
             except jobs_module.JobQueueCapacityExceeded as e:
+                if reserved_op is not None:
+                    await asyncio.to_thread(jobs_module.release_unstarted_operation, reserved_op.id)
                 raise HTTPException(429, str(e), headers={"Retry-After": "5"})
             handed_off_to_job = True
             return JSONResponse(status_code=202, content=job.to_dict())
 
-        inv = await asyncio.to_thread(
-            run_investigation,
+        handed_off_to_job = True
+        inv = await _run_bounded_sync_investigation(
             mode="real_satellite",
             image_path=tmp_path,
             detector=detector,
-            allow_fallback=allow_fallback,
+            allow_fallback=eff_allow_fallback,
             center_lat=center_lat,
             center_lon=center_lon,
             search_radius_km=search_radius_km,
             time_window_hours=time_window_hours,
             owner=current_user,
             input_file_sha256=upload_sha256,
+            operation_type="satellite_upload",
+            idempotency_scope="satellite_upload",
+            idempotency_key=idem_key,
+            request_fingerprint=fp,
+            cleanup_file_path=tmp_path,
+            reserved_op=reserved_op,
         )
+    except _OperationCommittingAccepted as acc:
+        return JSONResponse(status_code=202, content=acc.payload)
     except _persistence_db.PersistenceError as e:
+        _raise_for_busy_persistence(e)
         raise HTTPException(500, f"Database persistence failure: {e}")
     except HTTPException:
         raise
@@ -755,7 +1570,7 @@ async def upload_satellite_image(
         # If the above regex didn't match (non-PIL error), try plain replace
         if _safe == str(e):
             _safe = str(e).replace(tmp_path, _user_name)
-        safe_detail = _safe
+        safe_detail = _sanitize_client_text(_safe) or _safe
         _log.warning("satellite_upload_processing_failed", extra={"uploaded_filename": file.filename, "error": str(e)})
         raise HTTPException(422, f"Could not process uploaded image: {safe_detail}")
     finally:
@@ -767,75 +1582,145 @@ async def upload_satellite_image(
     return inv.to_dict()
 
 
+def _load_sample_diagnostics_index() -> dict[str, dict]:
+    diag_path = os.path.join(os.path.dirname(__file__), "..", "data", "sample_sar", "sample_sar_diagnostics.json")
+    out: dict[str, dict] = {}
+    if not os.path.isfile(diag_path):
+        return out
+    try:
+        import json as _json
+        with open(diag_path, "r", encoding="utf-8") as fh:
+            data = _json.load(fh)
+        for entry in data.get("samples") or []:
+            raw_in = str(entry.get("input_path") or "").replace("\\", "/")
+            fname = os.path.basename(raw_in)
+            if fname:
+                out[fname] = entry
+    except Exception:
+        pass
+    return out
+
+
 @app.get("/api/satellite/samples")
 def list_sample_satellite_scenes():
-    """Returns bundled real SAR GeoTIFF scenes available for instant analysis."""
-    return [
+    """Returns bundled SAR GeoTIFF scenes with truthful synthetic vs Zenodo Sentinel-1 provenance."""
+    diag_by_name = _load_sample_diagnostics_index()
+    catalog = [
         {
             "id": "demo_oil_scene_03.tif",
             "name": "Oil Spill Scene 1 (Zenodo Sentinel-1 Dual-Pol)",
-            "description": "Real Sentinel-1 SAR dual-polarization (VV/VH) oil slick from Zenodo dataset with genuine radar speckle.",
+            "description": "Real Sentinel-1 SAR dual-polarization (VV/VH) oil slick from the Zenodo dataset with genuine radar speckle.",
             "type": "oil",
+            "default_real": True,
         },
         {
             "id": "demo_oil_scene_01.tif",
-            "name": "Oil Spill Scene 2 (Dual-Pol SAR Benchmark)",
-            "description": "Benchmark dual-pol VV/VH oil slick candidate for classical and ML evaluation.",
+            "name": "Oil Spill Scene 2 (Synthetic Procedural SAR)",
+            "description": "Synthetic procedural dual-pol Gaussian SAR scene (not real Sentinel-1 imagery; triggers documented classical fallback in auto/ML fallback mode).",
             "type": "oil",
+            "default_real": False,
         },
         {
             "id": "demo_oil_scene_02.tif",
-            "name": "Oil Spill Scene 3 (Dual-Pol SAR)",
-            "description": "High-contrast dual-pol VV/VH slick candidate with active advection.",
+            "name": "Oil Spill Scene 3 (Synthetic Procedural SAR)",
+            "description": "Synthetic procedural dual-pol Gaussian SAR scene (not real Sentinel-1 imagery; for pipeline/UI workflow testing only).",
             "type": "oil",
+            "default_real": False,
         },
         {
             "id": "demo_lookalike_scene_01.tif",
-            "name": "Lookalike Anomaly (Natural Slick)",
-            "description": "SAR lookalike low-wind dark patch for testing false-alarm rejection.",
+            "name": "Lookalike Anomaly (Synthetic Procedural SAR)",
+            "description": "Synthetic procedural Gaussian SAR dark-patch anomaly (not real Sentinel-1 imagery; tests lookalike/abstention gating).",
             "type": "lookalike",
+            "default_real": False,
         },
         {
             "id": "demo_no_oil_scene_01.tif",
-            "name": "Clean Sea (No Oil)",
-            "description": "Clean background open ocean scene without slicks.",
+            "name": "Clean Sea (Synthetic Procedural SAR)",
+            "description": "Synthetic procedural Gaussian clean ocean scene without oil slicks (not real Sentinel-1 imagery).",
             "type": "clean",
+            "default_real": False,
         },
     ]
+    out = []
+    for item in catalog:
+        diag = diag_by_name.get(item["id"])
+        is_real = bool(diag["is_real_sentinel1"]) if diag and "is_real_sentinel1" in diag else item["default_real"]
+        prov = (
+            str(diag.get("provenance"))
+            if diag and diag.get("provenance")
+            else ("zenodo_sentinel1_sar_dual_pol" if is_real else "procedural_synthetic_gaussian_noise")
+        )
+        out.append({
+            "id": item["id"],
+            "name": item["name"],
+            "description": item["description"],
+            "type": item["type"],
+            "is_real_sentinel1": is_real,
+            "is_synthetic": not is_real,
+            "provenance": prov,
+            "sample_badge": "Real Sentinel-1 SAR (Zenodo)" if is_real else "Synthetic Procedural SAR",
+        })
+    return out
 
 
 @app.post("/api/satellite/sample")
 async def analyze_sample_satellite(
     sample_name: str = Query("demo_oil_scene_03.tif", description="Filename of the bundled sample SAR scene"),
     detector: str = Query("auto", pattern="^(classical|ml|auto)$"),
-    allow_fallback: bool = Query(True),
-    center_lat: float = Query(19.05),
-    center_lon: float = Query(71.20),
-    search_radius_km: float = Query(SEARCH_RADIUS_KM_DEFAULT),
-    time_window_hours: float = Query(TIME_WINDOW_HOURS_DEFAULT),
+    allow_fallback: bool | None = Query(None, description="Defaults to False for detector='ml' (strict) and True for detector='auto'."),
+    center_lat: float = Query(19.05, ge=-90.0, le=90.0),
+    center_lon: float = Query(71.20, ge=-180.0, le=180.0),
+    search_radius_km: float = Query(SEARCH_RADIUS_KM_DEFAULT, gt=0.0, le=2000.0),
+    time_window_hours: float = Query(TIME_WINDOW_HOURS_DEFAULT, gt=0.0, le=720.0),
     async_job: bool = Query(False, description="When True, runs investigation as an asynchronous background job, returning HTTP 202 with job status."),
+    idempotency_key_raw: str | None = Header(default=None, alias="Idempotency-Key"),
     current_user: str = Depends(get_current_user),
 ):
-    """Runs the full real-satellite investigation pipeline on a bundled sample GeoTIFF scene."""
+    """Runs the investigation pipeline on a bundled sample GeoTIFF scene (see GET /api/satellite/samples for real vs synthetic provenance)."""
+    eff_allow_fallback = (detector != "ml") if allow_fallback is None else bool(allow_fallback)
+    idem_key = _parse_idempotency_key(idempotency_key_raw)
     sample_dir = os.path.join(os.path.dirname(__file__), "..", "data", "sample_sar")
     safe_name = os.path.basename(sample_name)
     sample_path = os.path.join(sample_dir, safe_name)
-    if not os.path.isfile(sample_path):
+    if not await asyncio.to_thread(os.path.isfile, sample_path):
         raise HTTPException(404, f"Sample SAR scene '{safe_name}' not found.")
 
-    with open(sample_path, "rb") as f:
-        file_sha256 = hashlib.sha256(f.read()).hexdigest()
+    file_sha256 = await asyncio.to_thread(_compute_file_sha256, sample_path)
+    fp = _make_request_fingerprint(
+        "satellite_sample",
+        {
+            "sample_name": safe_name,
+            "sha256": file_sha256,
+            "detector": detector,
+            "allow_fallback": eff_allow_fallback,
+            "center_lat": center_lat,
+            "center_lon": center_lon,
+            "search_radius_km": search_radius_km,
+            "time_window_hours": time_window_hours,
+        },
+    )
+    existing_resp, reserved_op = await _reserve_or_resolve_idempotent_submission_async(
+        current_user=current_user,
+        scope="satellite_sample",
+        operation_type="satellite_sample",
+        idempotency_key=idem_key,
+        fingerprint=fp,
+        async_mode=async_job,
+    )
+    if existing_resp is not None:
+        return existing_resp
 
     try:
         if async_job:
-            job_id = str(uuid.uuid4())
+            job_id = reserved_op.id if reserved_op is not None else str(uuid.uuid4())
 
             def _sample_work():
                 return run_investigation(
                     mode="real_satellite",
                     image_path=sample_path,
                     detector=detector,
-                    allow_fallback=allow_fallback,
+                    allow_fallback=eff_allow_fallback,
                     center_lat=center_lat,
                     center_lon=center_lon,
                     search_radius_km=search_radius_km,
@@ -845,27 +1730,52 @@ async def analyze_sample_satellite(
                     progress_callback=lambda st: jobs_module.update_job_progress(job_id, st),
                 )
 
-            job = jobs_module.submit_job("satellite_sample", _sample_work, owner=current_user, job_id=job_id)
+            try:
+                job = await asyncio.to_thread(
+                    jobs_module.submit_job,
+                    "satellite_sample",
+                    _sample_work,
+                    owner=current_user,
+                    job_id=job_id,
+                    enforce_shared_capacity=True,
+                    idempotency_scope="satellite_sample",
+                    idempotency_key=idem_key,
+                    request_fingerprint=fp,
+                    reserved_job=reserved_op,
+                )
+            except jobs_module.JobQueueCapacityExceeded as e:
+                if reserved_op is not None:
+                    await asyncio.to_thread(jobs_module.release_unstarted_operation, reserved_op.id)
+                raise HTTPException(429, str(e), headers={"Retry-After": "5"})
             return JSONResponse(status_code=202, content=job.to_dict())
 
-        inv = await asyncio.to_thread(
-            run_investigation,
+        inv = await _run_bounded_sync_investigation(
             mode="real_satellite",
             image_path=sample_path,
             detector=detector,
-            allow_fallback=allow_fallback,
+            allow_fallback=eff_allow_fallback,
             center_lat=center_lat,
             center_lon=center_lon,
             search_radius_km=search_radius_km,
             time_window_hours=time_window_hours,
             owner=current_user,
             input_file_sha256=file_sha256,
+            operation_type="satellite_sample",
+            idempotency_scope="satellite_sample",
+            idempotency_key=idem_key,
+            request_fingerprint=fp,
+            reserved_op=reserved_op,
         )
+    except _OperationCommittingAccepted as acc:
+        return JSONResponse(status_code=202, content=acc.payload)
     except HTTPException:
         raise
     except Exception as e:
         _log.warning("sample_satellite_processing_failed", extra={"sample_name": safe_name, "error": str(e)})
-        raise HTTPException(422, f"Could not process sample scene '{safe_name}': {e}")
+        raise HTTPException(
+            422,
+            f"Could not process sample scene '{safe_name}'. Verify scene format and detector availability.",
+        )
 
     return inv.to_dict()
 
@@ -960,67 +1870,91 @@ jobs_module.register_job_handler("investigation", _handle_investigation_job)
 @app.post("/api/jobs/investigation")
 def create_investigation_job(
     mode: str = Query("demo"),
-    detector: str = Query("classical", pattern="^(classical|ml)$"),
-    search_radius_km: float = Query(SEARCH_RADIUS_KM_DEFAULT),
-    time_window_hours: float = Query(TIME_WINDOW_HOURS_DEFAULT),
+    detector: str = Query("classical", pattern="^(classical|ml|auto)$"),
+    allow_fallback: bool | None = Query(None),
+    search_radius_km: float = Query(SEARCH_RADIUS_KM_DEFAULT, gt=0.0, le=2000.0),
+    time_window_hours: float = Query(TIME_WINDOW_HOURS_DEFAULT, gt=0.0, le=720.0),
+    idempotency_key_raw: str | None = Header(default=None, alias="Idempotency-Key"),
     current_user: str = Depends(get_current_user),
 ):
-    """Async equivalent of POST /api/spill/detect for demo/custom_ais/live_ais
-    modes (real_satellite is file-upload-driven - see
-    POST /api/satellite/upload; a background variant of that would need a
-    two-step "upload then start job" flow, out of scope for this pass).
-    Returns immediately with a job id to poll via GET /api/jobs/{job_id}."""
+    """Async equivalent of POST /api/spill/detect returning a durable operation/job handle."""
     ais_path = _get_user_ais_path(current_user) if mode == "custom_ais" else None
     if mode == "custom_ais" and not ais_path:
         raise HTTPException(400, "mode=custom_ais requires an AIS CSV to be uploaded first via POST /api/ais/upload.")
+    idem_key = _parse_idempotency_key(idempotency_key_raw)
+    eff_allow_fallback = (detector != "ml") if allow_fallback is None else bool(allow_fallback)
 
-    job_id = str(uuid.uuid4())
+    payload = {
+        "mode": mode,
+        "detector": detector,
+        "allow_fallback": eff_allow_fallback,
+        "search_radius_km": search_radius_km,
+        "time_window_hours": time_window_hours,
+        "owner": current_user,
+    }
+    fp = _make_request_fingerprint("investigation_job", payload)
+    max_retries = 1 if mode == "demo" else 0
+    existing_resp, reserved_op = _reserve_or_resolve_idempotent_submission(
+        current_user=current_user,
+        scope="investigation_job",
+        operation_type="investigation",
+        idempotency_key=idem_key,
+        fingerprint=fp,
+        async_mode=True,
+        payload=payload,
+        max_retries=max_retries,
+    )
+    if existing_resp is not None:
+        return existing_resp
+
+    job_id = reserved_op.id if reserved_op is not None else str(uuid.uuid4())
 
     def _work():
         return run_investigation(
             mode=mode, ais_csv_path=ais_path,
             detector=detector,
+            allow_fallback=eff_allow_fallback,
             search_radius_km=search_radius_km, time_window_hours=time_window_hours,
             owner=current_user,
             progress_callback=lambda st: jobs_module.update_job_progress(job_id, st),
         )
 
-    payload = {
-        "mode": mode,
-        "detector": detector,
-        "search_radius_km": search_radius_km,
-        "time_window_hours": time_window_hours,
-        "owner": current_user,
-    }
-    max_retries = 1 if mode == "demo" else 0
-
     try:
         job = jobs_module.submit_job(
             "investigation", _work, owner=current_user, job_id=job_id,
             payload=payload, max_retries=max_retries,
+            enforce_shared_capacity=True,
+            idempotency_scope="investigation_job",
+            idempotency_key=idem_key,
+            request_fingerprint=fp,
+            reserved_job=reserved_op,
         )
     except jobs_module.JobQueueCapacityExceeded as e:
+        if reserved_op is not None:
+            jobs_module.release_unstarted_operation(reserved_op.id)
         raise HTTPException(429, str(e), headers={"Retry-After": "5"})
     return job.to_dict()
 
 
 @app.get("/api/jobs/{job_id}")
+@app.get("/api/operations/{job_id}")
 def get_job_status(job_id: str, current_user: str = Depends(get_current_user)):
     job = jobs_module.get_job(job_id)
     if job is None:
-        raise HTTPException(404, "Job not found")
+        raise HTTPException(404, "Operation not found")
     check_ownership(job.owner, current_user)
     return job.to_dict()
 
 
 @app.post("/api/jobs/{job_id}/cancel")
+@app.post("/api/operations/{job_id}/cancel")
 def cancel_job_endpoint(job_id: str, current_user: str = Depends(get_current_user)):
+    """Requests cancellation for an operation and truthfully reports disposition."""
     job = jobs_module.get_job(job_id)
     if job is None:
-        raise HTTPException(404, "Job not found")
+        raise HTTPException(404, "Operation not found")
     check_ownership(job.owner, current_user)
-    cancelled = jobs_module.cancel_job(job_id)
-    return {"job_id": job_id, "cancelled": cancelled}
+    return jobs_module.cancel_job_with_details(job_id)
 
 
 @app.get("/api/ml/status")
@@ -1040,7 +1974,10 @@ def get_ml_status():
         get_ml_engine, TORCH_AVAILABLE, RUNTIME_ONNX_CPU,
     )
     engine = get_ml_engine()
-    runtime_info = engine.get_runtime_info()
+    runtime_info = dict(engine.get_runtime_info())
+    if "onnx_load_errors" in runtime_info:
+        runtime_info["onnx_load_errors"] = _sanitize_error_list(runtime_info["onnx_load_errors"])
+    safe_load_errors = _sanitize_error_list(engine.load_errors)
 
     if not engine.available:
         # Neither runtime loaded. Report BOTH availability flags truthfully -
@@ -1064,7 +2001,7 @@ def get_ml_status():
             "runtime": None,
             "classifier_loaded": False,
             "segmenter_loaded": False,
-            "load_errors": engine.load_errors,
+            "load_errors": safe_load_errors,
             "provenance": engine.provenance,
             "model_info": None,
             "genuine_evaluation_metrics_available": False,
@@ -1088,7 +2025,7 @@ def get_ml_status():
         "runtime": engine.runtime,
         "classifier_loaded": engine.classifier_loaded,
         "segmenter_loaded": engine.segmenter_loaded,
-        "load_errors": engine.load_errors,
+        "load_errors": safe_load_errors,
         "checkpoint_metadata": engine.checkpoint_metadata,
         "checkpoint_checksums": engine.checkpoint_checksums,
         "training_history": engine.training_history,
@@ -1207,13 +2144,86 @@ def get_ml_dataset_status(refresh: bool = False):
     successful data), so a slow or failed dataset scan here can never take
     down the rest of the ML Training page."""
     from app.ml.dataset import get_dataset_status_cached
-    return get_dataset_status_cached(force_refresh=refresh)
+    raw = get_dataset_status_cached(force_refresh=refresh)
+    sanitized = dict(raw)
+    if sanitized.get("dataset_root"):
+        sanitized["dataset_root"] = os.path.basename(os.path.normpath(str(sanitized["dataset_root"]))) or "[configured]"
+    if sanitized.get("reason"):
+        sanitized["reason"] = _sanitize_client_text(str(sanitized["reason"]))
+    return sanitized
 
 
 @app.get("/api/spill/{investigation_id}")
 def get_spill(investigation_id: str, current_user: str = Depends(get_current_user)):
     inv = _require(investigation_id, current_user)
     return inv.to_dict()
+
+
+_DEEP_AUDIT_RATE_LOCK = None
+_LAST_DEEP_AUDIT_AT: dict[str, float] = {}
+
+
+def reset_audit_rate_limiter() -> None:
+    """Test helper resetting per-operator deep audit cooldowns."""
+    _LAST_DEEP_AUDIT_AT.clear()
+
+
+@app.get("/api/artifacts/audit")
+def audit_artifacts_endpoint(deep: bool = True, current_user: str = Depends(auth_module.require_operator)):
+    """Operator-restricted explicit artifact store verification endpoint (F-06 / RB-06)."""
+    global _DEEP_AUDIT_RATE_LOCK
+    if _DEEP_AUDIT_RATE_LOCK is None:
+        import threading as _th
+        _DEEP_AUDIT_RATE_LOCK = _th.Lock()
+    if deep:
+        cooldown = get_settings().artifact_audit_deep_cooldown_seconds
+        if cooldown > 0:
+            now_pc = time.perf_counter()
+            with _DEEP_AUDIT_RATE_LOCK:
+                last_at = _LAST_DEEP_AUDIT_AT.get(current_user)
+                if last_at is not None and (now_pc - last_at) < cooldown:
+                    retry_after = max(1, int(cooldown - (now_pc - last_at) + 0.999))
+                    raise HTTPException(
+                        429,
+                        f"Deep artifact audit rate-limited; retry after {retry_after}s.",
+                        headers={"Retry-After": str(retry_after)},
+                    )
+                _LAST_DEEP_AUDIT_AT[current_user] = now_pc
+    from app.persistence import artifacts as _artifacts
+    return _artifacts.audit_artifacts(deep=deep)
+
+
+@app.get("/api/spill/{investigation_id}/imagery/{kind}")
+def get_spill_imagery(
+    investigation_id: str,
+    kind: str,
+    request: Request,
+    current_user: str = Depends(get_current_user),
+):
+    from app.persistence import artifacts as _artifacts
+    import hashlib as _hashlib
+
+    if kind not in _artifacts.IMAGERY_KINDS:
+        raise HTTPException(400, "Invalid imagery kind; expected one of: original, processed, overlay.")
+    inv = _require(investigation_id, current_user)
+    png_bytes = _artifacts.resolve_investigation_imagery_bytes(inv, kind)
+    if png_bytes is None:
+        raise HTTPException(404, "SAR imagery artifact not found or unavailable.")
+
+    etag_digest = _hashlib.sha256(png_bytes).hexdigest()
+    etag_header = f'"{etag_digest}"'
+    headers = {
+        "ETag": etag_header,
+        "Cache-Control": "private, no-cache",
+        "Vary": "Authorization",
+        "X-Content-Type-Options": "nosniff",
+    }
+    if_none_match = request.headers.get("if-none-match")
+    if if_none_match:
+        candidates = [tag.strip() for tag in if_none_match.split(",")]
+        if "*" in candidates or any(c.lstrip("W/").strip() == etag_header for c in candidates):
+            return Response(status_code=304, headers=headers)
+    return Response(content=png_bytes, media_type="image/png", headers=headers)
 
 
 @app.get("/api/spill/{investigation_id}/geometry")
@@ -1245,31 +2255,79 @@ def get_ais_candidates(investigation_id: str, current_user: str = Depends(get_cu
     return {"ais_summary": inv.ais_summary, "candidates": [c.to_dict() for c in inv.candidates]}
 
 
+def _build_update_failure_response(request: Request | None, outcome: dict, op_label: str) -> JSONResponse:
+    status_code = int(outcome.get("status_code") or 500)
+    request_id = getattr(getattr(request, "state", None), "request_id", None)
+    if outcome.get("not_found"):
+        detail = "Investigation not found."
+    elif outcome.get("conflict"):
+        detail = (
+            f"Concurrent update conflict while updating {op_label}; "
+            "reload the investigation and retry."
+        )
+    elif get_settings().database_mandatory:
+        detail = f"Mandatory persistence failed: {op_label} could not be saved to database."
+    else:
+        detail = f"Persistence failed: {op_label} could not be saved; previous state was preserved."
+    content = {
+        "detail": detail,
+        "code": f"HTTP_{status_code}",
+        "request_id": request_id,
+        "persisted": False,
+        "state_updated": False,
+        "persistence_status": outcome.get("persistence_status"),
+        "reason": outcome.get("reason"),
+    }
+    if outcome.get("persistence_mode") is not None:
+        content["persistence_mode"] = outcome.get("persistence_mode")
+    if outcome.get("conflict"):
+        content["conflict"] = True
+        content["base_version"] = outcome.get("base_version")
+        content["current_version"] = outcome.get("current_version")
+    return JSONResponse(status_code=status_code, content=content)
+
+
+def _apply_persistence_fields(payload: dict, outcome: dict) -> dict:
+    payload["persisted"] = bool(outcome.get("persisted"))
+    payload["persistence_mode"] = outcome.get("persistence_mode")
+    payload["persistence_status"] = outcome.get("persistence_status")
+    if outcome.get("cache_reconciliation_incomplete"):
+        payload["cache_reconciliation_incomplete"] = True
+        payload["persistence_warning"] = (
+            "Investigation committed to database, but in-memory cache reconciliation was incomplete."
+        )
+    elif not payload["persisted"] and outcome.get("persistence_mode") == "memory_only":
+        payload["persistence_warning"] = (
+            "Persistence is disabled (DATABASE_ENABLED=false); changes are stored in memory only."
+        )
+    return payload
+
+
 @app.post("/api/ais/analyze")
 def analyze_ais(
     investigation_id: str,
-    search_radius_km: float = Query(SEARCH_RADIUS_KM_DEFAULT),
-    time_window_hours: float = Query(TIME_WINDOW_HOURS_DEFAULT),
+    request: Request,
+    search_radius_km: float = Query(SEARCH_RADIUS_KM_DEFAULT, gt=0.0, le=2000.0),
+    time_window_hours: float = Query(TIME_WINDOW_HOURS_DEFAULT, gt=0.0, le=720.0),
     current_user: str = Depends(get_current_user),
 ):
     """Re-run AIS filtering + scoring for an existing investigation with
     different radius/time-window parameters (used by the AIS analysis
     screen's filter controls)."""
     inv = _require(investigation_id, current_user)
-    origin = inv.drift["probable_origin"]
+    candidate, checkout_token = checkout_investigation_for_update(inv)
+    origin = candidate.drift["probable_origin"]
     if origin is None:
         raise HTTPException(409, "No slick was detected in this investigation, so there is no estimated origin to filter AIS traffic around.")
-    from datetime import datetime
+    from datetime import datetime, timedelta
     from app.ais.pipeline import clean_records, spatial_filter, temporal_filter, reconstruct_trajectories, summarize_exclusions
-    from app.scoring.attribution import rank_candidates
     from app.demo.scenario import build_demo_ais_fleet
-    from datetime import timedelta
 
     origin_time = datetime.fromisoformat(origin["timestamp"])
-    observed = inv.drift.get("observed") or {}
+    observed = candidate.drift.get("observed") or {}
     detection_time = datetime.fromisoformat(observed["timestamp"]) if observed.get("timestamp") else None
-    custom_ais_path = _get_user_ais_path(getattr(inv, "owner", current_user))
-    if inv.mode == "custom_ais" and custom_ais_path:
+    custom_ais_path = _get_user_ais_path(getattr(candidate, "owner", current_user))
+    if candidate.mode == "custom_ais" and custom_ais_path:
         from app.ais.adapters import GenericCSVAISAdapter
         try:
             raw = GenericCSVAISAdapter().read(custom_ais_path)
@@ -1289,7 +2347,7 @@ def analyze_ais(
     )
     # Centralized Attribution Safety Policy enforcement (Priority 5)
     from app.investigation.policy import evaluate_attribution_eligibility
-    sat_dict = inv.satellite or {}
+    sat_dict = candidate.satellite or {}
     geo_dict = sat_dict.get("geometry") or {}
     mask_px = geo_dict.get("area_px", 0)
     policy_eval = evaluate_attribution_eligibility(
@@ -1303,44 +2361,60 @@ def analyze_ais(
     if is_gated:
         candidates = []
     else:
-        candidates = rank_candidates(trajectories, origin["lat"], origin["lon"], origin_time,
-                                      search_radius_km=search_radius_km, time_window_hours=time_window_hours,
-                                      detection_time=detection_time)
+        candidates = rank_candidates(
+            trajectories, origin["lat"], origin["lon"], origin_time,
+            search_radius_km=search_radius_km, time_window_hours=time_window_hours,
+            detection_time=detection_time,
+        )
     excluded_vessels = summarize_exclusions(
         cleaned, {t.mmsi for t in trajectories},
         origin["lat"], origin["lon"], search_radius_km, window_start, window_end,
     )
 
-    # Persist the re-analysis onto the stored investigation so that
-    # subsequently fetching /api/spill/{id}, /api/vessels/ranking, and
-    # /api/report/{id} reflect the parameters the user actually chose,
-    # instead of silently keeping the original default-radius results.
-    inv.candidates = candidates
-    inv.ais_summary["search_radius_km"] = search_radius_km
-    inv.ais_summary["time_window_hours"] = time_window_hours
-    inv.ais_summary["within_spatial_filter"] = len(spatial)
-    inv.ais_summary["within_final_filter"] = len(filtered)
-    inv.ais_summary["unique_vessels_in_window"] = len(trajectories)
-    inv.ais_summary["window_start"] = window_start.isoformat()
-    inv.ais_summary["window_end"] = window_end.isoformat()
-    inv.ais_summary["excluded_vessels"] = excluded_vessels
+    # Update ONLY the detached candidate first; publish into `_STORE` only after
+    # persistence succeeds (or explicitly in configured memory-only mode).
+    candidate.candidates = candidates
+    candidate.ais_summary["search_radius_km"] = search_radius_km
+    candidate.ais_summary["time_window_hours"] = time_window_hours
+    candidate.ais_summary["within_spatial_filter"] = len(spatial)
+    candidate.ais_summary["within_final_filter"] = len(filtered)
+    candidate.ais_summary["unique_vessels_in_window"] = len(trajectories)
+    candidate.ais_summary["window_start"] = window_start.isoformat()
+    candidate.ais_summary["window_end"] = window_end.isoformat()
+    candidate.ais_summary["excluded_vessels"] = excluded_vessels
 
-    saved = _persistence_db.save_investigation(inv)
-    if get_settings().database_enabled and not saved:
-        _log.error("ais_reanalysis_persistence_failed", extra={"investigation_id": inv.id})
-        if get_settings().database_mandatory:
-            raise HTTPException(500, "Mandatory persistence failed: AIS re-analysis could not be saved to database.")
+    try:
+        outcome = commit_investigation_update(
+            candidate.id,
+            checkout_token,
+            candidate,
+            save_fn=lambda c: _persistence_db.save_investigation(c),
+        )
+    except ValueError as e:
+        _log.exception("invalid_ais_candidate_state", extra={"investigation_id": candidate.id})
+        raise HTTPException(500, f"Internal error preparing AIS re-analysis candidate: {e}")
 
-    return {
-        "search_radius_km": search_radius_km,
-        "time_window_hours": time_window_hours,
-        "total_raw_records": len(raw),
-        "cleaned_records": len(cleaned),
-        "within_spatial_filter": len(spatial),
-        "vessel_count": len(trajectories),
-        "candidates": [c.to_dict() for c in candidates],
-        "excluded_vessels": excluded_vessels,
-    }
+    if not outcome["ok"]:
+        if not outcome.get("conflict"):
+            _log.error(
+                "ais_reanalysis_persistence_failed",
+                extra={"investigation_id": candidate.id, "reason": outcome.get("reason")},
+            )
+        return _build_update_failure_response(request, outcome, "AIS re-analysis")
+
+    return _apply_persistence_fields(
+        {
+            "search_radius_km": search_radius_km,
+            "time_window_hours": time_window_hours,
+            "total_raw_records": len(raw),
+            "cleaned_records": len(cleaned),
+            "within_spatial_filter": len(spatial),
+            "vessel_count": len(trajectories),
+            "candidates": [c.to_dict() for c in candidates],
+            "excluded_vessels": excluded_vessels,
+        },
+        outcome,
+    )
 
 
 @app.get("/api/vessels/ranking")
@@ -1368,30 +2442,32 @@ def get_vessel(mmsi: str, investigation_id: str, current_user: str = Depends(get
 
 
 @app.post("/api/attribution/analyze")
-def attribution_analyze(investigation_id: str, weights: dict | None = None, current_user: str = Depends(get_current_user)):
+def attribution_analyze(
+    investigation_id: str,
+    request: Request,
+    weights: dict | None = None,
+    current_user: str = Depends(get_current_user),
+):
     """Re-score the current candidate vessels using custom component
     weights (spatial_proximity, temporal_correlation, trajectory_consistency,
     heading_consistency, behavioural_anomalies, ais_continuity). Missing
     keys fall back to the default weight for that component; weights that
     don't sum to 100 are proportionally normalized so the score stays on a
-    0-100 scale. Persists the re-scored ranking onto the investigation, like
-    /api/ais/analyze does, so subsequent report/ranking reads stay
-    consistent with the weights actually used."""
+    0-100 scale. Persists the re-scored ranking onto the investigation via a
+    detached candidate before publishing to `_STORE`, matching `/api/ais/analyze`."""
     inv = _require(investigation_id, current_user)
-    origin = inv.drift["probable_origin"]
-
     if not weights:
         return [c.to_dict() for c in inv.candidates]
 
-    if origin is None:
+    if inv.drift.get("probable_origin") is None:
         raise HTTPException(409, "No slick was detected in this investigation, so there are no AIS trajectories to re-score.")
 
     unknown = set(weights) - set(DEFAULT_WEIGHTS)
     if unknown:
         raise HTTPException(400, f"Unknown weight component(s): {sorted(unknown)}. Valid components: {sorted(DEFAULT_WEIGHTS)}")
     for k, v in weights.items():
-        if not isinstance(v, (int, float)) or v < 0:
-            raise HTTPException(400, f"Weight for '{k}' must be a non-negative number, got {v!r}")
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0:
+            raise HTTPException(400, f"Weight for '{k}' must be a finite non-negative number, got {v!r}")
 
     merged = {**DEFAULT_WEIGHTS, **weights}
     total = sum(merged.values())
@@ -1399,20 +2475,29 @@ def attribution_analyze(investigation_id: str, weights: dict | None = None, curr
         raise HTTPException(400, "At least one weight must be greater than zero.")
     normalized = {k: (v / total) * 100 for k, v in merged.items()}
 
+    candidate, checkout_token = checkout_investigation_for_update(inv)
+    origin = candidate.drift["probable_origin"]
+    if origin is None:
+        raise HTTPException(409, "No slick was detected in this investigation, so there are no AIS trajectories to re-score.")
+
     from datetime import datetime, timedelta
     from app.ais.pipeline import clean_records, spatial_filter, temporal_filter, reconstruct_trajectories
     from app.demo.scenario import build_demo_ais_fleet
 
     origin_time = datetime.fromisoformat(origin["timestamp"])
-    observed = inv.drift.get("observed") or {}
+    observed = candidate.drift.get("observed") or {}
     detection_time = datetime.fromisoformat(observed["timestamp"]) if observed.get("timestamp") else None
-    radius = inv.ais_summary["search_radius_km"]
-    window_hours = inv.ais_summary["time_window_hours"]
+    ais_summary = candidate.ais_summary or {}
+    radius = ais_summary.get("search_radius_km", SEARCH_RADIUS_KM_DEFAULT)
+    window_hours = ais_summary.get("time_window_hours", TIME_WINDOW_HOURS_DEFAULT)
 
-    custom_ais_path = _get_user_ais_path(getattr(inv, "owner", current_user))
-    if inv.mode == "custom_ais" and custom_ais_path:
+    custom_ais_path = _get_user_ais_path(getattr(candidate, "owner", current_user))
+    if candidate.mode == "custom_ais" and custom_ais_path:
         from app.ais.adapters import GenericCSVAISAdapter
-        raw = GenericCSVAISAdapter().read(custom_ais_path)
+        try:
+            raw = GenericCSVAISAdapter().read(custom_ais_path)
+        except ValueError as e:
+            raise HTTPException(400, f"Could not re-analyze AIS traffic: {e}")
     else:
         raw = build_demo_ais_fleet(origin["lat"], origin["lon"], origin_time)
 
@@ -1428,7 +2513,7 @@ def attribution_analyze(investigation_id: str, weights: dict | None = None, curr
 
     # Attribution Safety Gating check (Centralized Attribution Policy enforcement)
     from app.investigation.policy import evaluate_attribution_eligibility
-    sat_dict = inv.satellite or {}
+    sat_dict = candidate.satellite or {}
     geo_dict = sat_dict.get("geometry") or {}
     mask_px = geo_dict.get("area_px", 0)
     policy_eval = evaluate_attribution_eligibility(
@@ -1440,20 +2525,37 @@ def attribution_analyze(investigation_id: str, weights: dict | None = None, curr
     )
     is_gated = not policy_eval.eligible or (sat_dict.get("attribution_gating") or {}).get("gated", False)
     if is_gated:
-        inv.candidates = []
-        saved = _persistence_db.save_investigation(inv)
-        if get_settings().database_enabled and not saved:
-            _log.error("attribution_gated_persistence_failed", extra={"investigation_id": inv.id})
-            if get_settings().database_mandatory:
-                raise HTTPException(500, "Mandatory persistence failed: gated attribution could not be saved to database.")
-        return {
-            "weights_used": normalized,
-            "candidates": [],
-            "gated": True,
-            "attribution_status": policy_eval.status,
-            "reason": policy_eval.reason,
-            "evidence_provenance": policy_eval.evidence_provenance,
-        }
+        candidate.candidates = []
+        try:
+            outcome = commit_investigation_update(
+                candidate.id,
+                checkout_token,
+                candidate,
+                save_fn=lambda c: _persistence_db.save_investigation(c),
+            )
+        except ValueError as e:
+            _log.exception("invalid_gated_attribution_candidate_state", extra={"investigation_id": candidate.id})
+            raise HTTPException(500, f"Internal error preparing gated attribution candidate: {e}")
+
+        if not outcome["ok"]:
+            if not outcome.get("conflict"):
+                _log.error(
+                    "attribution_gated_persistence_failed",
+                    extra={"investigation_id": candidate.id, "reason": outcome.get("reason")},
+                )
+            return _build_update_failure_response(request, outcome, "gated attribution")
+
+        return _apply_persistence_fields(
+            {
+                "weights_used": normalized,
+                "candidates": [],
+                "gated": True,
+                "attribution_status": policy_eval.status,
+                "reason": policy_eval.reason,
+                "evidence_provenance": policy_eval.evidence_provenance,
+            },
+            outcome,
+        )
 
     candidates = rank_candidates(
         trajectories, origin["lat"], origin["lon"], origin_time,
@@ -1461,13 +2563,30 @@ def attribution_analyze(investigation_id: str, weights: dict | None = None, curr
         weights=normalized,
         detection_time=detection_time,
     )
-    inv.candidates = candidates
-    saved = _persistence_db.save_investigation(inv)
-    if get_settings().database_enabled and not saved:
-        _log.error("attribution_reanalysis_persistence_failed", extra={"investigation_id": inv.id})
-        if get_settings().database_mandatory:
-            raise HTTPException(500, "Mandatory persistence failed: attribution candidates could not be saved to database.")
-    return {"weights_used": normalized, "candidates": [c.to_dict() for c in candidates]}
+    candidate.candidates = candidates
+    try:
+        outcome = commit_investigation_update(
+            candidate.id,
+            checkout_token,
+            candidate,
+            save_fn=lambda c: _persistence_db.save_investigation(c),
+        )
+    except ValueError as e:
+        _log.exception("invalid_attribution_candidate_state", extra={"investigation_id": candidate.id})
+        raise HTTPException(500, f"Internal error preparing attribution candidate: {e}")
+
+    if not outcome["ok"]:
+        if not outcome.get("conflict"):
+            _log.error(
+                "attribution_reanalysis_persistence_failed",
+                extra={"investigation_id": candidate.id, "reason": outcome.get("reason")},
+            )
+        return _build_update_failure_response(request, outcome, "attribution candidates")
+
+    return _apply_persistence_fields(
+        {"weights_used": normalized, "candidates": [c.to_dict() for c in candidates]},
+        outcome,
+    )
 
 
 @app.get("/api/report/{investigation_id}")
@@ -1480,9 +2599,23 @@ def get_report(investigation_id: str, fmt: str = Query("markdown", pattern="^(ma
             content=generate_csv_report(inv), media_type="text/csv",
             headers={"Content-Disposition": f"attachment; filename=investigation_report_{investigation_id}.csv"},
         )
-    tmp_path = os.path.join(tempfile.gettempdir(), f"report_{investigation_id}.pdf")
-    generate_pdf_report(inv, tmp_path)
-    return FileResponse(tmp_path, media_type="application/pdf", filename=f"investigation_report_{investigation_id}.pdf")
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".pdf")
+    tmp_path = tmp.name
+    tmp.close()
+    try:
+        generate_pdf_report(inv, tmp_path)
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+    return FileResponse(
+        tmp_path,
+        media_type="application/pdf",
+        filename=f"investigation_report_{investigation_id}.pdf",
+        background=BackgroundTask(os.unlink, tmp_path),
+    )
 
 
 @app.get("/api/export/{investigation_id}/vessels.csv")
@@ -1586,13 +2719,19 @@ def get_route_ports():
 
 
 @app.get("/api/routes/spills", response_model=list[SpillAvoidanceZone])
-def get_active_spills(investigation_id: str | None = None):
+def get_active_spills(
+    investigation_id: str | None = None,
+    current_user: str = Depends(get_current_user),
+):
     """Retrieve active oil slick polygons available for navigational hazard avoidance."""
-    return resolve_active_spill_zones(investigation_id=investigation_id)
+    owner_filter = current_user if get_settings().auth_enabled else None
+    if investigation_id:
+        _require(investigation_id, current_user)
+    return resolve_active_spill_zones(investigation_id=investigation_id, owner=owner_filter)
 
 
 @app.post("/api/routes/plan", response_model=RoutePlanResponse)
-def plan_route(req: RoutePlanRequest):
+def plan_route(req: RoutePlanRequest, current_user: str = Depends(get_current_user)):
     """
     Plan a maritime voyage between origin and destination:
     - Calculates baseline shortest navigable route.
@@ -1600,6 +2739,7 @@ def plan_route(req: RoutePlanRequest):
     - Generates optimal avoidance detour around slick polygons if hazard detected.
     - Calculates hydrodynamic propulsion power, SFOC fuel consumption, bunker costs, and CO2.
     """
+    owner_filter = current_user if get_settings().auth_enabled else None
     spill_zones = []
     if req.custom_spill_polygons:
         for idx, poly in enumerate(req.custom_spill_polygons):
@@ -1614,8 +2754,13 @@ def plan_route(req: RoutePlanRequest):
                     )
                 )
     else:
-        # Resolve active spills from orchestrator / persistence / demo
-        resolved = resolve_active_spill_zones()
+        if req.investigation_id:
+            _require(req.investigation_id, current_user)
+        # Resolve active spills from requested investigation, orchestrator, persistence, or demo
+        resolved = resolve_active_spill_zones(
+            investigation_id=req.investigation_id,
+            owner=owner_filter,
+        )
         if req.active_spill_ids:
             allowed_ids = set(req.active_spill_ids)
             spill_zones = [sz for sz in resolved if sz.id in allowed_ids]
@@ -1640,9 +2785,9 @@ def plan_route(req: RoutePlanRequest):
 
 
 @app.post("/api/routes/compare")
-def compare_routes(req: RoutePlanRequest):
+def compare_routes(req: RoutePlanRequest, current_user: str = Depends(get_current_user)):
     """Convenience endpoint returning the route comparison metrics between baseline and avoidance paths."""
-    res = plan_route(req)
+    res = plan_route(req, current_user=current_user)
     return {
         "origin": res.origin.model_dump() if hasattr(res.origin, "model_dump") else res.origin.dict(),
         "destination": res.destination.model_dump() if hasattr(res.destination, "model_dump") else res.destination.dict(),

@@ -1,4 +1,4 @@
-import { getProvenanceInfo } from '../lib/detectorProvenance'
+import { getConfidencePresentation } from '../lib/detectorProvenance'
 
 function Card({ label, value, unit, sub, accent }) {
   return (
@@ -15,7 +15,7 @@ export default function KpiCards({ investigation }) {
   const age = investigation.satellite.age_estimate
   const origin = investigation.drift.probable_origin
   const top = investigation.candidates[0]
-  const provenanceInfo = getProvenanceInfo(investigation.satellite.detector_provenance)
+  const provenanceInfo = getConfidencePresentation(investigation.satellite)
 
   const ageLabel = age && age.confidence !== 'unavailable'
     ? `~${age.hours}` : 'N/A'
@@ -32,11 +32,11 @@ export default function KpiCards({ investigation }) {
   return (
     <div className="kpi-grid">
       <Card
-        label="Spill detected"
+        label={provenanceInfo.kpiLabel}
         value={`${(investigation.satellite.confidence * 100).toFixed(1)}`}
         unit="% conf."
-        sub={provenanceInfo.confidenceSub}
-        accent="var(--signal-coral)"
+        sub={provenanceInfo.kpiSub}
+        accent={provenanceInfo.kpiAccent}
       />
       <Card
         label="Spill area"
