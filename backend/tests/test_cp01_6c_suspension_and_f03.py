@@ -399,9 +399,13 @@ def test_cp016c_obj_a_test_c_concurrent_owner_and_multiple_pruners(monkeypatch, 
             assert all(r["removed"] == 0 and r["errors"] == 0 for r in results), results
         assert artifacts.load_png_bytes(live_sha, art_dir) == live_png
     finally:
-        owner.stdin.write("RELEASE\n")
-        owner.stdin.flush()
-        owner.stdin.close()
+        try:
+            owner.stdin.write("RELEASE\n")
+            owner.stdin.flush()
+            owner.stdin.close()
+        except OSError:
+            pass
+        owner.stdin = None
         out_own, err_own = owner.communicate(timeout=15)
     assert owner.returncode == 0, err_own + out_own
 

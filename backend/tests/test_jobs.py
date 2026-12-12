@@ -1,6 +1,7 @@
 """Tests for app/persistence/jobs.py and its API wiring (Section 8)."""
 from __future__ import annotations
 
+import threading
 import time
 
 from fastapi.testclient import TestClient
@@ -12,14 +13,20 @@ def client():
 
 
 def _wait_until_done(c, job_id, timeout=10.0):
+    from app.persistence import jobs as jobs_module
+
     deadline = time.time() + timeout
     while time.time() < deadline:
         r = c.get(f"/api/jobs/{job_id}")
         assert r.status_code == 200
         status = r.json()["status"]
-        if status in ("completed", "failed"):
+        if (
+            status in ("completed", "failed")
+            and jobs_module.get_active_execution_slots() == 0
+            and job_id not in jobs_module._ACTIVE_WORKER_OPS
+        ):
             return r.json()
-        time.sleep(0.1)
+        time.sleep(0.05)
     raise AssertionError(f"job {job_id} did not finish within {timeout}s")
 
 
@@ -83,6 +90,8 @@ def test_direct_job_module_unit():
         if j.status == "completed":
             break
         time.sleep(0.05)
+    if job._future is not None:
+        job._future.result(timeout=5)
     j = jobs_module.get_job(job.id)
     assert j.status == "completed"
     assert j.result_investigation_id == "fake-inv-id"
@@ -102,6 +111,8 @@ def test_job_failure_is_captured():
         if j.status == "failed":
             break
         time.sleep(0.05)
+    if job._future is not None:
+        job._future.result(timeout=5)
     j = jobs_module.get_job(job.id)
     assert j.status == "failed"
     assert "synthetic failure" in j.error
@@ -124,6 +135,8 @@ def test_job_survives_in_memory_cache_clear():
         if jobs_module.get_job(job.id).status == "completed":
             break
         time.sleep(0.05)
+    if job._future is not None:
+        job._future.result(timeout=5)
 
     jobs_module._JOBS.pop(job.id, None)
     reloaded = jobs_module.get_job(job.id)
@@ -143,25 +156,35 @@ def test_job_capacity_exceeded_returns_429():
     saved_max = jobs_module.MAX_CONCURRENT_ACTIVE_JOBS
     jobs_module.MAX_CONCURRENT_ACTIVE_JOBS = 1
     c = client()
-    blocker_started = False
+    started = threading.Event()
+    release = threading.Event()
 
     def blocking_work():
-        nonlocal blocker_started
-        blocker_started = True
-        time.sleep(1.0)
+        started.set()
+        release.wait(timeout=3.0)
         class Fake:
             id = "blocking-inv"
         return Fake()
 
+    job = None
     try:
         # Fill capacity with 1 active job
         job = jobs_module.submit_job("capacity_test", blocking_work)
+        assert started.wait(timeout=2.0)
         # Attempting another job should hit capacity limit and return 429
         r = c.post("/api/jobs/investigation", params={"mode": "demo"})
         assert r.status_code == 429
         assert "Retry-After" in r.headers
         assert "capacity" in r.json()["detail"].lower()
     finally:
+        release.set()
+        if job is not None and job._future is not None:
+            job._future.result(timeout=3.0)
+        deadline = time.time() + 3.0
+        while time.time() < deadline and (
+            jobs_module.get_active_execution_slots() > 0 or jobs_module._ACTIVE_WORKER_OPS
+        ):
+            time.sleep(0.01)
         jobs_module.MAX_CONCURRENT_ACTIVE_JOBS = saved_max
 
 

@@ -743,8 +743,13 @@ def test_worker_heartbeat_keeps_short_lease_alive_without_duplicate_execution(
     # Wait for worker thread completion
     deadline = time.monotonic() + 8.0
     final_op = pdb.get_operation(op_id)
-    while time.monotonic() < deadline and (final_op is None or final_op.get("status") in jobs_module.ACTIVE_STATUSES):
-        time.sleep(0.03)
+    while time.monotonic() < deadline and (
+        final_op is None
+        or final_op.get("status") in jobs_module.ACTIVE_STATUSES
+        or jobs_module.get_active_execution_slots() > 0
+        or op_id in jobs_module._ACTIVE_WORKER_OPS
+    ):
+        time.sleep(0.02)
         final_op = pdb.get_operation(op_id)
 
     assert final_op is not None

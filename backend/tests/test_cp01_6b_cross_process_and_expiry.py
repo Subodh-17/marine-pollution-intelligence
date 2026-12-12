@@ -440,6 +440,7 @@ def test_cp016b_n1_test_c_concurrent_cross_process_lease_scan_and_updates():
             scanner.stdin.close()
         except OSError:
             pass
+        scanner.stdin = None
         out_s, err_s = scanner.communicate(timeout=15)
 
     assert scanner.returncode == 0, err_s + out_s

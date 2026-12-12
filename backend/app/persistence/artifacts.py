@@ -459,6 +459,9 @@ def _acquire_named_root_lock(
                     else:  # pragma: no cover - POSIX path not verified locally on Windows
                         import fcntl
                         fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        if os.fstat(fh.fileno()).st_size == 0:
+                            fh.write(b"\0")
+                            fh.flush()
                     locked = True
                     acquired_at = time.perf_counter()
                     break
@@ -2249,10 +2252,16 @@ def _scan_and_optionally_prune(
             corrupt_bytes = 0
             stale_temps: list[str] = []
 
-            for dirpath, _dirnames, filenames in os.walk(blobs_root, followlinks=False):
+            for dirpath, dirnames, filenames in os.walk(blobs_root, followlinks=False):
                 if _is_reparse_or_link(dirpath) or not _is_confined(norm_root, dirpath):
+                    dirnames[:] = []
                     corrupt_files += 1
                     continue
+                for dname in list(dirnames):
+                    dpath = os.path.join(dirpath, dname)
+                    if _is_reparse_or_link(dpath) or not _is_confined(norm_root, dpath):
+                        dirnames.remove(dname)
+                        corrupt_files += 1
                 for fname in filenames:
                     fpath = os.path.join(dirpath, fname)
                     if _is_reparse_or_link(fpath) or not _is_confined(norm_root, fpath):
