@@ -29,7 +29,7 @@ def _reset_jobs_and_slots():
         jobs_module._ACTIVE_EXEC_SLOTS = 0
 
 
-def test_sync_timeout_before_commit_leaves_zero_db_rows_and_retains_slot_until_exit(monkeypatch):
+def test_sync_timeout_before_commit_leaves_zero_db_rows_and_retains_slot_until_exit(monkeypatch, freeze_deadline_clock_until):
     _reset_jobs_and_slots()
     monkeypatch.setenv("MAX_CONCURRENT_INFERENCE", "1")
     monkeypatch.setenv("PROCESSING_TIMEOUT_SECONDS", "0.08")
@@ -39,8 +39,9 @@ def test_sync_timeout_before_commit_leaves_zero_db_rows_and_retains_slot_until_e
     release_worker = threading.Event()
 
     def _slow_sea_mask(*a, **kw):
+        freeze_deadline_clock_until()  # the 0.08 s deadline starts counting only once this stage is reached
         entered.set()
-        release_worker.wait(timeout=3.0)
+        release_worker.wait(timeout=30.0)
         import numpy as np
         return np.ones((128, 128), dtype=bool)
 
@@ -81,7 +82,9 @@ def test_sync_timeout_before_commit_leaves_zero_db_rows_and_retains_slot_until_e
         _reset_jobs_and_slots()
 
 
-def test_sync_deadline_during_commit_returns_202_completes_after_deadline_and_idempotency_reuses_it(monkeypatch):
+def test_sync_deadline_during_commit_returns_202_completes_after_deadline_and_idempotency_reuses_it(
+    monkeypatch, freeze_deadline_clock_until
+):
     _reset_jobs_and_slots()
     monkeypatch.setenv("MAX_CONCURRENT_INFERENCE", "2")
     monkeypatch.setenv("PROCESSING_TIMEOUT_SECONDS", "1.0")
@@ -92,15 +95,16 @@ def test_sync_deadline_during_commit_returns_202_completes_after_deadline_and_id
     orig_save = pdb.save_investigation
 
     def _barrier_save(inv):
+        freeze_deadline_clock_until()  # the deadline starts counting only once the commit is reached
         in_save.set()
-        allow_save_finish.wait(timeout=3.0)
+        allow_save_finish.wait(timeout=30.0)
         return orig_save(inv)
 
     client = TestClient(app)
     try:
         with pytest.MonkeyPatch.context() as mp:
             mp.setattr(pdb, "save_investigation", _barrier_save)
-            # Deadline (0.18s) will expire WHILE thread is inside save_investigation (committing)
+            # Deadline will expire WHILE thread is inside save_investigation (committing)
             r = client.post(
                 "/api/spill/detect",
                 params={"mode": "demo"},
@@ -124,7 +128,7 @@ def test_sync_deadline_during_commit_returns_202_completes_after_deadline_and_id
 
             # Release commit to finish
             allow_save_finish.set()
-            deadline = time.time() + 3.0
+            deadline = time.time() + 15.0
             op_status = None
             while time.time() < deadline:
                 resp = client.get(f"/api/operations/{op_id}")
@@ -163,7 +167,7 @@ def test_sync_deadline_during_commit_returns_202_completes_after_deadline_and_id
         _reset_jobs_and_slots()
 
 
-def test_background_job_holds_capacity_on_timeout_and_truthful_cancel_and_cleanup(monkeypatch):
+def test_background_job_holds_capacity_on_timeout_and_truthful_cancel_and_cleanup(monkeypatch, freeze_deadline_clock_until):
     _reset_jobs_and_slots()
     monkeypatch.setenv("MAX_CONCURRENT_INFERENCE", "1")
     monkeypatch.setenv("PROCESSING_TIMEOUT_SECONDS", "0.06")
@@ -173,8 +177,9 @@ def test_background_job_holds_capacity_on_timeout_and_truthful_cancel_and_cleanu
     release = threading.Event()
 
     def _blocked_task():
+        freeze_deadline_clock_until()  # the 0.06 s job deadline starts counting only once the task runs
         started.set()
-        release.wait(timeout=3.0)
+        release.wait(timeout=30.0)
         ctrl = jobs_module.get_active_execution_control()
         if ctrl and ctrl.cancel_event.is_set():
             raise jobs_module.ProcessingTimeoutError("Exited cleanly after deadline")
@@ -185,9 +190,12 @@ def test_background_job_holds_capacity_on_timeout_and_truthful_cancel_and_cleanu
         j1 = jobs_module.submit_job("investigation", _blocked_task)
         assert started.wait(timeout=2.0)
 
-        # Wait past deadline while _blocked_task is STILL alive
-        time.sleep(0.15)
+        # Wait past deadline while _blocked_task is STILL alive (polled: the watchdog runs every 0.05 s)
+        poll_until = time.time() + 15.0
         st = client.get(f"/api/jobs/{j1.id}").json()
+        while st["status"] == "running" and time.time() < poll_until:
+            time.sleep(0.02)
+            st = client.get(f"/api/jobs/{j1.id}").json()
         # Must NOT prematurely report terminal timed_out while worker is active!
         assert st["status"] == "cancellation_requested"
         assert st["worker_active"] is True

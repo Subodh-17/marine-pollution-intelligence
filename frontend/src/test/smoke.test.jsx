@@ -82,6 +82,8 @@ vi.mock('../api', () => ({
 
 import App from '../App'
 import { ThemeProvider } from '../lib/theme.jsx'
+// App lazy-loads this tab; a cold first transform can outlast findBy's 1 s wait, so load it once up front.
+import '../components/tabs/MlTrainingTab'
 
 // App itself doesn't own a ThemeProvider (that's mounted once in main.jsx,
 // alongside <App/>, so it isn't torn down on route/tab changes). Header's

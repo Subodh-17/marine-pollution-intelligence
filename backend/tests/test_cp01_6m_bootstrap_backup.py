@@ -183,6 +183,38 @@ def test_bootstrap_concurrent_invocations_serialize_safely(monkeypatch, tmp_path
     assert (disk_dir / ".app.db.bootstrap.json").is_file()
 
 
+def test_bootstrap_lock_waits_when_windows_reports_lock_file_delete_pending(monkeypatch, tmp_path):
+    """On Windows, creating a lock file another holder just deleted (still delete-pending, e.g. while
+    antivirus has it open) fails with access denied rather than FileExistsError: that means busy, not fatal."""
+    lock_path = str(tmp_path / ".app.db.bootstrap.lock")
+    real_open = os.open
+    attempts = []
+
+    def open_denied_once(path, flags, *a):
+        attempts.append(path)
+        if len(attempts) == 1:
+            raise PermissionError(13, "Permission denied")
+        return real_open(path, flags, *a)
+
+    monkeypatch.setattr(pboot.os, "name", "nt")
+    monkeypatch.setattr(pboot.os, "open", open_denied_once)
+    with pboot._exclusive_bootstrap_lock(lock_path, timeout_s=5.0):
+        assert os.path.exists(lock_path)
+    assert len(attempts) == 2
+    assert not os.path.exists(lock_path)
+
+
+def test_bootstrap_lock_permission_error_is_fatal_off_windows(monkeypatch, tmp_path):
+    def open_denied(path, flags, *a):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(pboot.os, "name", "posix")
+    monkeypatch.setattr(pboot.os, "open", open_denied)
+    with pytest.raises(PermissionError):
+        with pboot._exclusive_bootstrap_lock(str(tmp_path / ".lock"), timeout_s=5.0):
+            pass
+
+
 def test_backup_refuses_same_disk_unless_staging_verifies_and_preserves_on_failure(monkeypatch, tmp_path):
     disk_dir = tmp_path / "var_data"
     disk_dir.mkdir()

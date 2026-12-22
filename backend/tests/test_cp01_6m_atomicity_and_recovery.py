@@ -587,7 +587,7 @@ def test_active_local_worker_never_reclaimed_even_when_lease_expired(monkeypatch
 
 @pytest.mark.parametrize("scenario", ["sync", "background", "post_504", "committing_after_timeout", "timeout_zero"])
 def test_worker_heartbeat_keeps_short_lease_alive_without_duplicate_execution(
-    scenario, monkeypatch, _isolated_atomicity_env
+    scenario, monkeypatch, _isolated_atomicity_env, freeze_deadline_clock_until
 ):
     """P1 blocker: short lease (~0.2s) stays alive via independent worker heartbeat across
     sync, background (+ committing), post-504 (cancellation_requested), committing-after-timeout,
@@ -625,6 +625,7 @@ def test_worker_heartbeat_keeps_short_lease_alive_without_duplicate_execution(
         orig_save_inv = pdb.save_investigation
 
         def _stall_committing_before_tx(inv, **kw):
+            freeze_deadline_clock_until()  # the 0.45 s deadline starts counting only once the commit is reached
             commit_entered.set()
             commit_release.wait(timeout=4.0)
             return orig_save_inv(inv, **kw)
@@ -639,6 +640,8 @@ def test_worker_heartbeat_keeps_short_lease_alive_without_duplicate_execution(
         kw.pop("progress_callback", None)
         kw.pop("cancel_event", None)
         kw.pop("timeout_seconds", None)
+        if scenario != "committing_after_timeout":
+            freeze_deadline_clock_until()
         entered.set()
         if scenario != "committing_after_timeout":
             release.wait(timeout=6.0)
@@ -785,7 +788,9 @@ def test_async_reservation_does_not_block_health_and_returns_503_on_write_lock(
     import app.main as main_mod
 
     db_file = _isolated_atomicity_env
-    monkeypatch.setenv("DATABASE_RESERVATION_BUSY_TIMEOUT_SECONDS", "0.25")
+    # 1.0 s busy timeout: a /health stuck behind the blocked reservation would take ~1 s, well clear of
+    # the 0.5 s bound below, while CPU-load noise on a responsive loop stays under it
+    monkeypatch.setenv("DATABASE_RESERVATION_BUSY_TIMEOUT_SECONDS", "1.0")
     get_settings.cache_clear()
 
     exec_calls = 0
@@ -838,9 +843,12 @@ def test_async_reservation_does_not_block_health_and_returns_503_on_write_lock(
                 rh = await client.get("/health")
                 dt = time.monotonic() - t0
                 assert rh.status_code == 200
+                # answered while the reservation is still blocked on the lock; a loop blocked by the
+                # reservation would only get here after it gave up (the timer above would miss that)
+                assert not t_post.done()
                 health_latencies.append(dt)
                 await asyncio.sleep(0.03)
-            assert max(health_latencies) < 0.2
+            assert max(health_latencies) < 0.5
 
             t_res_start = time.monotonic()
             r_post = await t_post

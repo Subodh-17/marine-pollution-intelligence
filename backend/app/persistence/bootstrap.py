@@ -32,7 +32,10 @@ def _exclusive_bootstrap_lock(lock_path: str, timeout_s: float = 15.0) -> Iterat
             fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_RDWR)
             os.write(fd, f"pid={os.getpid()}\n".encode("ascii"))
             break
-        except FileExistsError:
+        except (FileExistsError, PermissionError) as exc:
+            # Windows reports a lock file the previous holder just deleted (delete-pending) as access denied
+            if isinstance(exc, PermissionError) and os.name != "nt":
+                raise
             if time.monotonic() >= deadline:
                 raise pdb.PersistenceError(
                     "Timed out waiting for concurrent bootstrap operation lock.",
