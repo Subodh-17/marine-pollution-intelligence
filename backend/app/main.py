@@ -1785,64 +1785,19 @@ def _check_image_dimensions(path: str, ext: str) -> None:
     """Section 9: rejects absurdly large images before they reach the
     detector pipeline (a decompression-bomb-style DoS vector), independent
     of the byte-size cap already enforced by `_save_upload_with_size_limit`
-    (a small file can still decode to a huge array)."""
-    max_dim = get_settings().max_image_dimension_px
-    try:
-        if ext in (".tif", ".tiff", ".geotiff"):
-            import tifffile
-            with tifffile.TiffFile(path) as tf:
-                if not tf.pages:
-                    raise HTTPException(422, "Uploaded TIFF file is empty or contains no image pages.")
-                page = tf.pages[0]
-                shape = page.shape
-                dtype = page.dtype
-                if len(shape) == 2:
-                    channels = 1
-                    height, width = shape[0], shape[1]
-                elif len(shape) == 3:
-                    if shape[0] <= 4:
-                        channels = shape[0]
-                        height, width = shape[1], shape[2]
-                    else:
-                        height, width = shape[0], shape[1]
-                        channels = shape[2]
-                else:
-                    import math
-                    height, width = shape[-2], shape[-1]
-                    channels = math.prod(shape[:-2])
-                if channels > 4:
-                    raise HTTPException(
-                        422,
-                        f"Unsupported raster band count ({channels}). Expected single-band, 2-band dual-polarization, or 3/4-band RGB(A).",
-                    )
-                itemsize = max(1, getattr(dtype, "itemsize", 1))
-                est_bytes = height * width * channels * itemsize
-        else:
-            from PIL import Image
-            with Image.open(path) as img:
-                width, height = img.size
-                channels = len(img.getbands())
-                if channels > 4:
-                    raise HTTPException(
-                        422,
-                        f"Unsupported raster band count ({channels}). Expected single-band, 2-band dual-polarization, or 3/4-band RGB(A).",
-                    )
-                bytes_per_sample = 2 if "16" in img.mode else 4 if "F" in img.mode else 1
-                est_bytes = height * width * channels * bytes_per_sample
-    except HTTPException:
-        raise
-    except Exception:
-        return
-    if height > max_dim or width > max_dim:
-        raise HTTPException(
-            422,
-            f"Image dimensions {width}x{height}px exceed the maximum allowed {max_dim}x{max_dim}px.",
-        )
-    if est_bytes > 150 * 1024 * 1024:
-        raise HTTPException(
-            422,
-            f"Uncompressed image memory ({est_bytes // (1024 * 1024)}MB) exceeds maximum safe limit of 150MB.",
-        )
+    (a small file can still decode to a huge array). Any error, including a
+    file that cannot be read, propagates so the upload is refused."""
+    from app.satellite.real_image import check_decoded_size, check_tiff
+    if ext in (".tif", ".tiff", ".geotiff"):
+        import tifffile
+        with tifffile.TiffFile(path) as tf:
+            check_tiff(tf)
+    else:
+        from PIL import Image
+        with Image.open(path) as img:
+            width, height = img.size
+            bytes_per_sample = 2 if "16" in img.mode else 4 if img.mode in ("F", "I") else 1
+            check_decoded_size(height, width, height * width * len(img.getbands()) * bytes_per_sample)
 
 
 # =============================================================================

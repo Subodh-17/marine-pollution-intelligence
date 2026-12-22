@@ -38,11 +38,15 @@ PNG/JPEG input has no geo tags at all and always uses the assumed path.
 """
 from __future__ import annotations
 
+import math
 import os
+import struct
+import zlib
 from dataclasses import dataclass
 
 import numpy as np
 
+from app.config import get_settings
 from app.satellite.synthetic import SceneGeoTransform
 from app.satellite.geotiff_metadata import read_geotiff_metadata
 
@@ -57,6 +61,95 @@ from PIL import Image
 
 class UnsupportedImageFormat(Exception):
     pass
+
+
+MAX_DECODED_BYTES = 150 * 1024 * 1024
+_UNCOMPRESSED = 1
+_DEFLATE = (8, 32946)
+_INCOMPLETE = "The file is incomplete or damaged: part of the image is missing. Please upload it again."
+
+
+def check_decoded_size(height: int, width: int, nbytes: int) -> None:
+    max_dim = get_settings().max_image_dimension_px
+    if height > max_dim or width > max_dim:
+        raise UnsupportedImageFormat(
+            f"Image dimensions {width}x{height}px exceed the maximum allowed {max_dim}x{max_dim}px."
+        )
+    if nbytes > MAX_DECODED_BYTES:
+        raise UnsupportedImageFormat(
+            f"Uncompressed image memory ({nbytes // (1024 * 1024)}MB) exceeds maximum safe limit of 150MB."
+        )
+
+
+def check_tiff(tf: "tifffile.TiffFile") -> None:
+    """Refuses a TIFF that is incomplete or would decode to too much memory, before any pixel is decoded."""
+    # Before anything that walks the whole page list, which a malformed file can make endless.
+    max_pages = get_settings().max_image_dimension_px  # some writers store one page per row
+    try:
+        tf.pages[max_pages]
+    except IndexError:
+        pass
+    else:
+        raise UnsupportedImageFormat(f"The TIFF has too many pages (more than {max_pages}).")
+
+    # tifffile only logs a broken page list and carries on with the pages it found.
+    fh = tf.filehandle
+    fh.seek(tf.pages.next_page_offset)
+    link = fh.read(tf.tiff.offsetsize)
+    if len(link) < tf.tiff.offsetsize or struct.unpack(tf.tiff.offsetformat, link)[0] != 0:
+        raise UnsupportedImageFormat(_INCOMPLETE)
+
+    series = tf.series[0]  # what tf.asarray() decodes
+    shape = [n for n in series.shape if n != 1]
+    if len(shape) == 3:
+        channels_first = shape[0] <= 4 and shape[1] > 4 and shape[2] > 4
+        height, width, channels = (shape[1], shape[2], shape[0]) if channels_first else shape
+        if channels > 4:
+            raise UnsupportedImageFormat(
+                f"Unsupported raster band count ({channels}). Expected single-band, "
+                "2-band dual-polarization, or 3/4-band RGB(A)."
+            )
+    elif len(shape) == 2:
+        height, width = shape
+    else:
+        raise UnsupportedImageFormat(f"Unsupported image array shape {tuple(series.shape)}; expected 2D or 3D array.")
+    check_decoded_size(height, width, series.nbytes)
+
+    for page in series.pages:
+        if page is None:
+            raise UnsupportedImageFormat(_INCOMPLETE)
+        keyframe = page.keyframe
+        if keyframe.compression != _UNCOMPRESSED and keyframe.compression not in _DEFLATE:
+            raise UnsupportedImageFormat("Unsupported TIFF compression. Save the file uncompressed or with Deflate.")
+        # One strip or tile is decoded whole, even when the image covers only a corner of it.
+        segment_bytes = math.prod(keyframe.chunks) * keyframe.dtype.itemsize
+        check_decoded_size(0, 0, segment_bytes)
+        segments = zip(page.dataoffsets, page.databytecounts)
+        for _, (offset, count) in zip(range(math.prod(keyframe.chunked)), segments):
+            if offset + count > fh.size:
+                raise UnsupportedImageFormat(_INCOMPLETE)
+            if count and keyframe.compression in _DEFLATE:
+                fh.seek(offset)
+                limit = max(segment_bytes, 1024 * 1024)
+                if len(zlib.decompressobj().decompress(fh.read(count), limit + 1)) > limit:
+                    raise UnsupportedImageFormat(
+                        "Uncompressed image memory exceeds maximum safe limit: "
+                        "the file holds more data than its declared size."
+                    )
+
+
+def _refuse_colour(rgb: np.ndarray) -> None:
+    """Radar backscatter saved as RGB is grey, so clearly different channels mean a photo or a colour map."""
+    lo, hi = np.percentile(rgb, [1, 99])
+    threshold = 0.05 * float(hi - lo)
+    if rgb.dtype == np.uint8:
+        threshold = max(threshold, 8.0)  # JPEG/WebP rounding tints grey pixels by a few levels
+    # More than 5% of the pixels, so a small coloured label on a grey scene is still accepted.
+    if (rgb.max(axis=-1).astype(np.float64) - rgb.min(axis=-1) > threshold).mean() > 0.05:
+        raise UnsupportedImageFormat(
+            "This is a colour picture, not a radar image. Upload a greyscale SAR image, "
+            "or a GeoTIFF with one band (VV) or two bands (VV and VH)."
+        )
 
 
 # Version tag for the exact normalization `_normalize_band` below implements.
@@ -150,8 +243,7 @@ def load_real_scene(
         if not TIFFFILE_AVAILABLE:
             raise UnsupportedImageFormat("tifffile is required to read GeoTIFF input but is not installed.")
         with tifffile.TiffFile(path) as tf:
-            if not tf.pages:
-                raise UnsupportedImageFormat("Uploaded TIFF file is empty or contains no image pages.")
+            check_tiff(tf)
             real_geo = read_geotiff_metadata(tf)
             geotiff_meta_dict = real_geo.to_dict()
             if real_geo.available:
@@ -196,11 +288,11 @@ def load_real_scene(
         h, w = arr.shape[:2]
 
         if nodata_val is not None:
-            import math
             if math.isnan(nodata_val):
-                arr = np.nan_to_num(arr, nan=0.0)
+                arr = np.nan_to_num(arr, copy=False, nan=0.0)
             elif math.isfinite(nodata_val):
-                arr = np.where(np.isclose(arr, nodata_val), 0, arr)
+                for row in arr:  # row by row: isclose() on a whole large scene needs about 1 GB
+                    row[np.isclose(row, nodata_val)] = 0
 
         if np.iscomplexobj(arr):
             arr = np.abs(arr).astype(np.float32)
@@ -231,6 +323,8 @@ def load_real_scene(
                     channels.append(np.array(im.resize((new_w, new_h), resample=Image.Resampling.BILINEAR)))
                 arr = np.stack(channels, axis=-1)
 
+        if arr.ndim == 3 and arr.shape[-1] >= 3:
+            _refuse_colour(np.nan_to_num(arr[..., :3], nan=0.0, posinf=0.0, neginf=0.0))
         arr = np.nan_to_num(arr.astype(np.float32), nan=0.0, posinf=0.0, neginf=0.0)
 
     elif ext in (".png", ".jpg", ".jpeg", ".webp"):
@@ -252,11 +346,14 @@ def load_real_scene(
 
                 if img.mode in ("L", "I", "I;16", "F"):
                     arr = np.array(img, dtype=np.float32)
-                elif img.mode in ("RGB", "RGBA"):
-                    raw_arr = np.array(img, dtype=np.float32)
-                    arr = raw_arr[..., :3]
+                elif img.mode in ("RGB", "RGBA", "RGBX", "P", "PA", "CMYK", "YCbCr"):
+                    rgb = np.asarray(img.convert("RGB"))
+                    _refuse_colour(rgb)
+                    arr = rgb.astype(np.float32)
                 else:
                     arr = np.array(img.convert("F"), dtype=np.float32)
+        except UnsupportedImageFormat:
+            raise
         except Exception as e:
             raise UnsupportedImageFormat(f"Failed to read image file: {e}")
 
