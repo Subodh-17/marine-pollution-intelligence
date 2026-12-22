@@ -328,14 +328,18 @@ class TestOperationalHonestyGuards:
         monkeypatch.delenv("ENV_LIVE_PROVIDER_URL", raising=False)
         get_settings.cache_clear()
 
-        # Create a mock synthetic SAR scene PNG to pass to real_satellite mode
+        # Create a mock synthetic SAR scene to pass to real_satellite mode
+        import numpy as np
+        import tifffile
         from PIL import Image
         img = Image.new("L", (100, 100), color=150)
         for y in range(40, 60):
             for x in range(40, 60):
                 img.putpixel((x, y), 20)
-        test_img_path = str(tmp_path / "test_slick.png")
-        img.save(test_img_path)
+        test_img_path = str(tmp_path / "test_slick.tif")
+        tifffile.imwrite(test_img_path, np.asarray(img), extratags=[  # a real position, so weather and drift apply
+            (33550, "d", 3, (0.0004, 0.0004, 0.0), True), (33922, "d", 6, (0, 0, 0, 71.2, 19.05, 0.0), True),
+            (34735, "H", 12, (1, 1, 0, 2, 1024, 0, 1, 2, 2048, 0, 1, 4326), True)])
 
         inv = run_investigation(
             mode="real_satellite",

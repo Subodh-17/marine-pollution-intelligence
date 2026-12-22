@@ -33,7 +33,7 @@ class TestMLDeterministicPipeline:
         assert sat["scene_classification"]["label"] == "Oil"
         assert sat["confidence"] > 0.9
         assert sat["geometry"] is not None
-        assert sat["geometry"]["area_km2"] > 0
+        assert sat["geometry"]["area_px"] > 0
         assert data["candidates"] == []  # real scene without real AIS: no synthetic vessels
         assert sat["attribution_status"] == "ABSTAINED_NO_AIS_DATA"
 

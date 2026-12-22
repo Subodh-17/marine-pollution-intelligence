@@ -1397,8 +1397,8 @@ async def upload_satellite_image(
     file: UploadFile = File(...),
     detector: str = Query("auto", pattern="^(classical|ml|auto)$"),
     allow_fallback: bool | None = Query(None, description="Defaults to False for detector='ml' (strict) and True for detector='auto'. Explicit overrides apply."),
-    center_lat: float = Query(19.05, ge=-90.0, le=90.0, description="Approximate scene-center latitude - used only if the file has no usable embedded geolocation."),
-    center_lon: float = Query(71.20, ge=-180.0, le=180.0, description="Approximate scene-center longitude - used only if the file has no usable embedded geolocation."),
+    center_lat: float = Query(19.05, ge=-90.0, le=90.0, description="Accepted for older clients. Without a position in the file, no location or area is reported."),
+    center_lon: float = Query(71.20, ge=-180.0, le=180.0, description="Accepted for older clients. Without a position in the file, no location or area is reported."),
     search_radius_km: float = Query(SEARCH_RADIUS_KM_DEFAULT, gt=0.0, le=2000.0),
     time_window_hours: float = Query(TIME_WINDOW_HOURS_DEFAULT, gt=0.0, le=720.0),
     async_job: bool = Query(False, description="When True, runs investigation as an asynchronous background job, returning HTTP 202 with job status."),
@@ -2259,6 +2259,11 @@ def _apply_persistence_fields(payload: dict, outcome: dict) -> dict:
     return payload
 
 
+def _no_origin_reason(inv) -> str:
+    """Why there is no origin: the drift step records it (no slick, unknown location, no weather data)."""
+    return next(iter(inv.drift.get("notes") or []), "No slick was detected in this investigation, so there is no estimated origin.")
+
+
 @app.post("/api/ais/analyze")
 def analyze_ais(
     investigation_id: str,
@@ -2274,7 +2279,7 @@ def analyze_ais(
     candidate, checkout_token = checkout_investigation_for_update(inv)
     origin = candidate.drift["probable_origin"]
     if origin is None:
-        raise HTTPException(409, "No slick was detected in this investigation, so there is no estimated origin to filter AIS traffic around.")
+        raise HTTPException(409, _no_origin_reason(inv))
     from datetime import datetime, timedelta
     from app.ais.pipeline import clean_records, spatial_filter, temporal_filter, reconstruct_trajectories, summarize_exclusions
     from app.demo.scenario import build_demo_ais_fleet
@@ -2421,7 +2426,7 @@ def attribution_analyze(
         return [c.to_dict() for c in inv.candidates]
 
     if inv.drift.get("probable_origin") is None:
-        raise HTTPException(409, "No slick was detected in this investigation, so there are no AIS trajectories to re-score.")
+        raise HTTPException(409, _no_origin_reason(inv))
 
     unknown = set(weights) - set(DEFAULT_WEIGHTS)
     if unknown:
@@ -2439,7 +2444,7 @@ def attribution_analyze(
     candidate, checkout_token = checkout_investigation_for_update(inv)
     origin = candidate.drift["probable_origin"]
     if origin is None:
-        raise HTTPException(409, "No slick was detected in this investigation, so there are no AIS trajectories to re-score.")
+        raise HTTPException(409, _no_origin_reason(inv))
 
     from datetime import datetime, timedelta
     from app.ais.pipeline import clean_records, spatial_filter, temporal_filter, reconstruct_trajectories
@@ -2611,7 +2616,9 @@ def export_spill_geojson(investigation_id: str, current_user: str = Depends(get_
     boundary from characterize_slick(), not a fabricated shape."""
     inv = _require(investigation_id, current_user)
     geo = inv.satellite.get("geometry")
-    if not geo or not geo.get("polygon_latlon"):
+    if geo and not geo.get("polygon_latlon"):
+        raise HTTPException(409, "The scene's location is unknown, so the slick has no map outline to export.")
+    if not geo:
         raise HTTPException(409, "No slick geometry available for this investigation - nothing was detected in this scene.")
     coords = [[lon, lat] for lat, lon in geo["polygon_latlon"]]
     if coords[0] != coords[-1]:

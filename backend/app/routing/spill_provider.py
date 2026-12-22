@@ -77,6 +77,8 @@ def classify_navigation_hazard(inv_dict: dict) -> tuple[str | None, str | None]:
     investigation must not be used as a route hazard."""
     sat = inv_dict.get("satellite") or {}
     gating_status = (sat.get("attribution_gating") or {}).get("status") or sat.get("attribution_status")
+    if sat.get("geolocation_is_assumed"):  # nobody knows where it is, so no area can be avoided
+        return None, gating_status
     oil_status = (sat.get("scene_classification") or {}).get("oil_status")
     if oil_status in _NON_OIL_SCENE_CLASSES:
         return None, gating_status

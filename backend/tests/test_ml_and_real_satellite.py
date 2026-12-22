@@ -52,7 +52,8 @@ class TestRealSatelliteUpload:
         # area/confidence number that could silently drift with unrelated
         # changes.
         assert body["satellite"]["geometry"] is not None
-        assert body["satellite"]["geometry"]["area_km2"] > 0
+        assert body["satellite"]["geometry"]["area_px"] > 0
+        assert body["satellite"]["geometry"]["area_km2"] is None  # the file has no map position
 
     def test_upload_unsupported_extension_returns_400(self):
         r = client.post(
@@ -85,7 +86,7 @@ class TestRealSatelliteUpload:
         # The fallback must actually produce a real, working detection - not
         # silently swallow the whole investigation.
         assert sat["geometry"] is not None
-        assert sat["geometry"]["area_km2"] > 0
+        assert sat["geometry"]["area_px"] > 0
         # Confirmed oil on a real scene without real AIS: no (synthetic) vessels are named.
         assert body["candidates"] == []
         assert sat["attribution_status"] == "ABSTAINED_NO_AIS_DATA"
@@ -267,7 +268,7 @@ class TestMLConfidenceFallback:
         assert sat["method"] == "classical_dark_spot_ml_fallback"
         # The fallback must have actually produced a real, working detection.
         assert sat["geometry"] is not None
-        assert sat["geometry"]["area_km2"] > 0
+        assert sat["geometry"]["area_px"] > 0
         assert any("runtime exception" in n for n in sat["detection_notes"])
         assert "Fallback" in r.json()["data_sources"]["detection_method"]
 

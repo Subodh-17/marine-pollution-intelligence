@@ -23,6 +23,7 @@ export function navigationHazardBasis(investigation) {
   const sat = investigation?.satellite || {}
   const gatingStatus = sat.attribution_gating?.status || sat.attribution_status
   const oilStatus = sat.scene_classification?.oil_status
+  if (sat.geolocation_is_assumed) return null // nobody knows where it is
   if (NON_OIL_SCENE_CLASSES.has(oilStatus)) return null
   if (CONFIRMED_OIL_STATUSES.has(gatingStatus)) return HAZARD_CONFIRMED_OIL
   if (PRECAUTIONARY_STATUSES.has(gatingStatus)) return HAZARD_PRECAUTIONARY

@@ -629,9 +629,9 @@ def run_investigation(
         scene_source = "USER_UPLOADED_REAL_IMAGE"
         if geolocation_is_assumed:
             location_note = (
-                "Scene location is an ASSUMED/approximate anchor built from the caller-supplied "
-                "center_lat/center_lon (see app/satellite/geotiff_metadata.py for why any embedded "
-                "geo tags were not usable, if the file had any)."
+                "Scene location and pixel size are unknown (only ASSUMED), so area in km², coordinates, "
+                "drift and age are not given. "
+                + ((geotiff_metadata_info or {}).get("reason") or "This image format carries no map position.")
             )
         else:
             location_note = (
@@ -880,11 +880,15 @@ def run_investigation(
 
     # ---- 4. Characterisation ------------------------------------------------
     geometry = characterize_slick(det.mask, det.confidence, gt)
+    location_unknown = geometry is not None and geolocation_is_assumed
+    if location_unknown:
+        geometry = geometry.without_location()
+        det.notes.append(location_note)
     log("Slick geometry calculated")
     env = None
     env_error_message = None
 
-    if geometry is None:
+    if geometry is None or location_unknown:
         # SCIENTIFIC HONESTY GUARD (spec Sections 10/21/37): if no slick was
         # detected, there is no location/time to hindcast from and no origin
         # to anchor an AIS search around. Rather than fabricate a phantom
@@ -893,7 +897,7 @@ def run_investigation(
         # here and return a clearly-labelled "no detection" result. This
         # mirrors what a real investigator would do: no slick, no case to
         # open yet.
-        log("No slick detected - hindcast and AIS attribution skipped")
+        log(f"{'Location unknown' if location_unknown else 'No slick detected'} - hindcast and AIS attribution skipped")
         env = None
         age = None
         drift_dict = {
@@ -901,8 +905,13 @@ def run_investigation(
             "probable_origin": None, "origin_confidence": None,
             "environment_source": None, "wind_drift_factor": None,
             "wind_deflection_deg": None,
-            "notes": ["No oil slick was detected in this scene; hindcast/forecast requires a detected slick location and time, so it was not computed."],
+            "notes": [
+                location_note if location_unknown else
+                "No oil slick was detected in this scene; hindcast/forecast requires a detected slick location and time, so it was not computed."
+            ],
         }
+        if location_unknown:
+            drift_dict["drift_status"] = "LOCATION_UNKNOWN"
         from app.investigation.policy import evaluate_attribution_eligibility
         policy_eval = evaluate_attribution_eligibility(
             scene_classification=det.scene_classification,
@@ -910,7 +919,10 @@ def run_investigation(
             observed_time=observed_time,
             min_mask_area_px=settings.min_attribution_mask_px,
             ais_records=[],
+            ais_available=mode != "real_satellite",
         )
+        if location_unknown:
+            policy_eval.evidence_provenance["observed_location_verified"] = False
         attribution_gated = not policy_eval.eligible
         attribution_status = policy_eval.status
         attribution_decision_reason = policy_eval.reason
@@ -919,7 +931,10 @@ def run_investigation(
             "within_final_filter": 0, "unique_vessels_in_window": 0,
             "search_radius_km": search_radius_km, "time_window_hours": time_window_hours,
             "window_start": None, "window_end": None, "ais_source": "NOT_RUN",
-            "reference_dataset": "AIS analysis was not run because no oil slick was detected to anchor a search location/time around.",
+            "reference_dataset": (
+                "AIS analysis was not run because "
+                + ("the scene's location is unknown." if location_unknown else "no oil slick was detected to anchor a search location/time around.")
+            ),
             "excluded_vessels": [],
             "attribution_status": attribution_status,
             "attribution_gated": attribution_gated,
@@ -927,7 +942,7 @@ def run_investigation(
             "evidence_provenance": policy_eval.evidence_provenance,
         }
         candidates = []
-        log("Investigation ready (no detection)")
+        log("Investigation ready (location unknown)" if location_unknown else "Investigation ready (no detection)")
     else:
         # ---- 5. Environment conditions at slick location/time -----------------
         env = None
@@ -1164,7 +1179,7 @@ def run_investigation(
     scene_bounds = {
         "north": top_left[0], "west": top_left[1],
         "south": bottom_right[0], "east": bottom_right[1],
-    }
+    } if not geolocation_is_assumed else None
 
     orig_png = render_grayscale_bytes(image)
     proc_png = render_grayscale_bytes(norm)
@@ -1284,7 +1299,7 @@ def run_investigation(
             "evidence_provenance": ais_summary.get("evidence_provenance"),
         }
 
-        if geometry is None:
+        if geometry is None or location_unknown:
             environment_payload = None
         elif env:
             environment_payload = {
@@ -1329,7 +1344,7 @@ def run_investigation(
             "satellite": dataset_reference,
             "ais": f"MarineCadastre AIS (reference schema) -> {ais_summary['ais_source']}",
             "environment": (
-                "NOT_RUN" if geometry is None
+                "NOT_RUN" if geometry is None or location_unknown
                 else (
                     (env.source + (f" - {env.fallback_reason}" if env.fallback_reason else ""))
                     if env else f"UNAVAILABLE - {env_error_message or 'Live metocean feed unreachable'}"
@@ -1371,6 +1386,7 @@ def run_investigation(
                     else "Physics-based simplified advection (current + wind leeway)"
                 )
                 if (drift_dict.get("drift_status") not in (None, "UNAVAILABLE") and drift_dict.get("probable_origin"))
+                else "NOT_RUN (location unknown)" if location_unknown
                 else "NOT_RUN (environmental data unavailable)"
             ),
             "attribution_method": "Weighted spatio-temporal explainable scoring",

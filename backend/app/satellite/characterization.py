@@ -10,7 +10,7 @@ scene (~100-250 km swath) and clearly documented as an approximation.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, replace
 
 import numpy as np
 from app.satellite import geometry_utils as gu
@@ -21,14 +21,14 @@ from app.satellite.synthetic import SceneGeoTransform
 @dataclass
 class SlickGeometry:
     confidence: float
-    area_km2: float
-    perimeter_km: float
-    length_km: float
-    width_km: float
+    area_km2: float | None  # this and the other map measurements are None when the scene's location is unknown
+    perimeter_km: float | None
+    length_km: float | None
+    width_km: float | None
     aspect_ratio: float
-    orientation_deg: float
-    centroid_lat: float
-    centroid_lon: float
+    orientation_deg: float | None
+    centroid_lat: float | None
+    centroid_lon: float | None
     bbox_latlon: list  # [[lat,lon], ...] 4 corners
     polygon_latlon: list  # simplified polygon boundary [[lat,lon], ...]
     area_px: int
@@ -39,6 +39,13 @@ class SlickGeometry:
 
     def to_dict(self):
         return asdict(self)
+
+    def without_location(self) -> SlickGeometry:
+        """Keeps only what the pixels alone can tell."""
+        return replace(
+            self, area_km2=None, perimeter_km=None, length_km=None, width_km=None, orientation_deg=None,
+            centroid_lat=None, centroid_lon=None, bbox_latlon=[], polygon_latlon=[],
+        )
 
 
 def _pixel_area_km2(gt: SceneGeoTransform) -> float:

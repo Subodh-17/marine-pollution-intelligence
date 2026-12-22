@@ -6,8 +6,6 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
   const dialogRef = useRef(null)
   const [fileName, setFileName] = useState(null)
   const [detector, setDetector] = useState('auto')
-  const [centerLat, setCenterLat] = useState(19.05)
-  const [centerLon, setCenterLon] = useState(71.20)
   const [busy, setBusy] = useState(false)
   // A synchronous, render-independent guard against a second submit firing
   // before React has re-rendered the button as `disabled` - `busy` (state)
@@ -44,7 +42,8 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
           Upload a GeoTIFF or PNG SAR-like image. This runs the same detection → geometry → drift
           pipeline as the demo, on your actual image instead of the synthetic scene. No vessels are
           ranked, because no real AIS data is connected for uploaded scenes. Embedded geographic
-          GeoTIFF metadata is used when available; PNG/JPEG/WEBP and unreferenced TIFFs fall back to the approximate scene-center coordinates below.
+          GeoTIFF metadata is used when available. Without a latitude/longitude position (EPSG:4326) in the file,
+          as in the samples below, you get the oil check but no area in km², coordinates or drift.
         </p>
 
         <input
@@ -73,8 +72,6 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
                 setBusy(true)
                 onSubmit(null, {
                   detector,
-                  centerLat,
-                  centerLon,
                   sampleName: 'demo_oil_scene_03.tif',
                   allowFallback: detector === 'ml' ? false : undefined,
                 })
@@ -97,8 +94,6 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
                 setBusy(true)
                 onSubmit(null, {
                   detector,
-                  centerLat,
-                  centerLon,
                   sampleName: 'demo_oil_scene_01.tif',
                   allowFallback: detector === 'ml' ? false : undefined,
                 })
@@ -121,8 +116,6 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
                 setBusy(true)
                 onSubmit(null, {
                   detector,
-                  centerLat,
-                  centerLon,
                   sampleName: 'demo_lookalike_scene_01.tif',
                   allowFallback: detector === 'ml' ? false : undefined,
                 })
@@ -145,8 +138,6 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
                 setBusy(true)
                 onSubmit(null, {
                   detector,
-                  centerLat,
-                  centerLon,
                   sampleName: 'demo_no_oil_scene_01.tif',
                   allowFallback: detector === 'ml' ? false : undefined,
                 })
@@ -191,37 +182,6 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
           </p>
         )}
 
-        <div style={{ display: 'flex', gap: 10, fontSize: 12.5, marginBottom: 4 }}>
-          <label style={{ flex: 1 }}>
-            Center lat
-            <input
-              type="number"
-              step="0.01"
-              value={centerLat}
-              disabled={busy}
-              onChange={e => {
-                const val = e.target.value === '' ? '' : parseFloat(e.target.value)
-                setCenterLat(val)
-              }}
-              style={{ width: '100%', marginTop: 4 }}
-            />
-          </label>
-          <label style={{ flex: 1 }}>
-            Center lon
-            <input
-              type="number"
-              step="0.01"
-              value={centerLon}
-              disabled={busy}
-              onChange={e => {
-                const val = e.target.value === '' ? '' : parseFloat(e.target.value)
-                setCenterLon(val)
-              }}
-              style={{ width: '100%', marginTop: 4 }}
-            />
-          </label>
-        </div>
-
         <div style={{ display: 'flex', gap: 10, marginTop: 16, justifyContent: 'flex-end' }}>
           <button className="btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
           <button
@@ -237,12 +197,8 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
               submittingRef.current = true
               setBusy(true)
               try {
-                const safeLat = centerLat !== '' && Number.isFinite(parseFloat(centerLat)) ? parseFloat(centerLat) : 19.05
-                const safeLon = centerLon !== '' && Number.isFinite(parseFloat(centerLon)) ? parseFloat(centerLon) : 71.20
                 await onSubmit(fileRef.current.files[0], {
                   detector,
-                  centerLat: safeLat,
-                  centerLon: safeLon,
                   allowFallback: detector === 'ml' ? false : undefined,
                 })
               } finally {

@@ -4,11 +4,13 @@ import { getProvenanceInfo, getConfidencePresentation, DETECTOR_PROVENANCE } fro
 import { formatSourceLabel, formatMethodLabel } from '../../lib/formatters'
 import { useAuthenticatedMedia } from '../../lib/useAuthenticatedMedia'
 import { requestSignIn } from '../../lib/auth'
+import { isLocationUnknown, LOCATION_UNKNOWN_TEXT } from '../../lib/location'
 import ClassificationScorecard from '../ClassificationScorecard.jsx'
 
 export default function SatelliteTab({ investigation }) {
   const sat = investigation.satellite
   const geo = sat.geometry
+  const locationUnknown = isLocationUnknown(investigation)
   const age = sat.age_estimate
   const provenance = sat.detector_provenance
   const provenanceInfo = getProvenanceInfo(provenance)
@@ -384,15 +386,15 @@ export default function SatelliteTab({ investigation }) {
               <table className="geometry-table">
                 <tbody>
                   <tr><td>{confidencePresentation.tableLabel} <span className="caveat-inline">{confidenceInlineLabel}</span></td><td>{(sat.confidence * 100).toFixed(1)}%</td></tr>
-                  <tr><td>Slick Area</td><td>{geo.area_km2} km² ({geo.area_px} pixels)</td></tr>
+                  <tr><td>Slick Area</td><td>{locationUnknown ? `${geo.area_px} pixels (location unknown)` : `${geo.area_km2} km² (${geo.area_px} pixels)`}</td></tr>
                   <tr><td>Size Quartile</td><td>{geo.slick_quartile ? geo.slick_quartile.toUpperCase() : 'CALCULATED'}</td></tr>
-                  <tr><td>Perimeter</td><td>{geo.perimeter_km} km</td></tr>
-                  <tr><td>Length / Width</td><td>{geo.length_km} km / {geo.width_km} km</td></tr>
+                  {!locationUnknown && <tr><td>Perimeter</td><td>{geo.perimeter_km} km</td></tr>}
+                  {!locationUnknown && <tr><td>Length / Width</td><td>{geo.length_km} km / {geo.width_km} km</td></tr>}
                   <tr><td>Aspect ratio</td><td>{geo.aspect_ratio} : 1</td></tr>
-                  <tr><td>Orientation</td><td>{geo.orientation_deg}°</td></tr>
+                  {!locationUnknown && <tr><td>Orientation</td><td>{geo.orientation_deg}°</td></tr>}
                   <tr><td>Connected Components</td><td>{geo.component_count ?? 1} parts</td></tr>
                   <tr><td>Fragmentation Index</td><td>{geo.fragmentation_index != null ? `${(geo.fragmentation_index * 100).toFixed(1)}%` : '0%'}</td></tr>
-                  <tr><td>Centroid (Area-Weighted)</td><td>{geo.centroid_lat}°, {geo.centroid_lon}°</td></tr>
+                  {!locationUnknown && <tr><td>Centroid (Area-Weighted)</td><td>{geo.centroid_lat}°, {geo.centroid_lon}°</td></tr>}
                 </tbody>
               </table>
             </>
@@ -409,7 +411,7 @@ export default function SatelliteTab({ investigation }) {
           <h2 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 15 }}>Estimated Spill Age</h2>
           {!age || age.confidence === 'unavailable' ? (
             <p style={{ color: 'var(--text-secondary)', fontSize: 13.5 }}>
-              {age?.caveat || (geo
+              {age?.caveat || (locationUnknown ? LOCATION_UNKNOWN_TEXT : geo
                 ? 'Age estimate unavailable: metocean wind data could not be retrieved. Spreading-rate heuristics require verified 10m wind speed vectors.'
                 : 'Age estimate unavailable: no slick was detected in this scene.')}
             </p>

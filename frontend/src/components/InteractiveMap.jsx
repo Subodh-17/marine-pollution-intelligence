@@ -6,6 +6,7 @@ import './InteractiveMap.css'
 import { getProvenanceInfo } from '../lib/detectorProvenance'
 import { useAuthenticatedMedia } from '../lib/useAuthenticatedMedia'
 import { requestSignIn } from '../lib/auth'
+import { isLocationUnknown, LOCATION_UNKNOWN_TEXT } from '../lib/location'
 
 const RANK_COLORS = ['var(--signal-coral)', 'var(--signal-amber)', 'var(--signal-cyan)', 'var(--layer-neutral)']
 function colorForRank(i) { return RANK_COLORS[Math.min(i, RANK_COLORS.length - 1)] }
@@ -144,15 +145,16 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
   const origin = drift.probable_origin
   const observed = drift.observed
 
-  // No slick was detected in this scene, so there is no origin/observed
+  // No slick was detected, or its location is unknown, so there is no origin/observed
   // point to center a map on — show a clear placeholder instead of
   // crashing on `origin.lat` / `observed.lat`.
   if (!observed) {
     return (
       <div className="map-wrap" style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <p style={{ color: 'var(--text-muted)', fontSize: 13, textAlign: 'center', maxWidth: 340, padding: 'var(--sp-4)' }}>
-          No slick was detected in this scene, so there is no estimated origin to map.
-          {sceneBounds && geo === null ? ' See the Satellite tab for detector notes.' : ''}
+          {isLocationUnknown(investigation)
+            ? LOCATION_UNKNOWN_TEXT
+            : `No slick was detected in this scene, so there is no estimated origin to map.${sceneBounds && geo === null ? ' See the Satellite tab for detector notes.' : ''}`}
         </p>
       </div>
     )

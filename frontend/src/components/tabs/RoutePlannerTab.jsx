@@ -6,6 +6,7 @@ import './RoutePlannerTab.css'
 import FuelIndicationMeter from '../FuelIndicationMeter'
 import api from '../../api'
 import { navigationHazardBasis, HAZARD_PRECAUTIONARY } from '../../lib/navigationHazard'
+import { isLocationUnknown } from '../../lib/location'
 
 const TILE_PROVIDERS = [
   {
@@ -259,6 +260,12 @@ export default function RoutePlannerTab({ investigation }) {
           <span className="badge badge--advisory">SOLAS CH. V ADVISORY</span>
         </div>
       </div>
+
+      {isLocationUnknown(investigation) && (
+        <p role="status" style={{ color: 'var(--signal-amber)', fontSize: 13 }}>
+          The slick in the current investigation is not on this map and routes do not avoid it: its location is unknown.
+        </p>
+      )}
 
       {/* Main Two-Column Layout */}
       <div className="route-planner-grid">

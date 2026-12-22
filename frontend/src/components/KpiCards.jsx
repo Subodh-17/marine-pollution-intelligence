@@ -1,4 +1,5 @@
 import { getConfidencePresentation } from '../lib/detectorProvenance'
+import { isLocationUnknown } from '../lib/location'
 
 function Card({ label, value, unit, sub, accent }) {
   return (
@@ -16,18 +17,19 @@ export default function KpiCards({ investigation }) {
   const origin = investigation.drift.probable_origin
   const top = investigation.candidates[0]
   const provenanceInfo = getConfidencePresentation(investigation.satellite)
+  const locationUnknown = isLocationUnknown(investigation)
 
   const ageLabel = age && age.confidence !== 'unavailable'
     ? `~${age.hours}` : 'N/A'
   const ageUnit = age && age.confidence !== 'unavailable' ? 'h' : ''
   const ageSub = age
     ? (age.confidence === 'unavailable' ? 'Unavailable / low confidence' : `Confidence: ${age.confidence}`)
-    : (geo ? 'Metocean data unavailable' : 'No slick detected')
+    : locationUnknown ? 'Location unknown' : (geo ? 'Metocean data unavailable' : 'No slick detected')
 
   const isDriftUnavailable = investigation.drift?.drift_status === 'UNAVAILABLE' || investigation.drift?.environment_source === 'UNAVAILABLE'
   const originSub = origin
     ? `${origin.lat.toFixed(3)}° · ${investigation.drift.origin_confidence} confidence`
-    : (isDriftUnavailable ? 'Drift unavailable (metocean unreachable)' : (geo ? 'Drift unavailable' : 'No slick detected'))
+    : locationUnknown ? 'Location unknown' : (isDriftUnavailable ? 'Drift unavailable (metocean unreachable)' : (geo ? 'Drift unavailable' : 'No slick detected'))
 
   return (
     <div className="kpi-grid">
@@ -40,9 +42,9 @@ export default function KpiCards({ investigation }) {
       />
       <Card
         label="Spill area"
-        value={geo ? geo.area_km2 : '—'}
-        unit="km²"
-        sub={geo ? `${geo.length_km} × ${geo.width_km} km` : ''}
+        value={geo && !locationUnknown ? geo.area_km2 : '—'}
+        unit={locationUnknown ? '' : 'km²'}
+        sub={locationUnknown ? 'Location unknown' : geo ? `${geo.length_km} × ${geo.width_km} km` : ''}
         accent="var(--signal-cyan)"
       />
       <Card

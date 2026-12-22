@@ -40,6 +40,9 @@ GeoKey/EPSG database and it does not reproject. Concretely:
     reported as `available=False` with an explicit `reason`, and the caller
     falls back to the assumed-coordinate path, exactly like a file with no
     geo tags at all.
+  - Rotated or skewed grids, several tie points, and pixel sizes that are zero
+    or run off the globe: also `available=False`. The rest of the app only
+    knows straight north-up grids and would put the slick in the wrong place.
   - Any tag that doesn't parse cleanly (wrong length, non-finite values, a
     corrupt/truncated directory) is treated the same way: `available=False`
     with a specific reason, never a guess and never a crash.
@@ -176,6 +179,8 @@ def _parse_geotiff_tags(tf: Any) -> GeoTiffMetadata:
     pixel_scale_tag = tags.get(_TAG_MODEL_PIXEL_SCALE)
     tiepoint_tag = tags.get(_TAG_MODEL_TIEPOINT)
     transform_tag = tags.get(_TAG_MODEL_TRANSFORMATION)
+    rows, cols = tf.pages[0].imagelength, tf.pages[0].imagewidth
+    skew_lon = skew_lat = 0.0
 
     if transform_tag is not None:
         m = list(transform_tag.value)
@@ -187,20 +192,18 @@ def _parse_geotiff_tags(tf: Any) -> GeoTiffMetadata:
         # Row-major 4x4: [a0 a1 a2 a3; a4 a5 a6 a7; ...]. For a
         # north-up raster, X = a0*i + a1*j + a3, Y = a4*i + a5*j + a7.
         origin_lon, px_lon, origin_lat, px_lat = m[3], m[0], m[7], m[5]
+        skew_lon, skew_lat = m[1], m[4]
     elif pixel_scale_tag is not None and tiepoint_tag is not None:
         scale = list(pixel_scale_tag.value)
         tie = list(tiepoint_tag.value)
         if len(scale) < 2:
             return _unavailable(f"ModelPixelScaleTag has {len(scale)} values (expected >= 2).", found,
                                  crs_kind, crs_epsg)
-        if len(tie) < 6:
-            return _unavailable(f"ModelTiepointTag has {len(tie)} values (expected >= 6).", found,
+        if len(tie) != 6:  # several tie points describe a warped image, not a straight grid
+            return _unavailable(f"ModelTiepointTag has {len(tie)} values (expected 6, one tie point).", found,
                                  crs_kind, crs_epsg)
         # tie = (i, j, k, X, Y, Z) for the first tie point - the raster
-        # pixel (i, j) maps to model-space (X, Y). Only the first tie
-        # point is used (matches the common single-tiepoint case this
-        # codebase's uploads are expected to use); a multi-tiepoint
-        # (rubber-sheeted) GeoTIFF is intentionally out of scope.
+        # pixel (i, j) maps to model-space (X, Y).
         px_i, px_j, _px_k, model_x, model_y, _model_z = tie[:6]
         px_lon, px_lat_scale = scale[0], scale[1]
         # Pixel (0,0) origin, accounting for the tie point not
@@ -214,17 +217,16 @@ def _parse_geotiff_tags(tf: Any) -> GeoTiffMetadata:
             "file has no usable affine geo-referencing tags.", found, crs_kind, crs_epsg,
         )
 
-    if not all(math.isfinite(v) for v in (origin_lat, origin_lon, px_lat, px_lon)):
+    if not all(math.isfinite(v) for v in (origin_lat, origin_lon, px_lat, px_lon, skew_lon, skew_lat)):
         return _unavailable("Affine transform tags parsed but contain non-finite values.", found,
                              crs_kind, crs_epsg)
 
     if crs_kind == "projected":
         return _unavailable(
-            "File has a real embedded PROJECTED coordinate system"
+            "The file uses a projected coordinate system"
             + (f" (EPSG:{crs_epsg})" if crs_epsg else "")
-            + " - reprojecting easting/northing to lat/lon requires pyproj/PROJ, which is "
-            "not installed in this build. Falling back to the assumed-coordinate path rather "
-            "than mis-projecting.", found, crs_kind, crs_epsg,
+            + ", which this app cannot convert. Export it in latitude/longitude (EPSG:4326) to get a location.",
+            found, crs_kind, crs_epsg,
         )
     if crs_kind is None:
         return _unavailable(
@@ -244,6 +246,16 @@ def _parse_geotiff_tags(tf: Any) -> GeoTiffMetadata:
             f"CRS is geographic but the parsed origin ({origin_lat}, {origin_lon}) is out of "
             "valid lat/lon range - treating as corrupt rather than trusting it.",
             found, crs_kind, crs_epsg,
+        )
+    # Less than one pixel of drift across the whole image is only rounding.
+    if abs(skew_lon) * rows > abs(px_lon) or abs(skew_lat) * cols > abs(px_lat):
+        return _unavailable(
+            "The image is rotated or skewed on the map, which this app cannot place. "
+            "Export it as a north-up image in latitude/longitude (EPSG:4326).", found, crs_kind, crs_epsg,
+        )
+    if px_lon == 0 or px_lat == 0 or abs(origin_lat + rows * px_lat) > 90.0 or abs(cols * px_lon) > 360.0:
+        return _unavailable(
+            f"The pixel size ({px_lon}, {px_lat}) is not a plausible size in degrees.", found, crs_kind, crs_epsg,
         )
 
     return GeoTiffMetadata(

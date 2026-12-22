@@ -3,6 +3,7 @@ import KpiCards from '../KpiCards'
 import DataSourceIndicator from '../DataSourceIndicator'
 import InteractiveMap from '../InteractiveMap'
 import api from '../../api'
+import { isLocationUnknown } from '../../lib/location'
 
 function isPlainObject(v) {
   return Boolean(v) && typeof v === 'object' && !Array.isArray(v)
@@ -159,6 +160,7 @@ export default function DashboardTab({
   const sarSource = sourceStatus(investigation?.satellite?.source)
   const aisSource = sourceStatus(investigation?.ais_summary?.ais_source)
   const geo = investigation?.satellite?.geometry
+  const locationUnknown = isLocationUnknown(investigation)
   const gating = investigation?.satellite?.attribution_gating || {}
 
   return (
@@ -554,7 +556,7 @@ export default function DashboardTab({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: 'var(--text-secondary)' }}>Measured Area:</span>
-                <strong style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>{geo.area_km2} km²</strong>
+                <strong style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>{locationUnknown ? `${geo.area_px} pixels` : `${geo.area_km2} km²`}</strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: 'var(--text-secondary)' }}>Size Quartile:</span>
@@ -564,11 +566,11 @@ export default function DashboardTab({
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: 'var(--text-secondary)' }}>Perimeter / Length:</span>
-                <span style={{ fontFamily: 'var(--font-mono)' }}>{geo.perimeter_km} km / {geo.length_km} km</span>
+                <span style={{ fontFamily: 'var(--font-mono)' }}>{locationUnknown ? 'Location unknown' : `${geo.perimeter_km} km / ${geo.length_km} km`}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: 'var(--text-secondary)' }}>Aspect Ratio / Orientation:</span>
-                <span style={{ fontFamily: 'var(--font-mono)' }}>{geo.aspect_ratio} : 1 ({geo.orientation_deg}°)</span>
+                <span style={{ fontFamily: 'var(--font-mono)' }}>{geo.aspect_ratio} : 1{locationUnknown ? '' : ` (${geo.orientation_deg}°)`}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: 'var(--text-secondary)' }}>Connected Components:</span>
@@ -577,7 +579,7 @@ export default function DashboardTab({
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: 'var(--text-secondary)' }}>Centroid Location:</span>
                 <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--signal-cyan)' }}>
-                  {geo.centroid_lat}°, {geo.centroid_lon}°
+                  {locationUnknown ? 'Location unknown' : `${geo.centroid_lat}°, ${geo.centroid_lon}°`}
                 </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
