@@ -78,16 +78,19 @@ def test_verdict_normalization_and_provenance_fields():
 def test_auto_and_ml_fallback_consistent_and_sanitizes_paths(monkeypatch):
     client = TestClient(app)
 
-    # Consistent fallback for both auto and ml (allow_fallback=true) on empty/clean scene
+    # auto and ml (allow_fallback=true) agree on a clean scene: the ML "no slick" verdict stands in both
+    # (empty mask + classifier verdict no longer falls back)
     with open(NO_OIL_SCENE, "rb") as f:
         r_auto = client.post("/api/satellite/upload?detector=auto", files={"file": ("no_oil.tif", f, "image/tiff")})
     with open(NO_OIL_SCENE, "rb") as f:
         r_ml_fb = client.post("/api/satellite/upload?detector=ml&allow_fallback=true", files={"file": ("no_oil.tif", f, "image/tiff")})
     assert r_auto.status_code == 200 and r_ml_fb.status_code == 200
-    assert r_auto.json()["satellite"]["detector_provenance"] == "CLASSICAL_DARK_SPOT_ML_FALLBACK"
-    assert r_ml_fb.json()["satellite"]["detector_provenance"] == "CLASSICAL_DARK_SPOT_ML_FALLBACK"
-    assert r_auto.json()["satellite"]["detector_used"] == "classical_dark_spot_ml_fallback"
-    assert r_auto.json()["satellite"]["confidence_kind"] == "heuristic_score"
+    sat_auto, sat_ml = r_auto.json()["satellite"], r_ml_fb.json()["satellite"]
+    for key in ("detector_provenance", "detector_used", "confidence_kind", "canonical_verdict", "fallback_used"):
+        assert sat_auto[key] == sat_ml[key], key
+    assert sat_auto["detector_provenance"] == "ML_REAL_ZENODO_TRAINED"
+    assert sat_auto["fallback_used"] is False
+    assert sat_auto["geometry"] is None
 
     # Strict ML mode rejects unavailable engine with 422 rather than silently substituting classical
     engine = ml_detector.get_ml_engine()

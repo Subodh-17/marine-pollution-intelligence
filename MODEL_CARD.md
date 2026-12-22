@@ -186,7 +186,8 @@ fallback" framing in this document was accurate.
 - the uploaded image is not dual-polarization (the ML models require a genuine 2-channel input);
 - the ML engine is unavailable (`MLDetectorEngine.available is False` — no torch installed,
   checkpoints missing, or checkpoint loading failed);
-- the segmenter's output mask is empty (no region crosses its own detection threshold); or
+- the segmenter's output mask is empty (no region crosses its own detection threshold) and the
+  classifier did not answer No-Oil or Lookalike (an empty mask with such a verdict is a valid result); or
 - the classifier's own softmax confidence is below `ML_FALLBACK_CONFIDENCE_THRESHOLD`
   (`app/ml/detector.py`, default 0.5, overridable via the `ML_FALLBACK_CONFIDENCE_THRESHOLD`
   environment variable).

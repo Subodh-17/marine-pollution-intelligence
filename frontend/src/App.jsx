@@ -11,6 +11,7 @@ import UploadAisModal from './components/UploadAisModal'
 import UploadSatelliteModal from './components/UploadSatelliteModal'
 import AuthLoginModal from './components/AuthLoginModal'
 import PersistenceBanner from './components/PersistenceBanner'
+import AisSourceNotice from './components/AisSourceNotice'
 import {
   clearAuthSession,
   getAuthGeneration,
@@ -751,6 +752,7 @@ export default function App() {
 
           {!running && activeTab !== 'mltraining' && activeTab !== 'routeplanner' && investigation && (
             <>
+              <AisSourceNotice investigation={investigation} />
               {activeTab === 'dashboard' && (
                 <DashboardTab
                   investigation={investigation}

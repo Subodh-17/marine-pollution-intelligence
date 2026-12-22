@@ -249,7 +249,7 @@ and a plain user-selected classical run), whenever:
 
 - the image isn't dual-polarization,
 - the ML engine is unavailable (no torch, missing/broken checkpoints),
-- the segmenter's mask is empty, or
+- the segmenter's mask is empty and the classifier did not answer No-Oil or Lookalike, or
 - the classifier's confidence is below `ML_FALLBACK_CONFIDENCE_THRESHOLD` (`app/ml/detector.py`,
   default **0.5**, overridable via the `ML_FALLBACK_CONFIDENCE_THRESHOLD` environment variable).
 

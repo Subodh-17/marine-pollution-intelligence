@@ -200,8 +200,9 @@ class TestAttributionPolicyBypassResistance:
         stale_time = now - timedelta(days=5)  # 120 hours old (exceeds 72h max)
         stale_record = AISRecord(mmsi="123456789", timestamp=stale_time, lat=19.0, lon=71.0, sog=10.0, cog=180.0)
         mask = np.ones((50, 50))  # 2500 px
+        sc = {"oil_status": "LIKELY_OIL", "probabilities": {"Oil": 0.88, "No-Oil": 0.08, "Lookalike": 0.04}}
         res = evaluate_attribution_eligibility(
-            mask=mask, observed_time=now, ais_records=[stale_record], max_ais_staleness_hours=72.0
+            scene_classification=sc, mask=mask, observed_time=now, ais_records=[stale_record], max_ais_staleness_hours=72.0
         )
         assert res.eligible is False
         assert res.status == STATUS_STALE_AIS

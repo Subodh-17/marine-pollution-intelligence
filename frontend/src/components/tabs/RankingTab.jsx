@@ -251,7 +251,7 @@ export default function RankingTab({ investigation, onSelectVessel }) {
             </h3>
             <p style={{ margin: '0 auto', maxWidth: '500px', fontSize: '13px', color: 'var(--text-secondary)' }}>
               {gating.gated
-                ? 'Candidate vessel scoring is suppressed for this scene because satellite evidence did not meet the positive oil classification threshold.'
+                ? gating.reason || 'Candidate vessel scoring is withheld for this scene.'
                 : 'No commercial or fishing vessels with active AIS transmissions were detected within the spatial search radius and hindcast time window.'}
             </p>
           </div>
@@ -265,7 +265,7 @@ export default function RankingTab({ investigation, onSelectVessel }) {
             Excluded Nearby Traffic Summary ({aisSummary.excluded_vessels.length} vessels evaluated)
           </h2>
           <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
-            Vessels detected in regional AIS feeds that did not meet spatial or temporal correlation criteria with the estimated spill origin:
+            Vessels in the AIS data that did not meet spatial or temporal correlation criteria with the estimated spill origin:
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '8px' }}>
             {aisSummary.excluded_vessels.slice(0, 6).map((ex, idx) => (

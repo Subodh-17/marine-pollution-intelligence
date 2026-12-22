@@ -141,7 +141,7 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel, on
               <span className="score">{c.final_score}</span>
             </div>
           ))}
-          {data.candidates.length === 0 && <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>No vessels within the current filters.</p>}
+          {data.candidates.length === 0 && <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>{ais.ais_source === 'NOT_RUN' ? 'No AIS traffic was evaluated for this scene.' : 'No vessels within the current filters.'}</p>}
         </div>
       </div>
 
@@ -167,8 +167,9 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel, on
           </ul>
         ) : (
           <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>
-            No nearby vessels were excluded — every vessel that appeared in the raw AIS traffic
-            near this spill either became a candidate or was never near the origin at all.
+            {ais.ais_source === 'NOT_RUN'
+              ? 'No AIS traffic was evaluated for this scene.'
+              : 'No nearby vessels were excluded — every vessel that appeared in the raw AIS traffic near this spill either became a candidate or was never near the origin at all.'}
           </p>
         )}
       </div>

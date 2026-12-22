@@ -11,6 +11,7 @@ from app.persistence import db as _db
 from app.investigation.policy import (
     STATUS_BELOW_MIN_AREA,
     STATUS_INVALID_TIMESTAMP,
+    STATUS_NO_AIS,
     STATUS_PERMITTED,
     STATUS_STALE_AIS,
     STATUS_UNCERTAIN,
@@ -51,7 +52,7 @@ def get_default_spill_zone() -> SpillAvoidanceZone:
 # attribution was withheld. Those remain navigation hazards:
 #   - confirmed oil: attribution permitted, or withheld only for AIS/timestamp
 #     reasons (the slick itself is not in doubt);
-#   - precautionary: oil-classified but ambiguous (30-50% probability) or
+#   - precautionary: ambiguous (no positive oil verdict of at least 50%) or
 #     below the attribution minimum area - kept as hazards because avoiding a
 #     possible slick is the safe navigational default, but labelled as such.
 # Anything else - LOOKALIKE, NO_OIL, EMPTY_MASK, NOT_RUN, a missing status
@@ -65,6 +66,7 @@ _CONFIRMED_OIL_STATUSES = frozenset({
     "CONFIRMED_OIL_ATTRIBUTION",  # legacy name for ATTRIBUTION_PERMITTED in older persisted rows
     STATUS_INVALID_TIMESTAMP,
     STATUS_STALE_AIS,
+    STATUS_NO_AIS,
 })
 _PRECAUTIONARY_STATUSES = frozenset({STATUS_UNCERTAIN, STATUS_BELOW_MIN_AREA})
 _NON_OIL_SCENE_CLASSES = frozenset({"LOOKALIKE", "NO_OIL"})

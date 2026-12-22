@@ -34,7 +34,8 @@ class TestMLDeterministicPipeline:
         assert sat["confidence"] > 0.9
         assert sat["geometry"] is not None
         assert sat["geometry"]["area_km2"] > 0
-        assert len(data["candidates"]) > 0
+        assert data["candidates"] == []  # real scene without real AIS: no synthetic vessels
+        assert sat["attribution_status"] == "ABSTAINED_NO_AIS_DATA"
 
     def test_strict_ml_mode_on_single_band_fails_with_422(self, tmp_path):
         import numpy as np
@@ -62,14 +63,19 @@ class TestMLDeterministicPipeline:
         assert r.status_code == 422
         assert "ML detector is unavailable" in r.json()["detail"]
 
-    def test_strict_ml_mode_on_empty_mask_fails_with_422(self):
+    def test_strict_ml_mode_on_empty_mask_returns_ml_no_slick_verdict(self):
+        # An empty mask with a classifier verdict is a valid "no slick" answer, not a failure.
         with open(NO_OIL_SCENE, "rb") as f:
             r = client.post(
                 "/api/satellite/upload?detector=ml&allow_fallback=false&center_lat=18.92&center_lon=72.825",
                 files={"file": ("demo_no_oil_scene_01.tif", f, "image/tiff")},
             )
-        assert r.status_code == 422
-        assert "empty/invalid mask" in r.json()["detail"]
+        assert r.status_code == 200
+        sat = r.json()["satellite"]
+        assert sat["detector_provenance"] == "ML_REAL_ZENODO_TRAINED"
+        assert sat["fallback_used"] is False
+        assert sat["geometry"] is None
+        assert sat["attribution_status"].startswith("ABSTAINED_")
 
     def test_auto_mode_on_dual_pol_scene_executes_ml(self):
         with open(REAL_OIL_SCENE, "rb") as f:
@@ -122,7 +128,7 @@ class TestMLDeterministicPipeline:
         assert sat["fallback_used"] is True
         assert "Engine offline" in (sat["fallback_reason"] or "")
 
-    def test_clean_sea_under_ml_mode_falls_back_and_abstains_attribution(self):
+    def test_clean_sea_under_ml_mode_keeps_ml_verdict_and_abstains_attribution(self):
         with open(NO_OIL_SCENE, "rb") as f:
             r = client.post(
                 "/api/satellite/upload?detector=ml&allow_fallback=true&center_lat=18.92&center_lon=72.825",
@@ -131,11 +137,13 @@ class TestMLDeterministicPipeline:
         assert r.status_code == 200
         data = r.json()
         sat = data["satellite"]
-        assert sat["detector_provenance"] == "CLASSICAL_DARK_SPOT_ML_FALLBACK"
-        assert sat["fallback_used"] is True
+        assert sat["detector_provenance"] == "ML_REAL_ZENODO_TRAINED"
+        assert sat["fallback_used"] is False
+        assert sat["canonical_verdict"] != "Oil"
+        assert sat["geometry"] is None
         assert sat["attribution_status"].startswith("ABSTAINED_")
 
-    def test_lookalike_anomaly_under_ml_mode_falls_back_and_abstains_attribution(self):
+    def test_lookalike_anomaly_under_ml_mode_keeps_ml_verdict_and_abstains_attribution(self):
         with open(LOOKALIKE_SCENE, "rb") as f:
             r = client.post(
                 "/api/satellite/upload?detector=ml&allow_fallback=true&center_lat=18.92&center_lon=72.825",
@@ -144,8 +152,10 @@ class TestMLDeterministicPipeline:
         assert r.status_code == 200
         data = r.json()
         sat = data["satellite"]
-        assert sat["detector_provenance"] == "CLASSICAL_DARK_SPOT_ML_FALLBACK"
-        assert sat["fallback_used"] is True
+        assert sat["detector_provenance"] == "ML_REAL_ZENODO_TRAINED"
+        assert sat["fallback_used"] is False
+        assert sat["canonical_verdict"] != "Oil"
+        assert sat["geometry"] is None
         assert sat["attribution_status"].startswith("ABSTAINED_")
 
     def test_sample_endpoint_zenodo_scene_returns_real_ml_detection(self):

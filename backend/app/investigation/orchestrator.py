@@ -482,11 +482,15 @@ def _evaluate_ml_outcome(ml_det, engine, threshold: float) -> str | None:
             "output (unsupported input, unexpected tensor shape, NaN/Inf confidence, "
             "empty/invalid model output) - see detection_notes for safe diagnostics."
         )
-    if getattr(ml_det, "mask", None) is None or ml_det.mask.sum() == 0:
+    sc = getattr(ml_det, "scene_classification", None)
+    mask = getattr(ml_det, "mask", None)
+    # "No slick" is a valid answer on a clean scene; an Oil/Uncertain verdict without a region is not.
+    no_slick_verdict = isinstance(sc, dict) and sc.get("oil_status") in ("NO_OIL", "LOOKALIKE")
+    if mask is None or (mask.sum() == 0 and not no_slick_verdict):
         return "ML segmenter produced an empty/invalid mask (no region above its detection threshold)."
     if not math.isfinite(getattr(ml_det, "confidence", float("nan"))):
         return f"ML confidence value was not finite ({ml_det.confidence!r}) - treated as an invalid result rather than trusted."
-    if getattr(ml_det, "scene_classification", None) is None and ml_det.confidence < threshold:
+    if sc is None and ml_det.confidence < threshold:
         return (
             f"ML confidence ({ml_det.confidence:.2f}) is below the configured, heuristic "
             f"fallback threshold ({threshold:.2f} - see README_ML_STATUS.md)."
@@ -655,7 +659,8 @@ def run_investigation(
     #   detector="ml", dual-pol input   -> attempt ML inference; automatically
     #                                      re-run the classical detector instead
     #                                      if the ML engine is unavailable, its
-    #                                      output mask is empty/invalid, or its
+    #                                      output mask is invalid (or empty
+    #                                      without a No-Oil/Lookalike verdict), or its
     #                                      own confidence is below
     #                                      ML_FALLBACK_CONFIDENCE_THRESHOLD.
     #                                      The response always says which
@@ -811,15 +816,15 @@ def run_investigation(
                         conf_pct = ml_det.scene_classification["confidence"] * 100
                         if status == "NO_OIL":
                             ml_notes.append(
-                                f"ML scene classifier predicts No-Oil ({conf_pct:.1f}% confidence). Despite a "
-                                "segmentation mask being present below, this scene is NOT classified as containing "
+                                f"ML scene classifier predicts No-Oil ({conf_pct:.1f}% confidence). Even if a "
+                                "segmentation mask is shown below, this scene is NOT classified as containing "
                                 "oil - do not present this as a confirmed or likely spill."
                             )
                         elif status == "LOOKALIKE":
                             ml_notes.append(
                                 f"ML scene classifier predicts Lookalike ({conf_pct:.1f}% confidence) - a SAR dark "
                                 "region resembling oil but attributable to another cause (e.g. low-wind area, ship "
-                                "wake, natural slick, rain). Despite a segmentation mask being present below, this "
+                                "wake, natural slick, rain). Even if a segmentation mask is shown below, this "
                                 "is NOT a confirmed or likely oil detection - it is an uncertain SAR anomaly."
                             )
                         else:
@@ -1025,6 +1030,13 @@ def run_investigation(
                     "used instead (see DATA_PIPELINE.md)."
                 ),
             )
+        elif mode == "real_satellite":
+            raw_records = []
+            ais_source_tag = "NOT_RUN"
+            ais_reference_dataset = (
+                "No real AIS data is available for this satellite scene, so no vessels were evaluated. "
+                "Synthetic demo vessels are never paired with real imagery."
+            )
         else:
             raw_records = build_demo_ais_fleet(origin_lat, origin_lon, origin_time)
             ais_source_tag = "SYNTHETIC_DEMO"
@@ -1033,7 +1045,7 @@ def run_investigation(
                 "schema; live dataset not fetched in this sandboxed build, synthetic demo fleet "
                 "used instead (see DATA_PIPELINE.md)."
             )
-        log("AIS traffic reconstructed")
+        log("AIS analysis skipped (no real AIS data for this scene)" if mode == "real_satellite" else "AIS traffic reconstructed")
 
         total_raw = len(raw_records)
         cleaned = clean_records(raw_records)
@@ -1043,7 +1055,8 @@ def run_investigation(
         window_end = origin_time + timedelta(hours=time_window_hours)
         spatial = spatial_filter(cleaned, origin_lat, origin_lon, search_radius_km)
         filtered = temporal_filter(spatial, window_start, window_end)
-        log("Irrelevant vessels filtered")
+        if mode != "real_satellite":
+            log("Irrelevant vessels filtered")
 
         # ---- 10. Trajectory reconstruction ---------------------------------------
         # detection_lat/lon = the raw satellite-observed slick location
@@ -1053,7 +1066,8 @@ def run_investigation(
             filtered, origin_lat, origin_lon,
             detection_lat=geometry.centroid_lat, detection_lon=geometry.centroid_lon,
         )
-        log("Vessel behaviour analysed")
+        if mode != "real_satellite":
+            log("Vessel behaviour analysed")
 
         # ---- 10a. Explain nearby-but-excluded vessels -----------------------------
         excluded_vessels = summarize_exclusions(
@@ -1068,6 +1082,7 @@ def run_investigation(
             observed_time=observed_time,
             min_mask_area_px=settings.min_attribution_mask_px,
             ais_records=raw_records,
+            ais_available=mode != "real_satellite",
         )
         attribution_gated = not policy_eval.eligible
         attribution_status = policy_eval.status

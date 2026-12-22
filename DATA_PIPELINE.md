@@ -103,6 +103,11 @@ Users can also upload their own AIS CSV (any CSV with recognisable MMSI/timestam
 columns — `GenericCSVAISAdapter` auto-detects common header aliases) via the "Use my AIS data"
 button; this is combined with the same synthetic SAR detection scene.
 
+An uploaded or bundled **real satellite scene** (`mode="real_satellite"`) is never paired with the
+synthetic fleet. No real AIS source is wired to that mode yet, so it reports `ais_source: "NOT_RUN"`,
+names no vessels, and returns `ABSTAINED_NO_AIS_DATA` when oil is confirmed (the slick itself stays a
+route hazard).
+
 ### 2a. Live AIS provider (`mode="live_ais"`, new this pass)
 
 `app/ais/live_provider.py::LiveAISProvider` will attempt a real HTTP call to

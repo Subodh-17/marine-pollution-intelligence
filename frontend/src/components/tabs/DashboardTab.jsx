@@ -42,6 +42,13 @@ function isValidCommandCenterPayload(data) {
   return true
 }
 
+function sourceStatus(source) {
+  if (/SYNTHETIC/.test(source || '')) return { label: 'DEMO SIM', color: 'var(--signal-amber)' }
+  if (/UPLOADED/.test(source || '')) return { label: 'UPLOADED', color: 'var(--signal-green)' }
+  if (source === 'LIVE_AIS') return { label: 'LIVE', color: 'var(--signal-green)' }
+  return { label: 'NO DATA', color: 'var(--signal-coral)' }
+}
+
 export default function DashboardTab({
   investigation,
   selectedMmsi,
@@ -149,6 +156,8 @@ export default function DashboardTab({
   const modelReadiness = commandData?.model_readiness
   const honestMetrics = modelReadiness?.honest_metrics || {}
 
+  const sarSource = sourceStatus(investigation?.satellite?.source)
+  const aisSource = sourceStatus(investigation?.ais_summary?.ais_source)
   const geo = investigation?.satellite?.geometry
   const gating = investigation?.satellite?.attribution_gating || {}
 
@@ -428,13 +437,13 @@ export default function DashboardTab({
                           : (persistenceStatus || 'UNKNOWN')}
                 </span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Sentinel-1 SAR C-Band:</span>
-                <span style={{ color: 'var(--signal-green)', fontFamily: 'var(--font-mono)' }}>● ACTIVE</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} data-testid="sar-source-row">
+                <span style={{ color: 'var(--text-secondary)' }}>SAR Imagery:</span>
+                <span style={{ color: sarSource.color, fontFamily: 'var(--font-mono)' }}>● {sarSource.label}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>MarineCadastre AIS Stream:</span>
-                <span style={{ color: 'var(--signal-green)', fontFamily: 'var(--font-mono)' }}>● ACTIVE</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} data-testid="ais-source-row">
+                <span style={{ color: 'var(--text-secondary)' }}>AIS Vessel Data:</span>
+                <span style={{ color: aisSource.color, fontFamily: 'var(--font-mono)' }}>● {aisSource.label}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ color: 'var(--text-secondary)' }}>Ocean Current (CMEMS):</span>

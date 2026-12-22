@@ -511,6 +511,7 @@ _CONFIRMED_OIL_STATUSES = (
     "CONFIRMED_OIL_ATTRIBUTION",
     "ABSTAINED_INVALID_TIMESTAMP",
     "ABSTAINED_STALE_AIS",
+    "ABSTAINED_NO_AIS_DATA",
 )
 _NO_OIL_STATUSES = ("ABSTAINED_NO_OIL", "ABSTAINED_EMPTY_MASK")
 _REVIEW_STATUSES = ("REVIEW_REQUIRED_UNCERTAIN", "ABSTAINED_BELOW_MIN_AREA")
@@ -2333,6 +2334,10 @@ def analyze_ais(
             raw = GenericCSVAISAdapter().read(custom_ais_path)
         except ValueError as e:
             raise HTTPException(400, f"Could not re-analyze AIS traffic: {e}")
+    elif candidate.mode == "real_satellite":
+        raw = []  # synthetic vessels are never paired with a real scene
+    elif (candidate.ais_summary or {}).get("ais_source") in ("USER_UPLOADED_CSV", "LIVE_AIS"):
+        raise HTTPException(409, "The AIS data used for this investigation is no longer available, so it cannot be re-analyzed. Upload the AIS file again and start a new investigation.")
     else:
         raw = build_demo_ais_fleet(origin["lat"], origin["lon"], origin_time)
 
@@ -2356,6 +2361,7 @@ def analyze_ais(
         observed_time=detection_time or origin_time,
         min_mask_area_px=get_settings().min_attribution_mask_px,
         ais_records=raw,
+        ais_available=candidate.mode != "real_satellite",
     )
     is_gated = not policy_eval.eligible or (sat_dict.get("attribution_gating") or {}).get("gated", False)
     if is_gated:
@@ -2498,6 +2504,10 @@ def attribution_analyze(
             raw = GenericCSVAISAdapter().read(custom_ais_path)
         except ValueError as e:
             raise HTTPException(400, f"Could not re-analyze AIS traffic: {e}")
+    elif candidate.mode == "real_satellite":
+        raw = []  # synthetic vessels are never paired with a real scene
+    elif (candidate.ais_summary or {}).get("ais_source") in ("USER_UPLOADED_CSV", "LIVE_AIS"):
+        raise HTTPException(409, "The AIS data used for this investigation is no longer available, so it cannot be re-analyzed. Upload the AIS file again and start a new investigation.")
     else:
         raw = build_demo_ais_fleet(origin["lat"], origin["lon"], origin_time)
 
@@ -2522,6 +2532,7 @@ def attribution_analyze(
         observed_time=detection_time or origin_time,
         min_mask_area_px=get_settings().min_attribution_mask_px,
         ais_records=raw,
+        ais_available=candidate.mode != "real_satellite",
     )
     is_gated = not policy_eval.eligible or (sat_dict.get("attribution_gating") or {}).get("gated", False)
     if is_gated:

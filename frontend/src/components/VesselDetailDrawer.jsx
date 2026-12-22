@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { useDialogA11y } from '../lib/useDialogA11y'
+import AisSourceNotice from './AisSourceNotice'
 import './VesselDetailDrawer.css'
 
 function formatTimeSafe(ts) {
@@ -32,6 +33,8 @@ export default function VesselDetailDrawer({ investigation, mmsi, rank, onClose 
           <h2>{c.vessel_name || 'Unnamed vessel'}</h2>
           <div className="mmsi">MMSI {c.mmsi} {c.imo && `· IMO ${c.imo}`} {c.vessel_type && `· ${c.vessel_type}`}</div>
         </div>
+
+        <AisSourceNotice investigation={investigation} />
 
         <div className="drawer__score">
           <span className="big">{c.final_score}</span>

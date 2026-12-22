@@ -11,7 +11,8 @@ This policy guarantees fail-closed abstention when:
 1. Scene classifier indicates Lookalike or No-Oil (cuts false accusations by ~17x to 2.0%)
 2. Mask is empty, malformed, or below configurable minimum area threshold
 3. Temporal correlation timestamps are missing or stale
-4. Classification probabilities are ambiguous (0.30 <= P(Oil) < 0.50), routing to human review
+4. The scene lacks a positive oil verdict (LIKELY_OIL with P(Oil) >= 0.50), routing to human review
+5. No real AIS data covers the scene (synthetic demo vessels are never paired with real imagery)
 
 Terminology strictly adheres to non-defamatory phrasing ("candidate vessel", "spatio-temporal association").
 """
@@ -32,6 +33,7 @@ STATUS_BELOW_MIN_AREA = "ABSTAINED_BELOW_MIN_AREA"
 STATUS_UNCERTAIN = "REVIEW_REQUIRED_UNCERTAIN"
 STATUS_INVALID_TIMESTAMP = "ABSTAINED_INVALID_TIMESTAMP"
 STATUS_STALE_AIS = "ABSTAINED_STALE_AIS"
+STATUS_NO_AIS = "ABSTAINED_NO_AIS_DATA"
 
 
 @dataclass
@@ -66,6 +68,7 @@ def evaluate_attribution_eligibility(
     ais_records: Optional[List[Any]] = None,
     max_ais_staleness_hours: float = 72.0,
     mask_pixels: Optional[int] = None,
+    ais_available: bool = True,
 ) -> AttributionEligibility:
     """Evaluates whether vessel attribution is safe and permitted.
     Guarantees fail-closed behavior across all input modes.
@@ -162,14 +165,15 @@ def evaluate_attribution_eligibility(
             evidence_provenance=provenance,
         )
 
-    # 5. Gate on Ambiguous Classification / Low Confidence
-    if oil_prob is not None and (0.30 <= oil_prob < 0.50):
+    # 5. Allow-list: only a positive oil verdict passes; missing, unknown or NaN values go to review
+    if not (oil_status == "LIKELY_OIL" and isinstance(oil_prob, (int, float)) and oil_prob >= 0.50):
         return AttributionEligibility(
             eligible=False,
             status=STATUS_UNCERTAIN,
             reason=(
-                f"Scene classification oil probability ({oil_prob*100:.1f}%) is in the ambiguous band "
-                "[30%, 50%). Analyst review required before candidate scoring is authorized."
+                f"Scene classification is ambiguous (verdict {oil_status or 'missing'}, oil probability "
+                f"{oil_prob if oil_prob is not None else 'missing'}). Candidate scoring needs a positive oil "
+                "verdict of at least 50%; analyst review required."
             ),
             mask_pixels=mask_pixels,
             min_required_pixels=min_px,
@@ -178,7 +182,23 @@ def evaluate_attribution_eligibility(
             evidence_provenance=provenance,
         )
 
-    # 6. Gate on Observation Timestamp
+    # 6. Gate on AIS availability
+    if not ais_available:
+        return AttributionEligibility(
+            eligible=False,
+            status=STATUS_NO_AIS,
+            reason=(
+                "No real AIS data is available for this satellite scene, so no vessels were evaluated. "
+                "Synthetic demo vessels are never paired with real imagery."
+            ),
+            mask_pixels=mask_pixels,
+            min_required_pixels=min_px,
+            oil_status=oil_status,
+            oil_probability=oil_prob,
+            evidence_provenance=provenance,
+        )
+
+    # 7. Gate on Observation Timestamp
     if observed_time is None:
         return AttributionEligibility(
             eligible=False,
@@ -191,33 +211,33 @@ def evaluate_attribution_eligibility(
             evidence_provenance=provenance,
         )
 
-    # 7. Gate on Stale AIS Data (if AIS records provided)
+    # 8. Gate on Stale AIS Data (if AIS records provided)
     if ais_records:
         try:
             valid_pings = [r for r in ais_records if getattr(r, "timestamp", None) is not None]
-            if valid_pings:
-                # Find closest ping time to observation
-                obs_utc = observed_time.replace(tzinfo=timezone.utc) if observed_time.tzinfo is None else observed_time
-                closest_sec = min(
-                    abs((p.timestamp.replace(tzinfo=timezone.utc) if p.timestamp.tzinfo is None else p.timestamp) - obs_utc).total_seconds()
-                    for p in valid_pings
-                )
-                if closest_sec > max_ais_staleness_hours * 3600.0:
-                    return AttributionEligibility(
-                        eligible=False,
-                        status=STATUS_STALE_AIS,
-                        reason=(
-                            f"Nearest available AIS ping is {closest_sec / 3600.0:.1f} hours away from observation "
-                            f"(exceeds maximum allowed staleness of {max_ais_staleness_hours:.0f} hours)."
-                        ),
-                        mask_pixels=mask_pixels,
-                        min_required_pixels=min_px,
-                        oil_status=oil_status,
-                        oil_probability=oil_prob,
-                        evidence_provenance=provenance,
-                    )
+            obs_utc = observed_time.replace(tzinfo=timezone.utc) if observed_time.tzinfo is None else observed_time
+            closest_hours = min(
+                abs((p.timestamp.replace(tzinfo=timezone.utc) if p.timestamp.tzinfo is None else p.timestamp) - obs_utc).total_seconds()
+                for p in valid_pings
+            ) / 3600.0
         except Exception:
-            pass
+            closest_hours = None
+        if closest_hours is None or closest_hours > max_ais_staleness_hours:
+            return AttributionEligibility(
+                eligible=False,
+                status=STATUS_STALE_AIS,
+                reason=(
+                    "AIS timestamps could not be checked against the observation time."
+                    if closest_hours is None else
+                    f"Nearest available AIS ping is {closest_hours:.1f} hours away from observation "
+                    f"(exceeds maximum allowed staleness of {max_ais_staleness_hours:.0f} hours)."
+                ),
+                mask_pixels=mask_pixels,
+                min_required_pixels=min_px,
+                oil_status=oil_status,
+                oil_probability=oil_prob,
+                evidence_provenance=provenance,
+            )
 
     # All safety gates passed
     return AttributionEligibility(

@@ -112,8 +112,8 @@ def test_rehydration_preserves_ownership_and_tenant_filtering(monkeypatch):
 # PRIORITY 3: Detection & Attribution Safety, Provenance & Lookalike Safeguards
 # -----------------------------------------------------------------------------
 def test_empty_ml_mask_never_reports_misleading_ml_provenance(monkeypatch):
-    """When ML detection yields an empty mask or falls back, the pipeline must
-    NEVER claim ML_REAL_ZENODO_TRAINED; it must honestly report fallback provenance."""
+    """When the ML segmenter finds no region and the ML classifier answers "no slick", that
+    answer stands, is labelled as ML, and is never presented as a detected slick."""
     sample_path = os.path.join(os.path.dirname(__file__), "..", "data", "sample_sar", "demo_oil_scene_01.tif")
     if not os.path.exists(sample_path):
         pytest.skip("Sample scene not found")
@@ -128,11 +128,11 @@ def test_empty_ml_mask_never_reports_misleading_ml_provenance(monkeypatch):
     sat = inv.satellite
     prov = sat.get("detector_provenance")
 
-    # It MUST be labelled as fallback, not a successful real ML model output
-    assert prov == "CLASSICAL_DARK_SPOT_ML_FALLBACK", f"Expected ML fallback, got {prov}"
-    assert "FALLBACK" in prov
+    assert prov == "ML_REAL_ZENODO_TRAINED", f"Expected the ML verdict to stand, got {prov}"
+    assert sat.get("geometry") is None  # no slick outline is claimed
+    assert sat.get("canonical_verdict") != "Oil"
     notes_text = " ".join(sat.get("detection_notes", [])).lower()
-    assert "fallback" in notes_text or "lookalike" in notes_text or "empty" in notes_text
+    assert "not classified as containing oil" in notes_text or "not a confirmed" in notes_text
 
 
 def test_lookalike_scene_attribution_strictly_gated():

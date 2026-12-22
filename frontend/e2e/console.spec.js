@@ -98,6 +98,9 @@ test.describe('Marine Pollution Intelligence E2E Suite', () => {
     for (const label of EXPECTED_TABS) {
       await page.locator('nav.sidebar').getByRole('button', { name: label, exact: true }).click()
       await page.waitForTimeout(150)
+      if (!['Route Planner', 'ML TRAINING'].includes(label)) {
+        await expect(page.getByRole('note').filter({ hasText: 'Simulated vessels' }), `${label} simulated-data notice`).toBeVisible()
+      }
       const hStats = await page.evaluate(() => {
         const hs = Array.from(document.querySelectorAll('main h1, main h2, main h3, main h4, main h5, main h6'))
         const levels = hs.map(h => Number(h.tagName.slice(1)))

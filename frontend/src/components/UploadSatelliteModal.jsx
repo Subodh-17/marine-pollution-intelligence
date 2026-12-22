@@ -42,9 +42,9 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
         <h3 id="upload-satellite-title" style={{ marginTop: 0, fontFamily: 'var(--font-display)' }}>Use a real satellite image</h3>
         <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
           Upload a GeoTIFF or PNG SAR-like image. This runs the same detection → geometry → drift
-          → AIS → attribution pipeline as the demo, on your actual image instead of the synthetic
-          scene. Embedded geographic GeoTIFF metadata is used when available; PNG/JPEG/WEBP and
-          unreferenced TIFFs fall back to the approximate scene-center coordinates below.
+          pipeline as the demo, on your actual image instead of the synthetic scene. No vessels are
+          ranked, because no real AIS data is connected for uploaded scenes. Embedded geographic
+          GeoTIFF metadata is used when available; PNG/JPEG/WEBP and unreferenced TIFFs fall back to the approximate scene-center coordinates below.
         </p>
 
         <input

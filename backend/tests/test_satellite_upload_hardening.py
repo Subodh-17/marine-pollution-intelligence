@@ -34,7 +34,9 @@ def test_analyze_sample_satellite_classical(client):
     assert data["id"]
     assert data["mode"] == "real_satellite"
     assert data["satellite"]["confidence"] > 0.5
-    assert len(data["candidates"]) > 0
+    # Confirmed oil on a real scene without real AIS: no (synthetic) vessels are named.
+    assert data["candidates"] == []
+    assert data["satellite"]["attribution_status"] == "ABSTAINED_NO_AIS_DATA"
 
 
 def test_analyze_sample_satellite_ml(client):
