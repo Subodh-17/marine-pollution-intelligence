@@ -521,6 +521,8 @@ def _classify_summary_error(exc: Exception, phase: str, path: str | None = None)
         return "database_readonly", _INTEGRITY_SAFE_MESSAGES["database_readonly"]
     if phase == "connect":
         return "database_unavailable", "Database is temporarily unavailable."
+    if "no such index" in msg:
+        return "database_schema_incomplete", _INTEGRITY_SAFE_MESSAGES["database_schema_incomplete"]
     if isinstance(exc, json.JSONDecodeError) or any(marker in msg for marker in _JSON_ERROR_MARKERS):
         return "malformed_legacy_json", "Stored legacy investigation JSON is malformed."
     if any(marker in msg for marker in _UNAVAILABLE_ERROR_MARKERS):
@@ -2716,7 +2718,8 @@ def summarize_investigations(
     raise_on_error: bool = False,
 ) -> dict | None:
     """One consistent snapshot for the command center: per-status counts (the
-    total is their sum, so the two can never disagree) and the most recent
+    total is their sum, so the two can never disagree), the same counts split
+    by mode and detector (`groups`) and the most recent
     investigations. Scoped to `owner` when given.
 
     Returns None when the database is intentionally disabled (and on failure
@@ -2738,25 +2741,27 @@ def summarize_investigations(
             probe_write=raise_on_error,
         ), _connect() as conn:
             phase = "query"
-            by_status: dict = {}
-            # Rows with the stored column: answered from the
-            # (owner, attribution_status) index without reading row bodies.
+            groups: list = []
+            # Rows with the stored column: the status comes from the
+            # (owner, attribution_status) index, because reading it from the row
+            # means reading the (large) row body. SQLite needs telling so.
             # SQL bucketing must match _status_expr: '' counts as missing.
             for r in conn.execute(
-                f"""SELECT attribution_status AS status, COUNT(*) AS n FROM investigations
+                f"""SELECT attribution_status AS status, mode, detector_provenance, COUNT(*) AS n
+                    FROM investigations{'' if _using_postgres() else ' INDEXED BY idx_investigations_owner_status'}
                     WHERE attribution_status IS NOT NULL AND attribution_status <> ''{and_owner}
-                    GROUP BY attribution_status""",
+                    GROUP BY attribution_status, mode, detector_provenance""",
                 params,
             ).fetchall():
-                by_status[r["status"]] = by_status.get(r["status"], 0) + int(r["n"])
+                groups.append((r["status"], r["mode"], r["detector_provenance"], int(r["n"])))
             # Legacy rows only: parse data_json.
             for r in conn.execute(
-                f"""SELECT {legacy} AS status, COUNT(*) AS n FROM investigations
+                f"""SELECT {legacy} AS status, mode, detector_provenance, COUNT(*) AS n FROM investigations
                     WHERE (attribution_status IS NULL OR attribution_status = ''){and_owner}
-                    GROUP BY {legacy}""",
+                    GROUP BY {legacy}, mode, detector_provenance""",
                 params,
             ).fetchall():
-                by_status[r["status"]] = by_status.get(r["status"], 0) + int(r["n"])
+                groups.append((r["status"], r["mode"], r["detector_provenance"], int(r["n"])))
             recent_rows = conn.execute(
                 f"""SELECT id, created_at, mode, detector_provenance, candidate_count,
                            {status} AS attribution_status,
@@ -2797,7 +2802,10 @@ def summarize_investigations(
                 "candidate_count": int(r["candidate_count"] or 0),
                 "slick_quartile": r["slick_quartile"],
             })
-        out = {"total": sum(by_status.values()), "by_status": by_status, "recent": recent}
+        by_status: dict = {}
+        for status_name, _, _, n in groups:
+            by_status[status_name] = by_status.get(status_name, 0) + n
+        out = {"total": sum(by_status.values()), "by_status": by_status, "groups": groups, "recent": recent}
         if read_only:
             out["read_only"] = True
         return out

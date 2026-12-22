@@ -239,6 +239,11 @@ def test_confirmed_oil_and_other_statuses_consistent_under_mandatory_and_restart
     bob_hdr = {"Authorization": f"Bearer {bob_tok}"}
 
     base = run_investigation(mode="demo", owner="alice")
+    base.mode = "real_satellite"
+    base.satellite["detector_provenance"] = "ML_REAL_ZENODO_TRAINED"
+    assert pdb.save_investigation(base)
+    with pdb._connect() as conn:  # saving never changes the mode
+        conn.execute("UPDATE investigations SET mode = 'real_satellite' WHERE id = ?", (base.id,))
     _seed_status(base, "a_legacy_conf", "CONFIRMED_OIL_ATTRIBUTION", owner="alice")
     _seed_status(base, "a_inv_ts", "ABSTAINED_INVALID_TIMESTAMP", owner="alice")
     _seed_status(base, "a_stale", "ABSTAINED_STALE_AIS", owner="alice")

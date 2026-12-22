@@ -507,30 +507,26 @@ def get_public_config():
     }
 
 
-_CONFIRMED_OIL_STATUSES = (
-    "ATTRIBUTION_PERMITTED",
-    "CONFIRMED_OIL_ATTRIBUTION",
-    "ABSTAINED_INVALID_TIMESTAMP",
-    "ABSTAINED_STALE_AIS",
-    "ABSTAINED_NO_AIS_DATA",
-)
 _NO_OIL_STATUSES = ("ABSTAINED_NO_OIL", "ABSTAINED_EMPTY_MASK")
-_REVIEW_STATUSES = ("REVIEW_REQUIRED_UNCERTAIN", "ABSTAINED_BELOW_MIN_AREA")
 
 
-def _incident_buckets(by_status: dict) -> dict:
-    """Maps per-status counts onto the command-center incident cards. Shared
-    by the database and in-memory paths so both bucket identically."""
+def _incident_buckets(groups: list) -> dict:
+    """Maps (status, mode, detector, count) groups onto the command-center
+    incident cards. Shared by the database and in-memory paths so both bucket
+    identically, and "confirmed" means the same as on the route map: demo
+    slicks count only towards the total."""
     out = {"confirmed_oil": 0, "lookalike_count": 0, "no_oil_count": 0, "review_required": 0}
-    for status, n in by_status.items():
-        if status in _CONFIRMED_OIL_STATUSES:
+    for status, mode, provenance, n in groups:
+        hazard, _ = classify_navigation_hazard(
+            {"mode": mode, "satellite": {"attribution_status": status, "detector_provenance": provenance}})
+        if hazard == HAZARD_CONFIRMED_OIL:
             out["confirmed_oil"] += n
+        elif hazard == HAZARD_PRECAUTIONARY:
+            out["review_required"] += n
         elif status == "ABSTAINED_LOOKALIKE":
             out["lookalike_count"] += n
         elif status in _NO_OIL_STATUSES:
             out["no_oil_count"] += n
-        elif status in _REVIEW_STATUSES:
-            out["review_required"] += n
     return out
 
 
@@ -542,10 +538,12 @@ def _summarize_in_memory_investigations(store: dict, owner: str | None, recent_l
         if owner is None or getattr(inv, "owner", "anonymous") == owner
     ]
     by_status: dict = {}
+    groups: list = []
     for inv in invs:
         sat = getattr(inv, "satellite", {}) or {}
         status = _persistence_db.resolve_attribution_status({"satellite": sat}) or "NOT_RUN"
         by_status[status] = by_status.get(status, 0) + 1
+        groups.append((status, inv.mode, sat.get("detector_provenance"), 1))
     recent = []
     for inv in reversed(invs[-recent_limit:]):
         sat = getattr(inv, "satellite", {}) or {}
@@ -560,7 +558,7 @@ def _summarize_in_memory_investigations(store: dict, owner: str | None, recent_l
             "candidate_count": len(getattr(inv, "candidates", []) or []),
             "slick_quartile": geo.get("slick_quartile"),
         })
-    return {"total": len(invs), "by_status": by_status, "recent": recent}
+    return {"total": len(invs), "by_status": by_status, "groups": groups, "recent": recent}
 
 
 @app.get("/api/command-center")
@@ -734,7 +732,7 @@ def command_center(current_user: str = Depends(get_current_user)):
                 "fallback_reason": fallback_notice,
             }
 
-    buckets = _incident_buckets(summary["by_status"])
+    buckets = _incident_buckets(summary["groups"])
     total_count = summary["total"]
     confirmed_oil = buckets["confirmed_oil"]
     lookalike_count = buckets["lookalike_count"]
@@ -2707,7 +2705,9 @@ from app.routing.models import (
 )
 from app.routing.vessel_specs import list_vessel_profiles
 from app.routing.ports import list_ports
-from app.routing.spill_provider import resolve_active_spill_zones
+from app.routing.spill_provider import (
+    HAZARD_CONFIRMED_OIL, HAZARD_PRECAUTIONARY, classify_navigation_hazard, resolve_active_spill_zones,
+)
 from app.routing.avoidance_engine import plan_maritime_route
 
 

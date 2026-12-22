@@ -45,6 +45,11 @@ def _clone_saved(base, new_id, status, owner="anonymous"):
 def _seed_mixed():
     base = run_investigation(mode="demo")  # persisted, ATTRIBUTION_PERMITTED
     assert base.satellite["attribution_status"] == "ATTRIBUTION_PERMITTED"
+    base.mode = "real_satellite"
+    base.satellite["detector_provenance"] = "ML_REAL_ZENODO_TRAINED"
+    assert persistence_db.save_investigation(base)
+    with persistence_db._connect() as conn:  # saving never changes the mode
+        conn.execute("UPDATE investigations SET mode = 'real_satellite' WHERE id = ?", (base.id,))
     _clone_saved(base, "lookalike01", "ABSTAINED_LOOKALIKE")
     _clone_saved(base, "nooil00001", "ABSTAINED_NO_OIL")
     _clone_saved(base, "uncertain1", "REVIEW_REQUIRED_UNCERTAIN")
@@ -165,6 +170,8 @@ def test_database_disabled_falls_back_to_memory_consistently(monkeypatch):
     get_settings.cache_clear()
     assert persistence_db.summarize_investigations() is None
     base = run_investigation(mode="demo")
+    base.mode = "real_satellite"
+    base.satellite["detector_provenance"] = "ML_REAL_ZENODO_TRAINED"
     look = copy.copy(base)
     look.id = "memlook001"
     look.satellite = copy.deepcopy(base.satellite)
@@ -174,3 +181,31 @@ def test_database_disabled_falls_back_to_memory_consistently(monkeypatch):
     assert inc["total_investigations"] == 2
     assert inc["confirmed_oil"] == 1 and inc["lookalike_count"] == 1
     assert recent[0]["id"] == "memlook001"  # newest first
+
+
+@pytest.mark.parametrize("source", ["database", "older rows", "memory"])
+def test_only_real_model_confirmed_oil_is_counted_as_confirmed(monkeypatch, source):
+    if source == "memory":
+        monkeypatch.setenv("DATABASE_ENABLED", "false")
+        get_settings.cache_clear()
+    base = run_investigation(mode="demo")
+    for new_id, mode, provenance in (
+        ("real_ml", "real_satellite", "ML_REAL_ZENODO_TRAINED"),
+        ("real_classical", "real_satellite", "CLASSICAL_DARK_SPOT"),
+        ("real_fallback", "real_satellite", "CLASSICAL_DARK_SPOT_ML_FALLBACK"),
+        ("own_ais", "custom_ais", "CLASSICAL_DARK_SPOT"),
+    ):
+        inv = copy.copy(base)
+        inv.id, inv.mode, inv.satellite = new_id, mode, copy.deepcopy(base.satellite)
+        inv.satellite["detector_provenance"] = provenance
+        inv.satellite["attribution_gating"]["status"] = inv.satellite["attribution_status"] = "ABSTAINED_NO_AIS_DATA"
+        _STORE[inv.id] = inv
+        if source != "memory":
+            assert persistence_db.save_investigation(inv)
+    if source == "older rows":
+        with persistence_db._connect() as conn:
+            conn.execute("UPDATE investigations SET attribution_status = NULL")
+    if source != "memory":
+        _STORE.clear()
+    inc, _ = _incidents(TestClient(app))
+    assert (inc["total_investigations"], inc["confirmed_oil"], inc["review_required"]) == (5, 1, 2)
