@@ -176,7 +176,7 @@ def test_small_file_cannot_force_huge_memory_use(client, case):
 
 def test_no_data_value_does_not_multiply_memory_use(tmp_path):
     path = tmp_path / "scene.tif"
-    arr = np.full((4000, 4000), 7, "uint8")
+    arr = np.tile(np.arange(4000) % 100, (4000, 1)).astype("uint8")
     arr[:, :1000] = 255
     tifffile.imwrite(path, arr, compression="deflate", photometric="minisblack",
                      extratags=[(42113, "s", 0, "255", False)])
@@ -188,7 +188,7 @@ def test_no_data_value_does_not_multiply_memory_use(tmp_path):
     finally:
         tracemalloc.stop()
     assert peak < 60 * MB  # the scene itself is 15 MB
-    assert scene.image[0, 0] == 0 and scene.image[0, -1] == 1  # 255 became 0, below the real value
+    assert not scene.analysed_mask[:, :256].any() and scene.analysed_mask[:, 262:].all()
 
 
 def test_too_many_pages_are_refused(client, monkeypatch):

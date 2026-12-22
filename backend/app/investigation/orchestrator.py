@@ -468,6 +468,12 @@ def _resolve_detector_used(det, detector_provenance: str) -> str:
     return "ml_pytorch"
 
 
+def _clear_unanalysed(det, analysed_mask) -> None:
+    """No detection may lie in, or right beside, a part of the scene that has no data."""
+    if analysed_mask is not None and det.mask.shape == analysed_mask.shape:
+        det.mask &= analysed_mask
+
+
 def _evaluate_ml_outcome(ml_det, engine, threshold: float) -> str | None:
     """Shared strict/fallback evaluation rules for both `detector=auto` and `detector=ml`."""
     if not getattr(engine, "available", False):
@@ -646,6 +652,9 @@ def run_investigation(
     despeckled = lee_filter(image, window=7)
     norm = normalize(despeckled)
     sea_mask = simple_sea_mask(norm)
+    analysed_mask = scene.analysed_mask if mode == "real_satellite" else None
+    if analysed_mask is not None:
+        sea_mask &= analysed_mask
     log("SAR preprocessing completed")
 
     # ---- 3. Detection + segmentation --------------------------------------
@@ -681,6 +690,7 @@ def run_investigation(
             if engine.available:
                 try:
                     ml_det = engine.detect(scene.vv, scene.vh)
+                    _clear_unanalysed(ml_det, analysed_mask)
                 except Exception as e:
                     from app.satellite.detection import DetectionResult
                     ml_det = DetectionResult(
@@ -766,6 +776,7 @@ def run_investigation(
                     )
                 try:
                     ml_det = engine.detect(scene.vv, scene.vh)
+                    _clear_unanalysed(ml_det, analysed_mask)
                 except Exception as e:
                     if not eff_allow_fallback:
                         raise RuntimeError(f"ML engine raised an unexpected exception: {type(e).__name__}: {_sanitize_fallback_reason(str(e))}")
@@ -850,6 +861,12 @@ def run_investigation(
     else:
         det = detect_oil_slick(norm, sea_mask, is_flat_scene=is_flat_scene, raw_dynamic_range=raw_dynamic_range)
         detector_provenance = "CLASSICAL_DARK_SPOT"
+    if analysed_mask is not None:
+        _clear_unanalysed(det, analysed_mask)
+        # The detectors saw filler here; people must see that there is no data.
+        image = np.where(analysed_mask, image, 0)
+        norm = np.where(analysed_mask, norm, 0)
+        det.notes.insert(0, f"{100 * (1 - analysed_mask.mean()):.0f}% of the scene has no data and was not analysed (shown in black).")
     log("Oil slick detected" if det.mask.sum() > 0 else "No oil slick detected")
     _log.info(
         "detection_completed",

@@ -45,6 +45,7 @@ import zlib
 from dataclasses import dataclass
 
 import numpy as np
+from scipy import ndimage as ndi
 
 from app.config import get_settings
 from app.satellite.synthetic import SceneGeoTransform
@@ -152,6 +153,46 @@ def _refuse_colour(rgb: np.ndarray) -> None:
         )
 
 
+def _blank_missing(arr: np.ndarray, nodata: float | None) -> np.ndarray:
+    """Replaces missing values in place with each band's median, so resizing cannot smear them into
+    the sea around them. Returns where there was data (255) or not (0)."""
+    has_data = np.zeros(arr.shape[:2], np.uint8)
+    for row, ok_row in zip(arr, has_data):  # row by row: isclose() on a whole large scene needs about 1 GB
+        ok = np.isfinite(row)
+        if nodata is not None and math.isfinite(nodata):
+            ok &= ~np.isclose(row, nodata)
+        ok_row[ok if ok.ndim == 1 else ok.all(axis=-1)] = 255
+    if has_data.all():
+        return has_data
+    step = max(1, max(has_data.shape) // 1024)
+    sample = arr[::step, ::step][has_data[::step, ::step] > 0]
+    if sample.size:
+        typical = np.median(sample, axis=0).astype(arr.dtype)
+        for row, ok_row in zip(arr, has_data):
+            row[ok_row == 0] = typical
+    return has_data
+
+
+def _empty_border(arr: np.ndarray) -> np.ndarray:
+    """Solid areas of exact zeros at the image edge: how Sentinel-1 products leave their unused border."""
+    zero = arr == 0 if arr.ndim == 2 else (arr == 0).all(axis=-1)
+    labels, _ = ndi.label(zero)
+    sizes = np.bincount(labels.ravel())
+    edge = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
+    return np.isin(labels, [i for i in edge if i and sizes[i] >= 0.001 * labels.size])
+
+
+def _fill_with_typical_sea(arr: np.ndarray, missing: np.ndarray) -> None:
+    """Fills missing areas in place with values drawn from the middle half of the scene's own brightness.
+
+    The detectors need a complete rectangle; anything flat or dark there would itself look like a slick."""
+    values = arr[~missing]
+    first_band = values if values.ndim == 1 else values[:, 0]
+    lo, hi = np.percentile(first_band, [25, 75])
+    typical = values[(first_band >= lo) & (first_band <= hi)]
+    arr[missing] = typical[np.random.default_rng(0).integers(0, len(typical), int(missing.sum()))]
+
+
 # Version tag for the exact normalization `_normalize_band` below implements.
 # Bump this any time the normalization formula changes. Both the dataset
 # preparation pipeline (app/ml/dataset.py) and the training pipeline
@@ -177,10 +218,11 @@ class RealSceneLoadResult:
     geolocation_source: str = "assumed_center_coordinates"  # "embedded_geotiff_metadata" | "assumed_center_coordinates"
     geotiff_metadata: dict | None = None  # raw GeoTiffMetadata.to_dict(), when a GeoTIFF was inspected at all
     is_flat_scene: bool = False  # True if input is 8-bit image with negligible dynamic range (<20 DN), characteristic of clean open ocean
+    analysed_mask: np.ndarray | None = None  # False where the scene has no data, or borders such an area; None if complete
     raw_dynamic_range: float | None = None  # raw P99 - P01 dynamic range (DN) before normalization
 
 
-def _normalize_band(band: np.ndarray) -> np.ndarray:
+def _normalize_band(band: np.ndarray, missing: np.ndarray | None = None) -> np.ndarray:
     """Per-image, percentile-robust min-max normalization to [0, 1].
 
     This is also what feeds the optional ML detector's VV/VH inputs
@@ -193,7 +235,7 @@ def _normalize_band(band: np.ndarray) -> np.ndarray:
     band = np.asarray(band)
     if band.size == 0:
         return np.zeros_like(band, dtype=np.float32)
-    lo, hi = np.percentile(band, [1, 99])
+    lo, hi = np.percentile(band if missing is None else band[~missing], [1, 99])
     if hi <= lo:
         return np.zeros_like(band, dtype=np.float32)
     denom = np.float32(hi - lo)
@@ -238,6 +280,8 @@ def load_real_scene(
     scale = 1.0
     is_flat_scene = False
     raw_dynamic_range: float | None = None
+    missing: np.ndarray | None = None
+    analysed_mask: np.ndarray | None = None
 
     if ext in (".tif", ".tiff", ".geotiff"):
         if not TIFFFILE_AVAILABLE:
@@ -287,12 +331,7 @@ def load_real_scene(
         original_shape = arr.shape
         h, w = arr.shape[:2]
 
-        if nodata_val is not None:
-            if math.isnan(nodata_val):
-                arr = np.nan_to_num(arr, copy=False, nan=0.0)
-            elif math.isfinite(nodata_val):
-                for row in arr:  # row by row: isclose() on a whole large scene needs about 1 GB
-                    row[np.isclose(row, nodata_val)] = 0
+        has_data = _blank_missing(arr, nodata_val)
 
         if np.iscomplexobj(arr):
             arr = np.abs(arr).astype(np.float32)
@@ -322,9 +361,25 @@ def load_real_scene(
                         im = Image.fromarray(band.astype(np.float32))
                     channels.append(np.array(im.resize((new_w, new_h), resample=Image.Resampling.BILINEAR)))
                 arr = np.stack(channels, axis=-1)
+            has_data = np.array(Image.fromarray(has_data).resize((new_w, new_h), resample=Image.Resampling.BILINEAR))
+
+        missing = has_data < 128
+        # 8-bit pictures are stretched, so there 0 can be an ordinary dark value, even the slick itself.
+        if nodata_val is None and arr.dtype != np.uint8:
+            missing |= _empty_border(arr)
+        # Beyond this the model changed its verdict on a real oil scene.
+        if missing.mean() > 0.5:
+            raise UnsupportedImageFormat("More than half of the image has no data. Crop it to the area with data and upload it again.")
+        if missing.any():
+            _fill_with_typical_sea(arr, missing)
+            # Single missing pixels are simply filled in. Around larger gaps, 4 px covers the speckle filter's reach.
+            gaps = ndi.binary_dilation(ndi.binary_opening(missing, np.ones((3, 3))), iterations=4)
+            analysed_mask = ~gaps if gaps.any() else None
+        else:
+            missing = None
 
         if arr.ndim == 3 and arr.shape[-1] >= 3:
-            _refuse_colour(np.nan_to_num(arr[..., :3], nan=0.0, posinf=0.0, neginf=0.0))
+            _refuse_colour(arr[..., :3])
         arr = np.nan_to_num(arr.astype(np.float32), nan=0.0, posinf=0.0, neginf=0.0)
 
     elif ext in (".png", ".jpg", ".jpeg", ".webp"):
@@ -379,15 +434,15 @@ def load_real_scene(
         if channels == 2:
             is_dual_pol = True
             vv_raw, vh_raw = arr[..., 0], arr[..., 1]
-            vv = _normalize_band(vv_raw)
-            vh = _normalize_band(vh_raw)
+            vv = _normalize_band(vv_raw, missing)
+            vh = _normalize_band(vh_raw, missing)
             single_band = vv
         elif channels in (3, 4):
-            single_band = _normalize_band(arr[..., :3].mean(axis=-1))
+            single_band = _normalize_band(arr[..., :3].mean(axis=-1), missing)
         else:
             raise UnsupportedImageFormat(f"Unsupported raster band count ({channels}). Expected single-band, 2-band dual-pol, or 3/4-band RGB(A).")
     elif arr.ndim == 2:
-        single_band = _normalize_band(arr)
+        single_band = _normalize_band(arr, missing)
     else:
         raise UnsupportedImageFormat(f"Unsupported image array shape {arr.shape}; expected 2D or 3D array.")
 
@@ -428,5 +483,6 @@ def load_real_scene(
         geolocation_source=geolocation_source,
         geotiff_metadata=geotiff_meta_dict,
         is_flat_scene=is_flat_scene,
+        analysed_mask=analysed_mask,
         raw_dynamic_range=raw_dynamic_range,
     )
