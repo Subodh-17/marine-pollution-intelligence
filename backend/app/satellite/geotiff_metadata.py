@@ -31,15 +31,13 @@ GeoKey/EPSG database and it does not reproject. Concretely:
   - Geographic CRS (GTModelTypeGeoKey == 2), e.g. EPSG:4326 - SUPPORTED.
     Tie point / pixel scale values are already in degrees, so they are used
     directly as the scene's real lat/lon affine transform.
-  - Projected CRS (GTModelTypeGeoKey == 1), e.g. a UTM zone - the CRS and
-    its EPSG code (when present) ARE reported, but the tie point coordinates
-    are in projected easting/northing metres, not lat/lon, and converting
-    them correctly requires a real projection library (pyproj/PROJ), which
-    is not installed in this build. Rather than silently mis-project (e.g.
-    treating easting/northing numbers as if they were lon/lat), this is
-    reported as `available=False` with an explicit `reason`, and the caller
-    falls back to the assumed-coordinate path, exactly like a file with no
-    geo tags at all.
+  - WGS 84 UTM (EPSG:32601-32660 and 32701-32760) - SUPPORTED, converted
+    exactly by app/satellite/utm.py.
+  - Any other projected CRS (GTModelTypeGeoKey == 1) - the CRS and its EPSG
+    code (when present) ARE reported, but converting it needs a projection
+    library (pyproj/PROJ), which is not installed. It is reported as
+    `available=False` with an explicit `reason`, exactly like a file with
+    no geo tags at all.
   - Rotated or skewed grids, several tie points, and pixel sizes that are zero
     or run off the globe: also `available=False`. The rest of the app only
     knows straight north-up grids and would put the slick in the wrong place.
@@ -58,6 +56,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from typing import Any
+
+from app.satellite.utm import UtmGeoTransform, is_utm
 
 try:
     import tifffile
@@ -96,6 +96,7 @@ class GeoTiffMetadata:
     pixel_size_deg_lat: float | None = None   # signed: negative = north-up (row increases southward)
     pixel_size_deg_lon: float | None = None
     raw_tags_found: list[str] = field(default_factory=list)
+    utm: UtmGeoTransform | None = None  # the exact grid of a UTM file, whose pixels have no fixed size in degrees
 
     def to_dict(self) -> dict:
         return {
@@ -221,11 +222,11 @@ def _parse_geotiff_tags(tf: Any) -> GeoTiffMetadata:
         return _unavailable("Affine transform tags parsed but contain non-finite values.", found,
                              crs_kind, crs_epsg)
 
-    if crs_kind == "projected":
+    if crs_kind == "projected" and not is_utm(crs_epsg):
         return _unavailable(
             "The file uses a projected coordinate system"
             + (f" (EPSG:{crs_epsg})" if crs_epsg else "")
-            + ", which this app cannot convert. Export it in latitude/longitude (EPSG:4326) to get a location.",
+            + ", which this app cannot convert. Export it in latitude/longitude (EPSG:4326) or UTM (WGS 84) to get a location.",
             found, crs_kind, crs_epsg,
         )
     if crs_kind is None:
@@ -234,6 +235,32 @@ def _parse_geotiff_tags(tf: Any) -> GeoTiffMetadata:
             "GTModelTypeGeoKey within it) was present, so the coordinate system - and "
             "therefore whether these numbers are really degrees - could not be confirmed.",
             found, crs_kind, crs_epsg,
+        )
+
+    # Less than one pixel of drift across the whole image is only rounding.
+    if abs(skew_lon) * rows > abs(px_lon) or abs(skew_lat) * cols > abs(px_lat):
+        return _unavailable(
+            "The image is rotated or skewed on the map, which this app cannot place. "
+            "Export it as a north-up image in latitude/longitude (EPSG:4326).", found, crs_kind, crs_epsg,
+        )
+
+    if crs_kind == "projected":
+        grid = UtmGeoTransform(crs_epsg, float(origin_lon), float(origin_lat), float(px_lon), float(px_lat))
+        eastings = (origin_lon, origin_lon + cols * px_lon)
+        northings = [y - (10_000_000 if crs_epsg > 32700 else 0) for y in (origin_lat, origin_lat + rows * px_lat)]
+        # The ranges UTM can hold; the smallest pixel size also catches degrees labelled as UTM.
+        if not (
+            all(0.1 <= size <= 100_000 for size in grid.pixel_size_m())
+            and all(0 <= x <= 1_000_000 for x in eastings) and all(abs(y) <= 9_400_000 for y in northings)
+            and all(abs(grid.pixel_to_latlon(r, c)[1]) <= 180 for r in (0, rows) for c in (0, cols))
+        ):
+            return _unavailable(
+                f"The position in the file does not fit its UTM zone (EPSG:{crs_epsg}).", found, crs_kind, crs_epsg,
+            )
+        lat, lon = grid.pixel_to_latlon(0, 0)
+        return GeoTiffMetadata(
+            available=True, crs_kind=crs_kind, crs_epsg=crs_epsg, origin_lat=lat, origin_lon=lon,
+            raw_tags_found=found, utm=grid,
         )
 
     # crs_kind == "geographic": tie point / pixel scale values are
@@ -246,12 +273,6 @@ def _parse_geotiff_tags(tf: Any) -> GeoTiffMetadata:
             f"CRS is geographic but the parsed origin ({origin_lat}, {origin_lon}) is out of "
             "valid lat/lon range - treating as corrupt rather than trusting it.",
             found, crs_kind, crs_epsg,
-        )
-    # Less than one pixel of drift across the whole image is only rounding.
-    if abs(skew_lon) * rows > abs(px_lon) or abs(skew_lat) * cols > abs(px_lat):
-        return _unavailable(
-            "The image is rotated or skewed on the map, which this app cannot place. "
-            "Export it as a north-up image in latitude/longitude (EPSG:4326).", found, crs_kind, crs_epsg,
         )
     if px_lon == 0 or px_lat == 0 or abs(origin_lat + rows * px_lat) > 90.0 or abs(cols * px_lon) > 360.0:
         return _unavailable(

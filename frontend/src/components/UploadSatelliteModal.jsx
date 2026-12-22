@@ -42,7 +42,7 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
           Upload a GeoTIFF or PNG SAR-like image. This runs the same detection → geometry → drift
           pipeline as the demo, on your actual image instead of the synthetic scene. No vessels are
           ranked, because no real AIS data is connected for uploaded scenes. Embedded geographic
-          GeoTIFF metadata is used when available. Without a latitude/longitude position (EPSG:4326) in the file,
+          GeoTIFF metadata is used when available. Without a latitude/longitude (EPSG:4326) or UTM (WGS 84) position in the file,
           as in the samples below, you get the oil check but no area in km², coordinates or drift.
         </p>
 

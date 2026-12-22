@@ -16,6 +16,7 @@ import numpy as np
 from app.satellite import geometry_utils as gu
 
 from app.satellite.synthetic import SceneGeoTransform
+from app.satellite.utm import UtmGeoTransform
 
 
 @dataclass
@@ -48,17 +49,10 @@ class SlickGeometry:
         )
 
 
-def _pixel_area_km2(gt: SceneGeoTransform) -> float:
-    # meters per pixel, approx via degree->m conversion at origin latitude
-    lat_m = abs(gt.pixel_size_deg_lat) * 111_320.0
-    lon_m = abs(gt.pixel_size_deg_lon) * 111_320.0 * np.cos(np.deg2rad(gt.origin_lat))
-    return (lat_m * lon_m) / 1e6
-
-
 def characterize_slick(
     mask: np.ndarray,
     confidence: float,
-    gt: SceneGeoTransform,
+    gt: SceneGeoTransform | UtmGeoTransform,
     min_area_px: int = 10,
     min_component_px: int = 3,
 ) -> SlickGeometry | None:
@@ -96,12 +90,10 @@ def characterize_slick(
     # Primary (largest) component
     r = max(valid_props, key=lambda p: p.area)
 
-    px_area_km2 = _pixel_area_km2(gt)
-    total_area_km2 = valid_area_px * px_area_km2
+    lat_m_per_px, lon_m_per_px = gt.pixel_size_m()
+    total_area_km2 = valid_area_px * ((lat_m_per_px * lon_m_per_px) / 1e6)
 
-    # approximate meters-per-pixel along each axis for length/width/perimeter
-    lat_m_per_px = abs(gt.pixel_size_deg_lat) * 111_320.0
-    lon_m_per_px = abs(gt.pixel_size_deg_lon) * 111_320.0 * np.cos(np.deg2rad(gt.origin_lat))
+    # approximate meters-per-pixel for length/width/perimeter
     m_per_px = (lat_m_per_px + lon_m_per_px) / 2.0  # scene is near-square pixels by construction
 
     # Length and width from primary component

@@ -884,6 +884,8 @@ def run_investigation(
     if location_unknown:
         geometry = geometry.without_location()
         det.notes.append(location_note)
+    elif geometry is not None and (geotiff_metadata_info or {}).get("crs_kind") == "projected":
+        det.notes.append("On the map, the satellite picture is drawn upright and is slightly off towards its corners. The slick outline is in its true place.")
     log("Slick geometry calculated")
     env = None
     env_error_message = None
@@ -1174,11 +1176,12 @@ def run_investigation(
         }
 
     h, w = image.shape
-    top_left = gt.pixel_to_latlon(0, 0)
-    bottom_right = gt.pixel_to_latlon(h, w)
+    # shortcut: the map can only draw the picture upright, so a UTM scene's backdrop (not the slick outline)
+    # is slightly off towards its corners; warp the picture if that ever matters.
+    (nw, ne), (sw, se) = [[gt.pixel_to_latlon(row, col) for col in (0, w)] for row in (0, h)]
     scene_bounds = {
-        "north": top_left[0], "west": top_left[1],
-        "south": bottom_right[0], "east": bottom_right[1],
+        "north": (nw[0] + ne[0]) / 2, "west": (nw[1] + sw[1]) / 2,
+        "south": (sw[0] + se[0]) / 2, "east": (ne[1] + se[1]) / 2,
     } if not geolocation_is_assumed else None
 
     orig_png = render_grayscale_bytes(image)

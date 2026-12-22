@@ -4,4 +4,4 @@ export const isLocationUnknown = (investigation) => investigation?.drift?.drift_
 
 export const LOCATION_UNKNOWN_TEXT =
   'Location unknown: this file has no usable map position, so area in km², coordinates, drift and age are not given. ' +
-  'Upload a GeoTIFF in latitude/longitude (EPSG:4326) to get them.'
+  'Upload a GeoTIFF in latitude/longitude (EPSG:4326) or UTM (WGS 84) to get them.'

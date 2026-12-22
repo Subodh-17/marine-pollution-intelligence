@@ -29,7 +29,7 @@ def _scale_and_tie(size, x, y):
 
 
 LATLON = [*_scale_and_tie(0.0002, 71.0, 45.0), _keys(2, 4326)]
-UTM = [*_scale_and_tie(10.0, 500000.0, 1400000.0), _keys(1, 32643)]
+MERCATOR = [*_scale_and_tie(10.0, 500000.0, 1400000.0), _keys(1, 3857)]
 
 
 def _write(path, tags, arr=None):
@@ -50,7 +50,7 @@ def _upload(path):
     return client, r.json()
 
 
-@pytest.fixture(params=[[], UTM], ids=["no position", "UTM"])
+@pytest.fixture(params=[[], MERCATOR], ids=["no position", "Web Mercator"])
 def unlocated(request, tmp_path, monkeypatch):
     def no_weather(*args, **kwargs):
         raise AssertionError("weather must not be looked up at a made-up position")
@@ -100,9 +100,9 @@ def test_reports_and_exports_explain_the_unknown_location(unlocated):
 
 
 def test_projected_file_says_how_to_get_a_location(tmp_path):
-    _, body = _upload(_write(tmp_path / "scene.tif", UTM))
+    _, body = _upload(_write(tmp_path / "scene.tif", MERCATOR))
     note = " ".join(body["satellite"]["detection_notes"])
-    assert "EPSG:32643" in note and "EPSG:4326" in note
+    assert "EPSG:3857" in note and "EPSG:4326" in note
 
 
 def test_located_slick_keeps_its_true_area_and_position(tmp_path):

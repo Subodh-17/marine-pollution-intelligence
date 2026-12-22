@@ -22,10 +22,10 @@ reads the embedded ModelPixelScaleTag/ModelTiepointTag (or
 ModelTransformationTag) + GeoKeyDirectoryTag without a GDAL/rasterio
 dependency (consistent with this project's Windows-compatibility stance -
 see ARCHITECTURE.md). When those tags are present, describe a geographic
-(lat/lon) CRS, and parse cleanly, the REAL embedded transform is used and
+(lat/lon) or WGS 84 UTM CRS, and parse cleanly, the REAL embedded transform is used and
 `geolocation_is_assumed=False` / `geolocation_source="embedded_geotiff_metadata"`.
 
-If the file has no embedded geolocation, an unsupported/projected CRS, or
+If the file has no embedded geolocation, an unsupported projected CRS, or
 corrupt geo tags (see geotiff_metadata.py for the exact cases), this falls
 back to the pre-existing behavior: a caller-supplied approximate scene-center
 lat/lon and pixel size are used to build a `SceneGeoTransform`, and the
@@ -42,13 +42,14 @@ import math
 import os
 import struct
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from scipy import ndimage as ndi
 
 from app.config import get_settings
 from app.satellite.synthetic import SceneGeoTransform
+from app.satellite.utm import UtmGeoTransform
 from app.satellite.geotiff_metadata import read_geotiff_metadata
 
 try:
@@ -209,7 +210,7 @@ PREPROCESSING_VERSION = "sar_percentile_1_99_minmax_v1"
 @dataclass
 class RealSceneLoadResult:
     image: np.ndarray            # single-band float32 [0,1]-ish, for the classical detector
-    geotransform: SceneGeoTransform
+    geotransform: SceneGeoTransform | UtmGeoTransform
     is_dual_pol: bool
     vv: np.ndarray | None        # present only if is_dual_pol
     vh: np.ndarray | None        # present only if is_dual_pol
@@ -451,7 +452,10 @@ def load_real_scene(
     scale_y = height / float(orig_h)
     scale_x = width / float(orig_w)
 
-    if real_geo is not None and real_geo.available:
+    if real_geo is not None and real_geo.utm is not None:
+        gt = replace(real_geo.utm, pixel_m_x=real_geo.utm.pixel_m_x / scale_x, pixel_m_y=real_geo.utm.pixel_m_y / scale_y)
+        geolocation_source = "embedded_geotiff_metadata"
+    elif real_geo is not None and real_geo.available:
         real_geo.pixel_size_deg_lat = real_geo.pixel_size_deg_lat / scale_y
         real_geo.pixel_size_deg_lon = real_geo.pixel_size_deg_lon / scale_x
         gt = SceneGeoTransform(
