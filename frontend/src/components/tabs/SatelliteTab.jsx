@@ -60,7 +60,7 @@ export default function SatelliteTab({ investigation }) {
     },
     UNCERTAIN: {
       badge: 'Uncertain', modifier: 'uncertain',
-      note: `The classifier\u2019s top prediction fell below the confidence threshold required to call it Oil, No-Oil, or Lookalike (see the probabilities below). Treat this scene\u2019s oil status as unresolved rather than assuming either outcome.`,
+      note: `The classifier\u2019s top prediction fell below the confidence threshold required to call it Oil, No-Oil, or Lookalike (see the scores below). Treat this scene\u2019s oil status as unresolved rather than assuming either outcome.`,
     },
   }
   const CLASSICAL_SCENE_CLASSIFICATION_COPY = {
@@ -123,7 +123,7 @@ export default function SatelliteTab({ investigation }) {
           <>
             <span className="provenance-banner__type-tag">HEURISTIC SCORE</span>
             <span className="provenance-banner__note">
-              Classical SAR morphological and backscatter heuristics produced this candidate evaluation. Values are heuristic plausibility scores (0–100%), not calibrated statistical probabilities.
+              Classical SAR morphological and backscatter heuristics produced this candidate evaluation. Values are heuristic plausibility scores (0–100%), not the chance that it is right.
             </span>
           </>
         )}
@@ -387,7 +387,7 @@ export default function SatelliteTab({ investigation }) {
               <table className="geometry-table">
                 <tbody>
                   <tr><td>{confidencePresentation.tableLabel} <span className="caveat-inline">{confidenceInlineLabel}</span></td><td>{(sat.confidence * 100).toFixed(1)}%</td></tr>
-                  <tr><td>Slick Area</td><td>{locationUnknown ? `${geo.area_px} pixels (location unknown)` : `${geo.area_km2} km² (${geo.area_px} pixels)`}</td></tr>
+                  <tr><td>Slick Area {isMlReal && <span className="caveat-inline">(usually an underestimate)</span>}</td><td>{locationUnknown ? `${geo.area_px} pixels (location unknown)` : `${geo.area_km2} km² (${geo.area_px} pixels)`}</td></tr>
                   <tr><td>Size Quartile</td><td>{geo.slick_quartile ? geo.slick_quartile.toUpperCase() : 'CALCULATED'}</td></tr>
                   {!locationUnknown && <tr><td>Perimeter</td><td>{geo.perimeter_km} km</td></tr>}
                   {!locationUnknown && <tr><td>Length / Width</td><td>{geo.length_km} km / {geo.width_km} km</td></tr>}
@@ -436,7 +436,7 @@ export default function SatelliteTab({ investigation }) {
               <tr><td>Sensor Source</td><td>{formatSourceLabel(sat.source)}</td></tr>
               <tr><td>Image Taken</td><td>{formatImageTime(sat)}</td></tr>
               <tr><td>Geolocation Tag</td><td>{sat.geolocation_source} {sat.geolocation_is_assumed ? '(Assumed Anchor)' : '(Embedded GeoTIFF Tags)'}</td></tr>
-              <tr><td>Detector Active / Confidence Kind</td><td>{sat.detector_used || sat.method || 'auto'} &middot; {sat.confidence_kind || (isClassical || isFallback ? 'heuristic_plausibility' : 'uncalibrated_softmax')}</td></tr>
+              <tr><td>Detector Active / Score Type</td><td>{sat.detector_used || sat.method || 'auto'} &middot; {isClassical || isFallback ? 'Heuristic score' : 'Model score'}</td></tr>
               <tr><td>Detector Version</td><td>{sat.detector_version}</td></tr>
               <tr><td>Attribution Safety Status</td><td style={{ color: gating.gated ? 'var(--signal-amber)' : 'var(--signal-green)' }}>{gating.status || 'UNCHECKED'}</td></tr>
             </tbody>

@@ -846,20 +846,20 @@ def run_investigation(
                         conf_pct = ml_det.scene_classification["confidence"] * 100
                         if status == "NO_OIL":
                             ml_notes.append(
-                                f"ML scene classifier predicts No-Oil ({conf_pct:.1f}% confidence). Even if a "
+                                f"ML scene classifier predicts No-Oil (model score {conf_pct:.1f}%). Even if a "
                                 "segmentation mask is shown below, this scene is NOT classified as containing "
                                 "oil - do not present this as a confirmed or likely spill."
                             )
                         elif status == "LOOKALIKE":
                             ml_notes.append(
-                                f"ML scene classifier predicts Lookalike ({conf_pct:.1f}% confidence) - a SAR dark "
+                                f"ML scene classifier predicts Lookalike (model score {conf_pct:.1f}%) - a SAR dark "
                                 "region resembling oil but attributable to another cause (e.g. low-wind area, ship "
                                 "wake, natural slick, rain). Even if a segmentation mask is shown below, this "
                                 "is NOT a confirmed or likely oil detection - it is an uncertain SAR anomaly."
                             )
                         else:
                             ml_notes.append(
-                                f"ML classifier confidence ({conf_pct:.1f}%, predicted {label}) is below the "
+                                f"ML classifier score ({conf_pct:.1f}%, predicted {label}) is below the "
                                 "configured fallback threshold for treating any class prediction as reliable - "
                                 "insufficient confidence to classify this scene as oil, no-oil, or lookalike."
                             )
@@ -1397,12 +1397,12 @@ def run_investigation(
             "detection_method": {
                 "CLASSICAL_DARK_SPOT": (
                     "Classical SAR Detection (hybrid dark-spot thresholding + morphology + "
-                    "texture-based false-positive filtering; heuristic confidence, not a "
-                    "calibrated statistical probability)"
+                    "texture-based false-positive filtering; heuristic score, not the "
+                    "chance that it is right)"
                 ),
                 "ML_PROTOTYPE_SYNTHETIC_TRAINED": (
                     "ML prototype (PyTorch CNN + U-Net, synthetic-trained - see app/ml/README_ML_STATUS.md; "
-                    "uncalibrated softmax confidence, not a validated detector)"
+                    "model score is not the chance that it is right; not a validated detector)"
                 ),
                 "ML_REAL_ZENODO_TRAINED": (
                     "ML model (PyTorch SpillUNet, trained on the real Zenodo Sentinel-1 SAR Oil Spill "

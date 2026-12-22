@@ -496,30 +496,30 @@ export default function DashboardTab({
           </div>
 
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
-            Evaluation across 450 held-out Sentinel-1 Part III scenes. Distinguishes honest pixel-pooled metrics from unweighted scene means.
+            Evaluation across 450 held-out Sentinel-1 Part III scenes. &ldquo;Whole app&rdquo; is what an upload gets; the other figures test each model alone and are higher.
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', background: 'var(--bg-inset)', borderRadius: '4px' }}>
-              <span>Classifier AUROC (Oil vs Rest):</span>
+              <span>Classifier alone, AUROC (Oil vs Rest):</span>
               <strong style={{ color: 'var(--signal-cyan)', fontFamily: 'var(--font-mono)' }}>
                 {honestMetrics.classifier_metrics?.auroc != null ? honestMetrics.classifier_metrics.auroc : 'Unavailable'}
               </strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', background: 'var(--bg-inset)', borderRadius: '4px' }}>
-              <span>Oil False Alarm Rate:</span>
+              <span>Whole app, scenes without oil called oil:</span>
               <strong style={{ color: 'var(--signal-green)', fontFamily: 'var(--font-mono)' }}>
-                {honestMetrics.classifier_metrics?.false_alarm_rate != null ? `${(honestMetrics.classifier_metrics.false_alarm_rate * 100).toFixed(1)}%` : 'Unavailable'}
+                {honestMetrics.full_pipeline ? `${(honestMetrics.full_pipeline.false_alarm_rate * 100).toFixed(1)}%` : 'Unavailable'}
               </strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', background: 'var(--bg-inset)', borderRadius: '4px' }}>
-              <span>Pixel-Pooled Recall (Honest):</span>
+              <span>Whole app, share of oil area found:</span>
               <strong style={{ color: 'var(--signal-amber)', fontFamily: 'var(--font-mono)' }}>
-                {honestMetrics.pixel_pooled?.recall != null ? `${(honestMetrics.pixel_pooled.recall * 100).toFixed(1)}%` : 'Unavailable'}
+                {honestMetrics.full_pipeline ? `${(honestMetrics.full_pipeline.oil_pixel_recall * 100).toFixed(1)}%` : 'Unavailable'}
               </strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', background: 'var(--bg-inset)', borderRadius: '4px' }}>
-              <span>Oil-Scene Macro Recall:</span>
+              <span>Segmenter alone, average recall per oil scene:</span>
               <strong style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>
                 {honestMetrics.oil_scene_macro?.recall != null ? `${(honestMetrics.oil_scene_macro.recall * 100).toFixed(1)}%` : 'Unavailable'}
               </strong>

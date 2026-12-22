@@ -41,7 +41,7 @@ describe('SatelliteTab scene classification banner (Part 6, Lookalike safety)', 
   it('shows a distinct "Oil" badge for LIKELY_OIL, with its confidence and per-class probabilities', () => {
     render(<SatelliteTab investigation={withSceneClassification('LIKELY_OIL')} />)
     expect(screen.getByText('Oil')).toBeInTheDocument()
-    expect(screen.getByText('87.0% confidence')).toBeInTheDocument()
+    expect(screen.getByText('Model score 87.0%')).toBeInTheDocument()
     expect(screen.getByText(/Oil: 87\.0%/)).toBeInTheDocument()
     expect(screen.getByText(/No-Oil: 8\.0%/)).toBeInTheDocument()
     expect(screen.getByText(/Lookalike: 5\.0%/)).toBeInTheDocument()

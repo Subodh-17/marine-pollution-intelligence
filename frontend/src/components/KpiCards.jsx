@@ -1,4 +1,4 @@
-import { getConfidencePresentation } from '../lib/detectorProvenance'
+import { DETECTOR_PROVENANCE, getConfidencePresentation } from '../lib/detectorProvenance'
 import { isTimeUnknown } from '../lib/imageTime'
 import { isLocationUnknown } from '../lib/location'
 
@@ -18,6 +18,7 @@ export default function KpiCards({ investigation }) {
   const origin = investigation.drift.probable_origin
   const top = investigation.candidates[0]
   const provenanceInfo = getConfidencePresentation(investigation.satellite)
+  const areaNote = investigation.satellite.detector_provenance === DETECTOR_PROVENANCE.ML_REAL ? ' · usually an underestimate' : ''
   const locationUnknown = isLocationUnknown(investigation)
   const unknown = locationUnknown ? 'Location unknown' : isTimeUnknown(investigation) ? 'Image time unknown' : null
 
@@ -38,7 +39,7 @@ export default function KpiCards({ investigation }) {
       <Card
         label={provenanceInfo.kpiLabel}
         value={`${(investigation.satellite.confidence * 100).toFixed(1)}`}
-        unit="% conf."
+        unit="%"
         sub={provenanceInfo.kpiSub}
         accent={provenanceInfo.kpiAccent}
       />
@@ -46,7 +47,7 @@ export default function KpiCards({ investigation }) {
         label="Spill area"
         value={geo && !locationUnknown ? geo.area_km2 : '—'}
         unit={locationUnknown ? '' : 'km²'}
-        sub={locationUnknown ? 'Location unknown' : geo ? `${geo.length_km} × ${geo.width_km} km` : ''}
+        sub={locationUnknown ? 'Location unknown' : geo ? `${geo.length_km} × ${geo.width_km} km${areaNote}` : ''}
         accent="var(--signal-cyan)"
       />
       <Card

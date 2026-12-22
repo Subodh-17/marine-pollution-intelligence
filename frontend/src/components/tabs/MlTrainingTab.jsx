@@ -378,7 +378,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                   <div className="kpi-card__sub">
                     {isClassifier
                       ? (activeHistory?.reported_test_accuracy != null || metrics?.classifier_metrics?.accuracy != null
-                        ? 'Held-out evaluation split'
+                        ? 'Model alone, held-out scenes'
                         : 'Evaluation accuracy unavailable')
                       : (metrics?.oil_scene_macro?.iou != null ? 'Macro oil scenes' : 'Evaluation IoU unavailable')}
                   </div>
@@ -397,7 +397,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                 </div>
                 {isClassifier ? (
                   <div>
-                    <strong>Generalization Note:</strong> Validation metrics track checkpoint selection during training, whereas held-out accuracy (when reported from an evaluation run) measures untouched Part III scenes.
+                    <strong>Generalization Note:</strong> Validation metrics track checkpoint selection during training, whereas held-out accuracy (when reported from an evaluation run) measures the classifier alone on held-out Part III scenes.
                   </div>
                 ) : (
                   <div>
@@ -541,6 +541,27 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
             </div>
           ) : metrics && metrics.metrics_available ? (
             <>
+              <div style={{ marginBottom: 'var(--sp-4)', background: 'var(--bg-inset)', padding: '12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-hairline)' }}>
+                <h3 style={{ fontSize: '13px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 8px 0' }}>
+                  Whole App Accuracy
+                </h3>
+                {metrics.full_pipeline ? (
+                  <>
+                    <div className="ml-metric-grid" style={{ marginBottom: '8px' }}>
+                      <div className="kpi-card"><div className="kpi-card__label">Right Verdict</div><div className="kpi-card__value">{fmtPct(metrics.full_pipeline.accuracy)}</div><div className="kpi-card__sub">of {metrics.full_pipeline.num_scenes} held-out scenes</div></div>
+                      <div className="kpi-card"><div className="kpi-card__label">Oil Precision / Recall</div><div className="kpi-card__value">{fmtPct(metrics.full_pipeline.oil_precision)}</div><div className="kpi-card__sub">recall {fmtPct(metrics.full_pipeline.oil_recall)}</div></div>
+                      <div className="kpi-card"><div className="kpi-card__label">False Oil Alarms</div><div className="kpi-card__value">{fmtPct(metrics.full_pipeline.false_alarm_rate)}</div><div className="kpi-card__sub">{metrics.full_pipeline.non_oil_called_oil} of {metrics.full_pipeline.non_oil_scenes} scenes without oil</div></div>
+                      <div className="kpi-card"><div className="kpi-card__label">Oil Area Found</div><div className="kpi-card__value">{fmtPct(metrics.full_pipeline.oil_pixel_recall)}</div><div className="kpi-card__sub">of all oil pixels</div></div>
+                    </div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                      What users get from an upload, measured {metrics.full_pipeline.measured_on} on revision {metrics.full_pipeline.code_revision.slice(0, 7)}. The figures below test each model alone and are higher. {metrics.full_pipeline.caveats.join(' ')}
+                    </div>
+                  </>
+                ) : (
+                  <p className="caveat-note">Not measured for the loaded model files. The figures below test each model alone; the whole app is usually less accurate.</p>
+                )}
+              </div>
+
               {/* Honest Metric Hierarchy (Audit §1) */}
               <div style={{ marginBottom: 'var(--sp-4)' }}>
                 <h3 style={{ fontSize: '13px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 8px 0' }}>
@@ -591,10 +612,10 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                 </div>
               </div>
 
-              {/* SceneClassifierV2 Performance Card (Audit §1 & §4) */}
+              {/* SceneClassifierV2 on its own; the whole app is less accurate (card above) */}
               <div style={{ marginBottom: 'var(--sp-4)', background: 'var(--bg-inset)', padding: '12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-hairline)' }}>
                 <h3 style={{ fontSize: '13px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 8px 0' }}>
-                  SceneClassifierV2 Performance
+                  SceneClassifierV2 alone (256 × 256 input)
                 </h3>
                 <div className="ml-metric-grid" style={{ marginBottom: '8px' }}>
                   <div className="kpi-card"><div className="kpi-card__label">AUROC (Oil vs Rest)</div><div className="kpi-card__value" style={{ color: 'var(--signal-green)' }}>{fmtNum(metrics.classifier_metrics?.auroc, 3)}</div></div>

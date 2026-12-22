@@ -163,5 +163,5 @@ class TestDetectorCalibrationIntegration:
             assert sc["calibrated_confidence"] is not None
             assert sc["calibration_method"] == "temperature_scaling"
             assert sc["score_type"] == "probability"
-            assert sc["score_type_label"] == "Model probability"
+            assert sc["score_type_label"] == "Model score"
             assert np.isclose(sc["confidence"], sc["calibrated_confidence"])

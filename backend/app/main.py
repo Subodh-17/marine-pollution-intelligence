@@ -770,6 +770,7 @@ def command_center(current_user: str = Depends(get_current_user)):
         "pixel_pooled": metrics.get("pixel_pooled"),
         "oil_scene_macro": metrics.get("oil_scene_macro"),
         "classifier_metrics": metrics.get("classifier_metrics"),
+        "full_pipeline": metrics.get("full_pipeline"),
         "slick_size_quartiles": metrics.get("slick_size_quartiles"),
     }
     if not honest_metrics.get("pixel_pooled"):
@@ -783,6 +784,7 @@ def command_center(current_user: str = Depends(get_current_user)):
                     "pixel_pooled": rep.get("pixel_pooled"),
                     "oil_scene_macro": rep.get("oil_scene_macro"),
                     "classifier_metrics": honest_metrics.get("classifier_metrics") or rep.get("classifier_metrics"),
+                    "full_pipeline": honest_metrics["full_pipeline"],
                     "slick_size_quartiles": rep.get("slick_size_quartiles"),
                     "benchmark_source": "held_out_450_scene_test_split",
                 }
@@ -1425,6 +1427,9 @@ async def upload_satellite_image(
     (`calibrated_probability` / `probability` / `mean_mask_probability` /
     `heuristic_score`), and `satellite.canonical_verdict` (`Oil` / `No-Oil` /
     `Lookalike` / `Uncertain`; `No Oil` and `No-Oil` normalize identically).
+    `calibrated_probability` only means the score was temperature-scaled: it is
+    a model score, not the chance of being right. See
+    `scene_classification.score_reliability` for how often it was right.
     """
     s = get_settings()
     eff_allow_fallback = (detector != "ml") if allow_fallback is None else bool(allow_fallback)

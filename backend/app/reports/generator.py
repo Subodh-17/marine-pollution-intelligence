@@ -23,26 +23,23 @@ def _fmt_pt(p: dict) -> str:
 # model itself produced it.
 _CONFIDENCE_WORDING = {
     "CLASSICAL_DARK_SPOT": "heuristic score",
-    "ML_PROTOTYPE_SYNTHETIC_TRAINED": "uncalibrated prototype softmax score",
-    "ML_REAL_ZENODO_TRAINED": "real-data-trained model softmax score",
+    "ML_PROTOTYPE_SYNTHETIC_TRAINED": "model score",
+    "ML_REAL_ZENODO_TRAINED": "model score",
     "CLASSICAL_DARK_SPOT_ML_FALLBACK": "heuristic classical score (ML fallback)",
 }
 _CONFIDENCE_WORDING_LONG = {
     "CLASSICAL_DARK_SPOT": (
         "heuristic detection confidence — a 0–100% plausibility index (elongation, texture, "
-        "solidity, size) from the classical dark-spot detector, not a calibrated statistical "
-        "probability"
+        "solidity, size) from the classical dark-spot detector, not the chance "
+        "that it is right"
     ),
     "ML_PROTOTYPE_SYNTHETIC_TRAINED": (
-        "the ML prototype classifier's own raw, uncalibrated softmax score — not a calibrated "
-        "statistical probability, and the model is not validated on real Sentinel-1 data "
-        "(see Model Card)"
+        "model score — the prototype classifier's own output, not the chance that it is right, "
+        "and the model is not validated on real Sentinel-1 data (see Model Card)"
     ),
     "ML_REAL_ZENODO_TRAINED": (
-        "the real-data-trained model's own softmax score — trained on the real Zenodo Sentinel-1 "
-        "SAR Oil Spill Dataset, but still not a calibrated statistical probability; see the "
-        "evaluation report referenced below for held-out test-set metrics before treating this "
-        "as validated for a new deployment context (see Model Card §6b)"
+        "model score — the classifier's own output, not the chance that it is right; the model was "
+        "trained on the real Zenodo Sentinel-1 SAR Oil Spill Dataset (see Model Card §6b)"
     ),
     "CLASSICAL_DARK_SPOT_ML_FALLBACK": (
         "heuristic classical detection confidence — ML detection was requested but did not "
@@ -59,8 +56,8 @@ def _confidence_wording(detector_provenance: str) -> str:
 def _confidence_wording_long(detector_provenance: str) -> str:
     return _CONFIDENCE_WORDING_LONG.get(
         detector_provenance,
-        "heuristic detection confidence — a 0–100% plausibility index, not a calibrated "
-        "statistical probability",
+        "heuristic detection confidence — a 0–100% plausibility index, not the chance "
+        "that it is right",
     )
 
 
@@ -109,8 +106,8 @@ def generate_markdown_report(inv: Investigation) -> str:
         }.get(verdict, verdict)
         lines.append(
             f"> **Scene classification verdict: {verdict_wording}** "
-            f"(classifier: {scene_classification['label']}, {scene_classification['confidence']*100:.1f}% "
-            f"confidence). This applies regardless of whether a segmentation mask is shown below - a "
+            f"(classifier: {scene_classification['label']}, {_confidence_wording(detector_provenance)} "
+            f"{scene_classification['confidence']*100:.1f}%). This applies regardless of whether a segmentation mask is shown below - a "
             f"segmentation mask being present does NOT override this verdict."
         )
     if sat.get("geometry"):
@@ -158,12 +155,14 @@ def generate_markdown_report(inv: Investigation) -> str:
     if scene_classification:
         lines.append(
             f"Scene classification: **{scene_classification['label']}** "
-            f"({scene_classification['confidence']*100:.1f}% confidence) -> "
+            f"({_confidence_wording(detector_provenance)} {scene_classification['confidence']*100:.1f}%) -> "
             f"**{scene_classification['oil_status']}**  \n"
-            f"Class probabilities: " + ", ".join(
+            f"Class scores: " + ", ".join(
                 f"{k} {v*100:.1f}%" for k, v in scene_classification["probabilities"].items()
             )
         )
+        if scene_classification.get("score_reliability"):
+            lines.append(f"\nHow reliable is this score? {scene_classification['score_reliability']}")
 
     model_info = sat.get("model_provenance_info")
     if model_info:
@@ -186,8 +185,8 @@ def generate_markdown_report(inv: Investigation) -> str:
             "- Evaluation status: "
             + (
                 "trained on real data - see this checkpoint's own `evaluation_report.json`/`.md` "
-                "(app/ml/evaluate_real.py output) for held-out test-set metrics; none are restated "
-                "here to avoid this report going stale relative to that file."
+                "(app/ml/evaluate_real.py output) for held-out metrics of the model alone; the accuracy "
+                "of the whole app, where it has been measured, is under the limitations below."
                 if model_info.get("is_real_data_trained") else
                 "not evaluated against real Sentinel-1 SAR data - this checkpoint is a synthetic-"
                 "trained prototype (see Model Card §6)."
@@ -205,8 +204,9 @@ def generate_markdown_report(inv: Investigation) -> str:
             f"- Area in km², length, width, orientation and coordinates: **not available, the scene's location is unknown**"
         )
     elif geo:
+        area_note = " (usually smaller than the real slick, see model limitations)" if detector_provenance == "ML_REAL_ZENODO_TRAINED" else ""
         lines.append(
-            f"- Area: **{geo['area_km2']} km²**\n"
+            f"- Area: **{geo['area_km2']} km²**{area_note}\n"
             f"- Length: **{geo['length_km']} km**  |  Width: **{geo['width_km']} km**\n"
             f"- Aspect ratio: {geo['aspect_ratio']}  |  Orientation: {geo['orientation_deg']}°\n"
             f"- Centroid: {geo['centroid_lat']}°, {geo['centroid_lon']}°\n"
@@ -340,8 +340,8 @@ def generate_markdown_report(inv: Investigation) -> str:
     lines.append(
         "- SAR dark-spot detection can false-positive on low-wind areas, biogenic slicks, and other look-alikes.\n"
         f"- Detection confidence for this investigation is a {_confidence_wording(detector_provenance)} "
-        "(not a calibrated statistical probability); classical scores are a plausibility index from "
-        "shape/texture, ML scores are the prototype classifier's own uncalibrated softmax output.\n"
+        "(not the chance that it is right); classical scores are a plausibility index from "
+        "shape/texture, model scores are the classifier's own output.\n"
         "- The drift model is a simplified advection model (centroid transport only; no spreading/diffusion).\n"
         "- Environmental and/or AIS data in this run may be synthetic or cached rather than live-sourced "
         "(see Data Source Indicator above) - this build did not have network access to live Sentinel-1, "

@@ -14,6 +14,8 @@ export const DETECTOR_PROVENANCE = {
   ML_FALLBACK: 'CLASSICAL_DARK_SPOT_ML_FALLBACK',
 }
 
+const MODEL_SCORE_CAVEAT = 'A model score is the classifier\u2019s own output, not the chance that it is right.'
+
 const PROVENANCE_INFO = {
   [DETECTOR_PROVENANCE.CLASSICAL]: {
     shortLabel: 'SAR Detection',
@@ -22,27 +24,23 @@ const PROVENANCE_INFO = {
     confidenceInline: '(heuristic)',
     confidenceCaveat:
       'Heuristic detection confidence — a 0–100% plausibility index (elongation, texture, ' +
-      'solidity, size), not a calibrated statistical probability.',
+      'solidity, size), not the chance that it is right.',
   },
   [DETECTOR_PROVENANCE.ML]: {
     shortLabel: 'AI Model (Development Dataset)',
     badge: 'AI Model — Development Dataset',
-    confidenceSub: 'Uncalibrated prototype softmax confidence',
-    confidenceInline: '(experimental model confidence)',
+    confidenceSub: 'Model score',
+    confidenceInline: '(model score)',
     confidenceCaveat:
-      'Experimental model confidence — the ML prototype classifier\u2019s own raw softmax output. ' +
-      'It is not a calibrated statistical probability and the model is not validated on real ' +
-      'Sentinel-1 data (see Model Card).',
+      `${MODEL_SCORE_CAVEAT} This prototype is not validated on real Sentinel-1 data (see Model Card).`,
   },
   [DETECTOR_PROVENANCE.ML_REAL]: {
     shortLabel: 'AI Model (Zenodo Trained)',
     badge: 'AI Model — Zenodo Trained',
-    confidenceSub: 'Real-data-trained model confidence',
-    confidenceInline: '(real-data-trained model confidence)',
+    confidenceSub: 'Model score',
+    confidenceInline: '(model score)',
     confidenceCaveat:
-      'The model\u2019s own output from a checkpoint trained on the real Zenodo ' +
-      'Sentinel-1 SAR Oil Spill Dataset. See the model\u2019s evaluation report for ' +
-      'held-out test-set metrics before relying on it in a new deployment context (see Model Card \u00a76b).',
+      `${MODEL_SCORE_CAVEAT} See the ML Training page for how accurate the whole app was on held-out test scenes.`,
   },
   [DETECTOR_PROVENANCE.ML_FALLBACK]: {
     shortLabel: 'SAR Analysis (Alternate Processing)',
@@ -91,12 +89,11 @@ export function normalizeVerdictLabel(rawLabel, oilStatus) {
 
 function describeConfidenceKind(kind, fallbackSub) {
   switch (kind) {
-    case 'calibrated_probability':
-      return 'Calibrated class probability'
+    case 'calibrated_probability': // temperature-scaled, but still not the chance of being right
     case 'probability':
-      return 'Model class probability'
+      return 'Model score'
     case 'mean_mask_probability':
-      return 'Mean mask probability'
+      return 'Mean mask score'
     case 'heuristic_score':
     case 'heuristic_plausibility':
       return 'Heuristic plausibility score'
@@ -117,35 +114,35 @@ export function getConfidencePresentation(sat) {
     return {
       verdict,
       kpiLabel: 'Scene verdict: No-Oil',
-      kpiSub: isHeuristic ? 'No-Oil heuristic confidence' : 'No-Oil class probability',
+      kpiSub: isHeuristic ? 'No-Oil heuristic confidence' : 'No-Oil model score',
       kpiAccent: 'var(--signal-green)',
       tableLabel: 'Verdict confidence (No-Oil)',
       inlineHint: isHeuristic
         ? '(No-Oil heuristic confidence — not oil spill probability)'
-        : '(No-Oil class probability — not oil spill probability)',
+        : '(No-Oil model score — not oil spill probability)',
       caveat:
-        'This percentage reflects confidence in the No-Oil scene classification, NOT an oil-detection probability.',
+        `This percentage scores the No-Oil verdict, it is NOT an oil-detection probability. ${provenanceInfo.confidenceCaveat}`,
     }
   }
   if (verdict === 'Lookalike') {
     return {
       verdict,
       kpiLabel: 'Scene verdict: Lookalike',
-      kpiSub: isHeuristic ? 'Lookalike heuristic confidence' : 'Lookalike class probability',
+      kpiSub: isHeuristic ? 'Lookalike heuristic confidence' : 'Lookalike model score',
       kpiAccent: 'var(--signal-amber)',
       tableLabel: 'Verdict confidence (Lookalike)',
       inlineHint: isHeuristic
         ? '(Lookalike heuristic confidence — not oil spill probability)'
-        : '(Lookalike class probability — not oil spill probability)',
+        : '(Lookalike model score — not oil spill probability)',
       caveat:
-        'This percentage reflects confidence that the dark feature is an ocean lookalike rather than confirmed mineral oil.',
+        `This percentage scores the verdict that the dark feature is an ocean lookalike rather than oil. ${provenanceInfo.confidenceCaveat}`,
     }
   }
   if (verdict === 'Uncertain') {
     return {
       verdict,
       kpiLabel: 'Scene verdict: Uncertain',
-      kpiSub: isHeuristic ? 'Top-class heuristic confidence' : 'Top-class probability (below threshold)',
+      kpiSub: isHeuristic ? 'Top-class heuristic confidence' : 'Top model score (below threshold)',
       kpiAccent: 'var(--signal-amber)',
       tableLabel: 'Top-class confidence',
       inlineHint: '(ambiguous scene classification confidence)',
@@ -159,11 +156,7 @@ export function getConfidencePresentation(sat) {
     kpiAccent: 'var(--signal-coral)',
     tableLabel: 'Detection confidence',
     inlineHint:
-      kind === 'calibrated_probability'
-        ? '(calibrated probability)'
-        : kind === 'mean_mask_probability'
-          ? '(mean mask probability)'
-          : provenanceInfo.confidenceInline,
+      kind === 'mean_mask_probability' ? '(mean mask score)' : provenanceInfo.confidenceInline,
     caveat: provenanceInfo.confidenceCaveat,
   }
 }

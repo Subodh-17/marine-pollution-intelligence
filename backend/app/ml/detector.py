@@ -620,6 +620,32 @@ class MLDetectorEngine:
         except Exception:
             return {}
 
+    def _full_pipeline_evaluation(self) -> Optional[dict]:
+        """Accuracy measured on the whole app, or None unless it was measured with the loaded model files."""
+        path = os.path.join(getattr(self, "checkpoint_dir", CHECKPOINT_DIR), "full_pipeline_evaluation.json")
+        try:
+            with open(path, encoding="utf-8") as f:
+                evaluation = json.load(f)
+            tested = evaluation["model_sha256"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        loaded = getattr(self, "checkpoint_checksums", {})
+        return evaluation if all(loaded.get(part) == sha for part, sha in tested.items()) else None
+
+    def _score_reliability(self, label: str, score: float) -> Optional[str]:
+        """How often this verdict was right on the held-out scenes at a similar score."""
+        evaluation = self._full_pipeline_evaluation()
+        bands = evaluation["score_bands"].get(label, []) if evaluation else []
+        for i, band in enumerate(bands):  # highest score first
+            if score >= band["score_from"]:
+                scores = f"{band['score_from']:.0%} or more" if i == 0 else f"{band['score_from']:.0%} to {bands[i - 1]['score_from']:.0%}"
+                return (
+                    f"On {evaluation['num_scenes']} held-out test scenes, the app was right {band['right']} of the "
+                    f"{band['scenes']} times ({band['right'] / band['scenes']:.0%}) it said \"{label}\" with a score of {scores}."
+                    + (" A third of those scenes had oil; real sea images have far less, so expect more false oil alerts." if label == "Oil" else "")
+                )
+        return None
+
     def _build_model_info(self) -> dict:
         """Structured model-provenance metadata for Part E/F/G/H of the
         real-data integration - the single place `app/investigation/
@@ -645,6 +671,17 @@ class MLDetectorEngine:
                 "the evaluation report (app/ml/evaluate_real.py output) for held-out test-set metrics, "
                 "which is the number that matters for trustworthiness, not training/validation metrics.",
             ]
+            whole_app = self._full_pipeline_evaluation()
+            if whole_app:
+                limitations += [
+                    f"On {whole_app['num_scenes']} held-out test scenes the whole app chose the right class "
+                    f"{whole_app['accuracy']:.1%} of the time and called {whole_app['non_oil_called_oil']} of "
+                    f"{whole_app['non_oil_scenes']} scenes without oil \"Oil\". The model alone scores higher.",
+                    f"The outlined area was too small in {whole_app['recognised_with_area_too_small']} of the "
+                    f"{whole_app['oil_scenes_recognised']} oil scenes it recognised, typically "
+                    f"{whole_app['median_area_ratio']:.0%} of the real slick, and far less for very large slicks.",
+                    *whole_app["caveats"],
+                ]
         else:
             model_name = "SpillUNet (synthetic-trained prototype)"
             dataset_used = "Synthetically generated training data (not real Sentinel-1 SAR imagery)"
@@ -1138,6 +1175,7 @@ class MLDetectorEngine:
             "oil_scene_macro": report.get("oil_scene_macro"),
             "slick_size_quartiles": report.get("slick_size_quartiles"),
             "classifier_metrics": classifier_eval,
+            "full_pipeline": self._full_pipeline_evaluation(),
             "aggregate_confusion_matrix": report.get("aggregate_confusion_matrix"),
             "evaluation_dataset": "Real Zenodo Sentinel-1 SAR Oil Spill Dataset (held-out test split)",
             "evaluation_split": "test",
@@ -1412,11 +1450,11 @@ class MLDetectorEngine:
                 raw_probabilities = {self.class_labels[i]: round(float(raw_probs[i]), 4) for i in range(len(self.class_labels))}
                 if is_calibrated:
                     notes.append(
-                        f"Classifier prediction: {label} ({confidence*100:.1f}% calibrated, raw: {raw_confidence*100:.1f}%, T={eff_temp:.4f}). "
-                        f"Probabilities: {probabilities}."
+                        f"Classifier prediction: {label} (model score {confidence*100:.1f}%; {raw_confidence*100:.1f}% before temperature scaling, T={eff_temp:.4f}). "
+                        f"Scores: {probabilities}."
                     )
                 else:
-                    notes.append(f"Classifier prediction: {label} ({confidence*100:.1f}%). Probabilities: {probabilities}.")
+                    notes.append(f"Classifier prediction: {label} (model score {confidence*100:.1f}%). Scores: {probabilities}.")
 
                 # See app/satellite/detection.py's scene_classification
                 # docstring for why this exists and the exact state meanings.
@@ -1436,13 +1474,13 @@ class MLDetectorEngine:
                     oil_status = "UNCERTAIN"  # defensive: an unrecognized label is never treated as confirmed oil
 
                 if oil_status == "LIKELY_OIL":
-                    ml_reasoning = f"Deep learning SAR scene classifier predicts {label} with {confidence*100:.1f}% probability based on dual-pol backscatter features."
+                    ml_reasoning = f"Deep learning SAR scene classifier predicts {label} (model score {confidence*100:.1f}%) based on dual-pol backscatter features."
                 elif oil_status == "LOOKALIKE":
-                    ml_reasoning = f"Deep learning SAR scene classifier predicts Lookalike with {confidence*100:.1f}% probability (anomalous backscatter matching natural lookalike phenomena)."
+                    ml_reasoning = f"Deep learning SAR scene classifier predicts Lookalike (model score {confidence*100:.1f}%): anomalous backscatter matching natural lookalike phenomena."
                 elif oil_status == "NO_OIL":
-                    ml_reasoning = f"Deep learning SAR scene classifier predicts No-Oil with {confidence*100:.1f}% probability (clean sea surface backscatter)."
+                    ml_reasoning = f"Deep learning SAR scene classifier predicts No-Oil (model score {confidence*100:.1f}%): clean sea surface backscatter."
                 else:
-                    ml_reasoning = f"Classifier top prediction ({label}, {confidence*100:.1f}%) fell below reliable classification threshold ({ML_FALLBACK_CONFIDENCE_THRESHOLD*100:.0f}%)."
+                    ml_reasoning = f"Classifier top prediction ({label}, model score {confidence*100:.1f}%) fell below reliable classification threshold ({ML_FALLBACK_CONFIDENCE_THRESHOLD*100:.0f}%)."
 
                 from app.satellite.detection import normalize_verdict_label
                 conf_kind = "calibrated_probability" if is_calibrated else "probability"
@@ -1470,7 +1508,8 @@ class MLDetectorEngine:
                     },
                     "oil_status": oil_status,
                     "score_type": "probability",
-                    "score_type_label": "Model probability",
+                    "score_type_label": "Model score",
+                    "score_reliability": self._score_reliability(label, round(confidence, 4)),
                     "detector_name": (
                         "ML Detector (Zenodo-Trained)"
                         if prov_tag == PROVENANCE_ML_REAL
@@ -1578,7 +1617,7 @@ class MLDetectorEngine:
             ),
             notes=notes + [
                 f"predicted_label={label}",
-                f"probabilities={probabilities}",
+                f"scores={probabilities}",
                 f"inference_runtime={self.runtime}",
             ],
             success=True,

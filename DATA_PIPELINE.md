@@ -7,7 +7,7 @@ comes from in this build, and how the fallback architecture (Section 21 of the b
 
 **Reference dataset named in the problem statement:** Zenodo Sentinel-1 SAR Oil Spill Dataset.
 
-**What actually happens in this build:** This repository now includes production ML checkpoints (`SceneClassifierV2` and `SpillUNet`) that *have* been trained and evaluated against the full ~96.5 GB real dataset. Genuine evaluation metrics, including a 78.44% test accuracy for the classifier, are included in this codebase and served by the API.
+**What actually happens in this build:** This repository now includes production ML checkpoints (`SceneClassifierV2` and `SpillUNet`) that *have* been trained and evaluated against the full ~96.5 GB real dataset. Genuine evaluation metrics are included in this codebase and served by the API: the whole app was right on 72.2% of the 450 held-out test scenes, and the classifier alone on 79.3%.
 
 A **complete, genuine, offline pipeline exists** for anyone who wishes to reproduce this or train their own models from scratch — see Section 7 below and `docs/DATASET_SETUP.md` / `MODEL_CARD.md` for the full detail.
 
@@ -241,9 +241,9 @@ The workflow, implemented exactly as originally planned below, is:
    record the result; this repository does not fabricate one.
 7. **Confidence remains an honestly-labelled raw softmax/sigmoid score, not asserted as
    calibrated** — `evaluate_real.py`'s output is the real, held-out-test-set measurement of how
-   good that score actually is; no separate calibration step is implemented, and none of this
-   pipeline's documentation claims the confidence number is a calibrated probability (see
-   MODEL_CARD.md "confidence must be honest").
+   good that score actually is. The classifier's score is temperature-scaled on validation scenes,
+   but it stayed overconfident on the held-out scenes, so it is shown as a "model score" and never
+   as the chance of being right (see MODEL_CARD.md "confidence must be honest").
 8. **Integrate only after validation**: `app/ml/promote.py` is the only thing that can make a
    real-trained checkpoint the one served at inference, and it explicitly refuses to run unless
    a real evaluation report already exists and the caller passes

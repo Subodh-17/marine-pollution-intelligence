@@ -126,7 +126,7 @@ describe('CP-01.6L Phase 5 & Phase 6 UI guarantees', () => {
     )
 
     expect(screen.getByText('Scene verdict: No-Oil')).toBeInTheDocument()
-    expect(screen.getByText('No-Oil class probability')).toBeInTheDocument()
+    expect(screen.getByText('No-Oil model score')).toBeInTheDocument()
     expect(screen.getByText(/Verdict confidence \(No-Oil\)/i)).toBeInTheDocument()
     expect(screen.getAllByText(/not oil spill probability/i).length).toBeGreaterThan(0)
     expect(screen.getByText(/ONNX Runtime CPU inference produced this result/i)).toBeInTheDocument()

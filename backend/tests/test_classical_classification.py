@@ -314,7 +314,7 @@ class TestContractConsistency:
         assert cl_sc["score_type"] == "heuristic_score"
         assert cl_sc["score_type_label"] == "Heuristic score"
         assert ml_sc["score_type"] == "probability"
-        assert ml_sc["score_type_label"] == "Model probability"
+        assert ml_sc["score_type_label"] == "Model score"
 
 
 class TestMLFallbackClassification:

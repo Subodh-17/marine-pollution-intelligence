@@ -15,13 +15,13 @@ export default function ClassificationScorecard({
     scores,
     probabilities = {},
     score_type,
-    score_type_label,
+    score_reliability,
     detector_name,
     reasoning,
   } = sceneClassification
 
   const isHeuristic = score_type === 'heuristic_score'
-  const scoreTypeDisplay = score_type_label || (isHeuristic ? 'Heuristic score' : 'Model probability')
+  const scoreTypeDisplay = isHeuristic ? 'Heuristic score' : 'Model score'
   const detectorDisplay = detector_name || (detectorProvenance?.includes('ML') ? 'ML Detector' : 'Classical Detector')
 
   const copy = sceneCopy || {
@@ -73,7 +73,7 @@ export default function ClassificationScorecard({
           {copy.badge}
         </span>
         <span className="scene-classification-banner__confidence">
-          {(safeConfidence * 100).toFixed(1)}% confidence
+          {scoreTypeDisplay} {(safeConfidence * 100).toFixed(1)}%
         </span>
         <span className="scene-classification-banner__note">
           {copy.note}
@@ -109,6 +109,13 @@ export default function ClassificationScorecard({
         <div className="scene-classification-banner__reasoning">
           <span className="scene-classification-banner__reasoning-label">Diagnostic Basis: </span>
           {reasoning}
+        </div>
+      )}
+
+      {score_reliability && (
+        <div className="scene-classification-banner__reasoning">
+          <span className="scene-classification-banner__reasoning-label">How reliable is this score? </span>
+          <span>{score_reliability}</span>
         </div>
       )}
 

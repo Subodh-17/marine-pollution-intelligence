@@ -20,16 +20,18 @@ remains accurate **about them**.
 | Local/GPU inference | PyTorch CPU/CUDA where available |
 | Internal provenance | `ML_REAL_ZENODO_TRAINED` |
 
-Held-out test-set results (from `evaluation_report.json`, reflecting the SIH-26143 audit corrections):
+**Whole app** (what an upload gets; from `full_pipeline_evaluation.json`, 450 held-out scenes, measured 2026-12-14 at revision `2638741`): accuracy **72.2%**, oil precision **85.5%**, oil recall **82.7%**, scenes without oil called oil **7.0%**, oil pixels outlined **19.1%**.
+
+Segmenter alone, held-out test set (from `evaluation_report.json`, reflecting the SIH-26143 audit corrections):
 - **Pixel-Pooled (All 450 scenes):** Precision **0.7915**, Recall **0.3949**, F1/Dice **0.5269**, IoU **0.3577**, Pixel accuracy **0.9765**.
 - **Oil-Scene Macro (150 Oil scenes):** Precision **0.9322**, Recall **0.6886**, F1/Dice **0.7382**, IoU **0.6324**.
 - **Overall Scene Mean (Historical):** Precision **0.7485**, Recall **0.8962**, F1 **0.6838**, IoU **0.6486** (inflated by empty-mask recall convention).
 - **Slick-Size Quartile Failure:** On the largest slick quartile (Q4, >11% frame coverage, 73% of oil pixels), segmenter recall is 0.324-0.335 and area ratio 0.26 due to receptive field limits.
-- **Fail-Closed Attribution:** Vessel attribution is gated on `LIKELY_OIL` classification and minimum area, cutting false accusations from 34% down to under 2%.
+- **Fail-Closed Attribution:** Vessel attribution is gated on `LIKELY_OIL` classification and minimum area. An earlier audit found that ungated attribution flagged vessels in 34% of scenes without oil; with the gate, the whole app still called 7.0% of such scenes oil.
 
 **Limitations (unchanged and still important):** these are research-model
-results, not operational certainty. Softmax scores are model confidence
-outputs, **not calibrated probabilities**. Performance depends on
+results, not operational certainty. A model score is the classifier's own
+output, **not the chance that it is right**. Performance depends on
 acquisition conditions, preprocessing compatibility, and scene
 characteristics. Per-category numbers for No-Oil/Lookalike scenes measure
 false-positive behavior against all-zero ground-truth masks, not detection
@@ -56,7 +58,7 @@ Confusion matrix (rows=actual, cols=predicted [Oil, No-Oil, Lookalike]):
 
 ```
 
-**This sandbox root-caused this generalization failure** and fully resolved it by designing `SceneClassifierV2`. Following the redesign and subsequent training against the real dataset, the current production `SceneClassifierV2` checkpoint achieves **78.44% accuracy** (Macro F1 77.79%, Oil F1 90.91%) on that exact same 450-scene Part III test split. What follows below is the original code-level root-cause audit that led to the V2 redesign.
+**This sandbox root-caused this generalization failure** and fully resolved it by designing `SceneClassifierV2`. Following the redesign and subsequent training against the real dataset, the current production `SceneClassifierV2` checkpoint achieves **79.33% accuracy on its own** (ONNX; Macro F1 78.82%, Oil F1 91.23%) on that exact same 450-scene Part III test split; the whole app reaches 72.2%. What follows below is the original code-level root-cause audit that led to the V2 redesign.
 
 **Ruled out by direct code/checkpoint inspection (not just review - actually
 traced and, where possible, computed):**
@@ -194,7 +196,7 @@ and the end-to-end wiring (train split augmented, val split never is).
   using whichever architecture that checkpoint records. Nothing about
   today's live `/api/ml/status` response changes because of this pass.
 
-**The honest bottom line:** This gap has now been closed. `SceneClassifierV2` was trained against the actual dataset and evaluated by running `python -m app.ml.evaluate_classifier` against the untouched Part III split. The 78.44% accuracy results are fully documented in `classifier_v2_part3_evaluation.json` (which shows `"evaluation_run": true` and the real metrics). This successfully concludes the V2 redesign and remediation.
+**The honest bottom line:** This gap has now been closed. `SceneClassifierV2` was trained against the actual dataset and evaluated by running `python -m app.ml.evaluate_classifier` against the Part III split. The classifier-only results (79.33% accuracy with ONNX, 78.44% in the earlier PyTorch run) are fully documented in `classifier_v2_part3_evaluation.json` (which shows `"evaluation_run": true` and the real metrics). This successfully concludes the V2 redesign and remediation.
 
 ---
 
