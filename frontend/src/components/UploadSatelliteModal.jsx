@@ -43,8 +43,8 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
         <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
           Upload a GeoTIFF or PNG SAR-like image. This runs the same detection → geometry → drift
           → AIS → attribution pipeline as the demo, on your actual image instead of the synthetic
-          scene. This file format carries no embedded geolocation, so the approximate scene-center
-          coordinates below anchor the geometry — they are not read from the file.
+          scene. Embedded geographic GeoTIFF metadata is used when available; PNG/JPEG/WEBP and
+          unreferenced TIFFs fall back to the approximate scene-center coordinates below.
         </p>
 
         <input

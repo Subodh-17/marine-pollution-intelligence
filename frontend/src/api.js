@@ -167,7 +167,7 @@ export const api = {
     return client.post('/ais/upload', form).then(r => r.data)
   },
 
-  uploadSatelliteImage: (file, { detector = 'auto', centerLat = 19.05, centerLon = 71.20, asyncJob = false, allowFallback, idempotencyKey } = {}) => {
+  uploadSatelliteImage: (file, { detector = 'auto', centerLat = 19.05, centerLon = 71.20, asyncJob = false, allowFallback, idempotencyKey, onUploadProgress } = {}) => {
     const form = new FormData()
     form.append('file', file)
     const params = { detector, center_lat: centerLat, center_lon: centerLon }
@@ -180,6 +180,7 @@ export const api = {
     return client.post('/satellite/upload', form, {
       params,
       headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+      onUploadProgress,
       timeout: 300000,
     }).then(r => r.data)
   },

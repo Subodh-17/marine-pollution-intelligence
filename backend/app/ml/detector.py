@@ -1531,13 +1531,14 @@ class MLDetectorEngine:
             print("ML INFERENCE EXCEPTION:", type(e).__name__, str(e))
             import traceback
             traceback.print_exc()
+            runtime_err_label = "ONNX Runtime CPU" if self.runtime == RUNTIME_ONNX_CPU else "PyTorch"
             return DetectionResult(
                 mask=_empty_mask(),
                 candidate_masks=[],
                 confidence=0.0,
                 method="ml_prototype_inference_error",
                 notes=notes + [
-                    f"{prov_tag}: PyTorch inference raised a runtime exception "
+                    f"{prov_tag}: {runtime_err_label} inference raised a runtime exception "
                     f"({type(e).__name__}: {e}). This is treated as a failed ML result (empty mask, "
                     "zero confidence), never as a silent crash or a fabricated detection - the "
                     "orchestrator falls back to the classical detector for exactly this case."

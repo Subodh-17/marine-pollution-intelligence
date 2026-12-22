@@ -210,6 +210,13 @@ describe('Real satellite upload: duplicate-request prevention and error/success 
     expect(screen.queryByText(/Spill detected/i)).not.toBeInTheDocument()
   })
 
+  it('states truthfully that embedded GeoTIFF metadata is used when available', () => {
+    renderApp(<App />)
+    fireEvent.click(screen.getByText('ANALYZE SATELLITE IMAGE'))
+    expect(screen.getByText(/Embedded geographic GeoTIFF metadata is used when available/i)).toBeInTheDocument()
+    expect(screen.queryByText(/This file format carries no embedded geolocation/i)).not.toBeInTheDocument()
+  })
+
   it('handles server restart during job polling with an actionable message', async () => {
     uploadSatelliteImage.mockImplementation(() => Promise.resolve({
       id: 'job-interrupted-test',

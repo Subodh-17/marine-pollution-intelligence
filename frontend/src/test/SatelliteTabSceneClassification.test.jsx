@@ -75,6 +75,15 @@ describe('SatelliteTab scene classification banner (Part 6, Lookalike safety)', 
     expect(screen.queryByText('Oil')).not.toBeInTheDocument()
   })
 
+  it('falls back to model_provenance_info.inference_runtime when detector_used is absent (91b92a4 backend parity)', () => {
+    const inv = withSceneClassification('LIKELY_OIL')
+    delete inv.satellite.detector_used
+    inv.satellite.detector_provenance = 'ML_REAL_ZENODO_TRAINED'
+    inv.satellite.model_provenance_info = { inference_runtime: 'onnxruntime_cpu' }
+    render(<SatelliteTab investigation={inv} />)
+    expect(screen.getByText(/ONNX Runtime CPU inference produced this result/i)).toBeInTheDocument()
+  })
+
   it('applies a visually distinct CSS modifier class per state, so Lookalike/Uncertain are never styled identically to a confirmed Oil call', () => {
     const { container: oilContainer } = render(<SatelliteTab investigation={withSceneClassification('LIKELY_OIL')} />)
     expect(oilContainer.querySelector('.scene-classification-banner--oil')).toBeInTheDocument()

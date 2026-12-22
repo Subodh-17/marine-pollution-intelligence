@@ -18,9 +18,11 @@ export default function SatelliteTab({ investigation }) {
   const confidencePresentation = getConfidencePresentation(sat)
   const confidenceInlineLabel = confidencePresentation.inlineHint
   const confidenceCaveat = confidencePresentation.caveat
-  const runtimeLabel = sat.detector_used === 'ml_onnx_cpu'
+  const inferredRuntime = String(sat.model_provenance_info?.inference_runtime || '').toLowerCase()
+  const methodTag = String(sat.method || '').toLowerCase()
+  const runtimeLabel = sat.detector_used === 'ml_onnx_cpu' || inferredRuntime.includes('onnx') || methodTag.includes('_onnx_')
     ? 'ONNX Runtime CPU'
-    : sat.detector_used === 'ml_pytorch'
+    : sat.detector_used === 'ml_pytorch' || inferredRuntime.includes('pytorch') || methodTag.includes('_pytorch_')
       ? 'PyTorch'
       : 'ONNX Runtime CPU / PyTorch'
   const sceneClassification = sat.scene_classification
