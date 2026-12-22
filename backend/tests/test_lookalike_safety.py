@@ -116,7 +116,7 @@ class TestOrchestratorSurfacesOilStatus:
                                "demo_lookalike_scene_01.tif")
         if not os.path.exists(sample):
             pytest.skip("bundled sample SAR image not present")
-        inv = orch.run_investigation(mode="real_satellite", image_path=sample, detector="ml")
+        inv = orch.run_investigation(mode="real_satellite", image_path=sample, detector="ml", allow_fallback=True)
         sat = inv.satellite
         sc = sat["scene_classification"]
         notes_text = " ".join(sat["detection_notes"]).lower()
@@ -138,7 +138,7 @@ class TestOrchestratorSurfacesOilStatus:
                                "demo_lookalike_scene_01.tif")
         if not os.path.exists(sample):
             pytest.skip("bundled sample SAR image not present")
-        inv = orch.run_investigation(mode="real_satellite", image_path=sample, detector="ml")
+        inv = orch.run_investigation(mode="real_satellite", image_path=sample, detector="ml", allow_fallback=True)
         sat = inv.satellite
         sc = sat.get("scene_classification")
         if sc is not None and sc["oil_status"] in ("LOOKALIKE", "NO_OIL"):
@@ -200,8 +200,9 @@ class TestAttributionPolicyBypassResistance:
         stale_time = now - timedelta(days=5)  # 120 hours old (exceeds 72h max)
         stale_record = AISRecord(mmsi="123456789", timestamp=stale_time, lat=19.0, lon=71.0, sog=10.0, cog=180.0)
         mask = np.ones((50, 50))  # 2500 px
+        sc = {"oil_status": "LIKELY_OIL", "probabilities": {"Oil": 0.88, "No-Oil": 0.08, "Lookalike": 0.04}}
         res = evaluate_attribution_eligibility(
-            mask=mask, observed_time=now, ais_records=[stale_record], max_ais_staleness_hours=72.0
+            scene_classification=sc, mask=mask, observed_time=now, ais_records=[stale_record], max_ais_staleness_hours=72.0
         )
         assert res.eligible is False
         assert res.status == STATUS_STALE_AIS

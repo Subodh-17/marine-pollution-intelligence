@@ -82,7 +82,7 @@ describe('ClassificationScorecard component', () => {
 
     // Verdict badge and confidence
     expect(screen.getByText('Oil')).toBeInTheDocument()
-    expect(screen.getByText('73.8% confidence')).toBeInTheDocument()
+    expect(screen.getByText('Heuristic score 73.8%')).toBeInTheDocument()
 
     // 3 Category bars and percentages
     expect(screen.getByText('Oil:')).toBeInTheDocument()
@@ -110,10 +110,10 @@ describe('ClassificationScorecard component', () => {
     )
 
     expect(screen.getByText('ML Detector (Zenodo-Trained)')).toBeInTheDocument()
-    expect(screen.getByText('Model probability')).toBeInTheDocument()
+    expect(screen.getByText('Model score')).toBeInTheDocument()
 
     expect(screen.getByText('Lookalike')).toBeInTheDocument()
-    expect(screen.getByText('82.4% confidence')).toBeInTheDocument()
+    expect(screen.getByText('Model score 82.4%')).toBeInTheDocument()
 
     expect(screen.getByText('Lookalike:')).toBeInTheDocument()
     expect(screen.getByText('82.4%')).toBeInTheDocument()
@@ -128,7 +128,7 @@ describe('ClassificationScorecard component', () => {
     )
 
     expect(screen.getByText('No-Oil')).toBeInTheDocument()
-    expect(screen.getByText('94.2% confidence')).toBeInTheDocument()
+    expect(screen.getByText('Heuristic score 94.2%')).toBeInTheDocument()
 
     expect(screen.getByText('No Oil:')).toBeInTheDocument()
     expect(screen.getByText('94.2%')).toBeInTheDocument()
@@ -159,7 +159,7 @@ describe('ClassificationScorecard component', () => {
     )
 
     expect(screen.getByText('Uncertain')).toBeInTheDocument()
-    expect(screen.getByText('0.0% confidence')).toBeInTheDocument()
+    expect(screen.getByText('Model score 0.0%')).toBeInTheDocument()
     expect(screen.getByText('Oil:')).toBeInTheDocument()
     expect(screen.getByText('Lookalike:')).toBeInTheDocument()
     expect(screen.getByText('No Oil:')).toBeInTheDocument()
@@ -217,7 +217,7 @@ describe('ClassificationScorecard component', () => {
     }
     render(<ClassificationScorecard sceneClassification={nanFixture} />)
 
-    expect(screen.getByText('0.0% confidence')).toBeInTheDocument()
+    expect(screen.getByText('Model score 0.0%')).toBeInTheDocument()
     expect(screen.queryByText(/NaN/)).not.toBeInTheDocument()
   })
 })

@@ -115,11 +115,11 @@ def test_not_a_tiff_file(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# 5. Unsupported CRS (projected, e.g. a UTM zone)
+# 5. Unsupported CRS (projected, but not UTM)
 # ---------------------------------------------------------------------------
 def test_unsupported_projected_crs(tmp_path):
     path = tmp_path / "projected.tif"
-    geokeys = _geokeys([(1024, 0, 1, 1), (3072, 0, 1, 32643)])  # UTM zone 43N
+    geokeys = _geokeys([(1024, 0, 1, 1), (3072, 0, 1, 3857)])  # Web Mercator
     _write_tif(path, [
         (33550, "d", 3, (10.0, 10.0, 0.0), True),
         (33922, "d", 6, (0, 0, 0, 500000.0, 2200000.0, 0.0), True),
@@ -128,7 +128,7 @@ def test_unsupported_projected_crs(tmp_path):
     meta = read_geotiff_metadata(str(path))
     assert meta.available is False
     assert meta.crs_kind == "projected"
-    assert meta.crs_epsg == 32643
+    assert meta.crs_epsg == 3857
     assert "pyproj" in meta.reason or "projected" in meta.reason.lower()
 
 
@@ -161,8 +161,8 @@ def test_real_image_falls_back_to_assumed_when_no_geo_tags(tmp_path):
 
 
 def test_real_image_falls_back_for_projected_crs(tmp_path):
-    path = tmp_path / "utm.tif"
-    geokeys = _geokeys([(1024, 0, 1, 1), (3072, 0, 1, 32643)])
+    path = tmp_path / "mercator.tif"
+    geokeys = _geokeys([(1024, 0, 1, 1), (3072, 0, 1, 3857)])
     tifffile.imwrite(str(path), ARR, extratags=[
         (33550, "d", 3, (10.0, 10.0, 0.0), True),
         (33922, "d", 6, (0, 0, 0, 500000.0, 2200000.0, 0.0), True),

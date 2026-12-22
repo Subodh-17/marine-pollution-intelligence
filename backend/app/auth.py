@@ -48,6 +48,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import json
 import os
 import time
 from dataclasses import dataclass
@@ -62,6 +63,26 @@ _log = get_logger("auth")
 
 _PBKDF2_ITERATIONS = 200_000
 _ANONYMOUS_USER = "anonymous"
+_ALLOWED_ROLES = frozenset({"user", "operator", "admin"})
+_OPERATOR_ROLES = frozenset({"operator", "admin"})
+
+# Usernames no real account may hold. "anonymous" is the owner stamped on
+# every investigation/job created while AUTH_ENABLED=false, and the owner
+# legacy rows with a NULL owner column are rehydrated as - so an account
+# with that name would inherit all of them once auth is switched on.
+_RESERVED_USERNAMES = frozenset({_ANONYMOUS_USER})
+
+
+def is_reserved_username(username: str | None) -> bool:
+    return (username or "").strip().lower() in _RESERVED_USERNAMES
+
+
+def is_configured_operator(username: str | None) -> bool:
+    """True only when `username` matches an explicit server-configured operator identity."""
+    clean = (username or "").strip()
+    if not clean or is_reserved_username(clean):
+        return False
+    return clean in get_settings().auth_operator_usernames
 
 
 class AuthError(Exception):
@@ -88,6 +109,20 @@ def verify_password(password: str, password_hash: str, salt_b64: str) -> bool:
     return hmac.compare_digest(candidate, password_hash)
 
 
+# Precomputed once at import using the exact same PBKDF2-HMAC-SHA256 work factor
+# (`_PBKDF2_ITERATIONS`) so nonexistent/reserved usernames still incur the full hash cost.
+_DUMMY_SALT_B64 = base64.b64encode(b"cp016m-constant-work-dummy-salt").decode("ascii")
+_DUMMY_PASSWORD_HASH = _hash_password(
+    "cp016m-constant-work-dummy-password-never-matched",
+    base64.b64decode(_DUMMY_SALT_B64),
+)
+
+
+def _verify_dummy_password(password: str) -> bool:
+    verify_password(password, _DUMMY_PASSWORD_HASH, _DUMMY_SALT_B64)
+    return False
+
+
 # ---------------------------------------------------------------------------
 # User store (SQLite - same DB as investigations, see app/persistence/db.py)
 # ---------------------------------------------------------------------------
@@ -97,6 +132,8 @@ def create_user(username: str, password: str) -> None:
     if len(password) < 4:
         raise AuthError("Password must be at least 4 characters.")
     username = username.strip()
+    if is_reserved_username(username):
+        raise AuthError(f"Username '{username}' is reserved and cannot be registered.")
     password_hash, salt = hash_new_password(password)
     import sqlite3
     from datetime import datetime, timezone
@@ -137,12 +174,14 @@ def authenticate(username: str, password: str) -> bool:
     """Verifies a username/password pair. Seeds the configured demo account
     on first use so a fresh install can log in immediately with the
     documented demo credentials without a separate setup step."""
+    if is_reserved_username(username):
+        return _verify_dummy_password(password)
     settings = get_settings()
-    if username == settings.auth_demo_username:
+    if username == settings.auth_demo_username and settings.app_env != "production":
         _seed_demo_user_if_absent()
     row = _get_user_row(username)
     if row is None:
-        return False
+        return _verify_dummy_password(password)
     return verify_password(password, row["password_hash"], row["salt"])
 
 
@@ -153,22 +192,63 @@ def _sign(payload: str, secret: str) -> str:
     return hmac.new(secret.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
-def create_access_token(username: str) -> dict:
+def create_access_token(username: str, role: str | None = None) -> dict:
     settings = get_settings()
+    ttl_seconds = max(0, int(settings.auth_token_expire_minutes * 60))
     expires_at = int(time.time() + settings.auth_token_expire_minutes * 60)
-    payload = f"{username}.{expires_at}"
+    resolved_role = (
+        role
+        if (isinstance(role, str) and role in _ALLOWED_ROLES)
+        else ("operator" if is_configured_operator(username) else "user")
+    )
+    payload_obj = {"sub": username, "role": resolved_role, "exp": expires_at}
+    payload = json.dumps(payload_obj, separators=(",", ":"), sort_keys=True)
     signature = _sign(payload, settings.auth_secret_key)
     token = base64.urlsafe_b64encode(f"{payload}.{signature}".encode("utf-8")).decode("ascii")
-    return {"access_token": token, "token_type": "bearer", "expires_in_seconds": settings.auth_token_expire_minutes * 60}
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "expires_in_seconds": ttl_seconds,
+        "role": resolved_role,
+    }
 
 
-def verify_token(token: str) -> str | None:
-    """Returns the username if `token` is well-formed, correctly signed,
-    and not expired; otherwise None. Never raises on malformed input - a
-    tampered/garbage token is just an invalid token, not a server error."""
+def verify_token_claims(token: str) -> dict | None:
+    """Verifies signature + expiry and returns `{"sub": username, "role": role_or_none, "exp": int}`
+    or None if invalid/expired/tampered."""
+    if not isinstance(token, str) or not token.strip():
+        return None
     settings = get_settings()
     try:
         decoded = base64.urlsafe_b64decode(token.encode("ascii")).decode("utf-8")
+    except Exception:
+        return None
+
+    # Format 1 (CP-01.4+): JSON claims `<json>.<sig>`
+    if decoded.startswith("{"):
+        try:
+            payload, signature = decoded.rsplit(".", 1)
+            expected_signature = _sign(payload, settings.auth_secret_key)
+            if not hmac.compare_digest(signature, expected_signature):
+                return None
+            claims = json.loads(payload)
+            if not isinstance(claims, dict):
+                return None
+            username = claims.get("sub")
+            exp_raw = claims.get("exp")
+            if not isinstance(username, str) or not username:
+                return None
+            if isinstance(exp_raw, bool) or not isinstance(exp_raw, (int, float)):
+                return None
+            expires_at = int(exp_raw)
+        except Exception:
+            return None
+        if time.time() > expires_at:
+            return None
+        return {"sub": username, "role": claims.get("role"), "exp": expires_at}
+
+    # Format 2 (legacy `<username>.<expires_at>.<sig>`): preserved for compat; has no role claim
+    try:
         username, expires_at_str, signature = decoded.rsplit(".", 2)
         expires_at = int(expires_at_str)
     except Exception:
@@ -179,28 +259,51 @@ def verify_token(token: str) -> str | None:
         return None
     if time.time() > expires_at:
         return None
-    return username
+    return {"sub": username, "role": None, "exp": expires_at}
+
+
+def verify_token(token: str) -> str | None:
+    """Returns the username if `token` is well-formed, correctly signed,
+    and not expired; otherwise None. Never raises on malformed input."""
+    claims = verify_token_claims(token)
+    return claims["sub"] if claims is not None else None
 
 
 # ---------------------------------------------------------------------------
-# FastAPI dependency
+# FastAPI dependencies
 # ---------------------------------------------------------------------------
-def get_current_user(authorization: str | None = Header(default=None)) -> str:
-    """FastAPI dependency for protected routes. When AUTH_ENABLED=false (the
-    default), returns a fixed "anonymous" identity and never requires a
-    header - existing behavior, unchanged. When AUTH_ENABLED=true, requires
-    a valid `Authorization: Bearer <token>` header (obtained from
-    POST /api/auth/login)."""
-    settings = get_settings()
-    if not settings.auth_enabled:
-        return _ANONYMOUS_USER
+def _extract_valid_claims(authorization: str | None) -> dict:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(401, "Missing or invalid Authorization header. Login via POST /api/auth/login.")
     token = authorization.split(" ", 1)[1].strip()
-    username = verify_token(token)
-    if not username:
+    claims = verify_token_claims(token)
+    if not claims or is_reserved_username(claims["sub"]):
         raise HTTPException(401, "Invalid or expired access token.")
-    return username
+    return claims
+
+
+def get_current_user(authorization: str | None = Header(default=None)) -> str:
+    """FastAPI dependency for protected routes. When AUTH_ENABLED=false (the
+    default), returns "anonymous". When AUTH_ENABLED=true, requires a valid Bearer token."""
+    settings = get_settings()
+    if not settings.auth_enabled:
+        return _ANONYMOUS_USER
+    return _extract_valid_claims(authorization)["sub"]
+
+
+def require_operator(authorization: str | None = Header(default=None)) -> str:
+    """Strict server-side operator authorization dependency (`F-06`).
+
+    When AUTH_ENABLED=true, rejects anonymous callers with 401 and rejects ordinary
+    users or tokens with missing/malformed/non-operator role claims with 403."""
+    settings = get_settings()
+    if not settings.auth_enabled:
+        return _ANONYMOUS_USER
+    claims = _extract_valid_claims(authorization)
+    role = claims.get("role")
+    if not isinstance(role, str) or role not in _OPERATOR_ROLES or not is_configured_operator(claims["sub"]):
+        raise HTTPException(403, "Operator privileges required for artifact store administration.")
+    return claims["sub"]
 
 
 def check_ownership(resource_owner: str | None, current_user: str) -> None:
@@ -211,7 +314,9 @@ def check_ownership(resource_owner: str | None, current_user: str) -> None:
     settings = get_settings()
     if not settings.auth_enabled:
         return
-    if resource_owner and resource_owner != current_user:
+    # Fail closed: a resource with no recorded owner, or owned by the
+    # auth-disabled "anonymous" identity, belongs to no authenticated user.
+    if not resource_owner or is_reserved_username(resource_owner) or resource_owner != current_user:
         # 404, not 403: per Section 7 ("unauthenticated users cannot access
         # private investigation data"), this deliberately does not confirm
         # to a caller whether an investigation ID they don't own exists at

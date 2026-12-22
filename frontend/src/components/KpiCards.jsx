@@ -1,4 +1,6 @@
-import { getProvenanceInfo } from '../lib/detectorProvenance'
+import { DETECTOR_PROVENANCE, getConfidencePresentation } from '../lib/detectorProvenance'
+import { isTimeUnknown } from '../lib/imageTime'
+import { isLocationUnknown } from '../lib/location'
 
 function Card({ label, value, unit, sub, accent }) {
   return (
@@ -15,34 +17,37 @@ export default function KpiCards({ investigation }) {
   const age = investigation.satellite.age_estimate
   const origin = investigation.drift.probable_origin
   const top = investigation.candidates[0]
-  const provenanceInfo = getProvenanceInfo(investigation.satellite.detector_provenance)
+  const provenanceInfo = getConfidencePresentation(investigation.satellite)
+  const areaNote = investigation.satellite.detector_provenance === DETECTOR_PROVENANCE.ML_REAL ? ' · usually an underestimate' : ''
+  const locationUnknown = isLocationUnknown(investigation)
+  const unknown = locationUnknown ? 'Location unknown' : isTimeUnknown(investigation) ? 'Image time unknown' : null
 
   const ageLabel = age && age.confidence !== 'unavailable'
     ? `~${age.hours}` : 'N/A'
   const ageUnit = age && age.confidence !== 'unavailable' ? 'h' : ''
   const ageSub = age
     ? (age.confidence === 'unavailable' ? 'Unavailable / low confidence' : `Confidence: ${age.confidence}`)
-    : (geo ? 'Metocean data unavailable' : 'No slick detected')
+    : unknown || (geo ? 'Metocean data unavailable' : 'No slick detected')
 
   const isDriftUnavailable = investigation.drift?.drift_status === 'UNAVAILABLE' || investigation.drift?.environment_source === 'UNAVAILABLE'
   const originSub = origin
     ? `${origin.lat.toFixed(3)}° · ${investigation.drift.origin_confidence} confidence`
-    : (isDriftUnavailable ? 'Drift unavailable (metocean unreachable)' : (geo ? 'Drift unavailable' : 'No slick detected'))
+    : unknown || (isDriftUnavailable ? 'Drift unavailable (metocean unreachable)' : (geo ? 'Drift unavailable' : 'No slick detected'))
 
   return (
     <div className="kpi-grid">
       <Card
-        label="Spill detected"
+        label={provenanceInfo.kpiLabel}
         value={`${(investigation.satellite.confidence * 100).toFixed(1)}`}
-        unit="% conf."
-        sub={provenanceInfo.confidenceSub}
-        accent="var(--signal-coral)"
+        unit="%"
+        sub={provenanceInfo.kpiSub}
+        accent={provenanceInfo.kpiAccent}
       />
       <Card
         label="Spill area"
-        value={geo ? geo.area_km2 : '—'}
-        unit="km²"
-        sub={geo ? `${geo.length_km} × ${geo.width_km} km` : ''}
+        value={geo && !locationUnknown ? geo.area_km2 : '—'}
+        unit={locationUnknown ? '' : 'km²'}
+        sub={locationUnknown ? 'Location unknown' : geo ? `${geo.length_km} × ${geo.width_km} km${areaNote}` : ''}
         accent="var(--signal-cyan)"
       />
       <Card

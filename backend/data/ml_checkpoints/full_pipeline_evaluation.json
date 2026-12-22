@@ -1,0 +1,78 @@
+{
+  "what": "Accuracy of the whole app (upload image size, preprocessing, model, detector choice) on the 450 held-out scenes, not of the model alone.",
+  "measured_on": "2026-12-14",
+  "code_revision": "2638741eaf88d8c55e0919bb3db0949ab981f467",
+  "tool": "scripts/benchmarks/zenodo_classical_vs_ml.py at that revision",
+  "model_sha256": {
+    "classifier": "sha256:dc68400ca1b54116e75dc900afb63ac5f0cb48db452892c0ac8e401c44fdf6b7",
+    "segmenter": "sha256:da94d5af9b68155a883365b8a2eb615cc296f12df1926c4f612ea1bcb7656d8c"
+  },
+  "dataset": "Zenodo Sentinel-1 SAR Oil Spill Dataset, Part III test split (150 Oil, 150 No-Oil, 150 Lookalike)",
+  "image_size": [
+    1024,
+    1024
+  ],
+  "num_scenes": 450,
+  "accuracy": 0.7222,
+  "oil_precision": 0.8552,
+  "oil_recall": 0.8267,
+  "non_oil_scenes": 300,
+  "non_oil_called_oil": 21,
+  "false_alarm_rate": 0.07,
+  "oil_pixel_recall": 0.1914,
+  "oil_pixel_precision": 0.9381,
+  "oil_scenes_recognised": 124,
+  "recognised_with_area_too_small": 108,
+  "median_area_ratio": 0.5205,
+  "large_slick_scenes": 39,
+  "large_slick_pixel_recall": 0.0914,
+  "expected_calibration_error": 0.1278,
+  "classical_detector": {
+    "accuracy": 0.2733,
+    "oil_precision": 0.2241
+  },
+  "score_bands": {
+    "Oil": [
+      {
+        "score_from": 0.9,
+        "scenes": 98,
+        "right": 93
+      },
+      {
+        "score_from": 0.5,
+        "scenes": 47,
+        "right": 31
+      }
+    ],
+    "No-Oil": [
+      {
+        "score_from": 0.9,
+        "scenes": 29,
+        "right": 25
+      },
+      {
+        "score_from": 0.5,
+        "scenes": 88,
+        "right": 68
+      }
+    ],
+    "Lookalike": [
+      {
+        "score_from": 0.9,
+        "scenes": 73,
+        "right": 55
+      },
+      {
+        "score_from": 0.5,
+        "scenes": 114,
+        "right": 52
+      }
+    ]
+  },
+  "caveats": [
+    "Measured on an earlier revision of the app; image loading has changed since (no-data, upload and location checks) and it has not been measured again.",
+    "These scenes were also looked at during development, so this is not independent validation.",
+    "A third of the test scenes contain oil. Real sea images contain far less, so a larger share of oil alerts will be false.",
+    "Scores change with image size; these scenes were analysed at 1024 x 1024 pixels."
+  ]
+}

@@ -10,25 +10,26 @@ scene (~100-250 km swath) and clearly documented as an approximation.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, replace
 
 import numpy as np
 from app.satellite import geometry_utils as gu
 
 from app.satellite.synthetic import SceneGeoTransform
+from app.satellite.utm import UtmGeoTransform
 
 
 @dataclass
 class SlickGeometry:
     confidence: float
-    area_km2: float
-    perimeter_km: float
-    length_km: float
-    width_km: float
+    area_km2: float | None  # this and the other map measurements are None when the scene's location is unknown
+    perimeter_km: float | None
+    length_km: float | None
+    width_km: float | None
     aspect_ratio: float
-    orientation_deg: float
-    centroid_lat: float
-    centroid_lon: float
+    orientation_deg: float | None
+    centroid_lat: float | None
+    centroid_lon: float | None
     bbox_latlon: list  # [[lat,lon], ...] 4 corners
     polygon_latlon: list  # simplified polygon boundary [[lat,lon], ...]
     area_px: int
@@ -40,18 +41,18 @@ class SlickGeometry:
     def to_dict(self):
         return asdict(self)
 
-
-def _pixel_area_km2(gt: SceneGeoTransform) -> float:
-    # meters per pixel, approx via degree->m conversion at origin latitude
-    lat_m = abs(gt.pixel_size_deg_lat) * 111_320.0
-    lon_m = abs(gt.pixel_size_deg_lon) * 111_320.0 * np.cos(np.deg2rad(gt.origin_lat))
-    return (lat_m * lon_m) / 1e6
+    def without_location(self) -> SlickGeometry:
+        """Keeps only what the pixels alone can tell."""
+        return replace(
+            self, area_km2=None, perimeter_km=None, length_km=None, width_km=None, orientation_deg=None,
+            centroid_lat=None, centroid_lon=None, bbox_latlon=[], polygon_latlon=[],
+        )
 
 
 def characterize_slick(
     mask: np.ndarray,
     confidence: float,
-    gt: SceneGeoTransform,
+    gt: SceneGeoTransform | UtmGeoTransform,
     min_area_px: int = 10,
     min_component_px: int = 3,
 ) -> SlickGeometry | None:
@@ -89,12 +90,10 @@ def characterize_slick(
     # Primary (largest) component
     r = max(valid_props, key=lambda p: p.area)
 
-    px_area_km2 = _pixel_area_km2(gt)
-    total_area_km2 = valid_area_px * px_area_km2
+    lat_m_per_px, lon_m_per_px = gt.pixel_size_m()
+    total_area_km2 = valid_area_px * ((lat_m_per_px * lon_m_per_px) / 1e6)
 
-    # approximate meters-per-pixel along each axis for length/width/perimeter
-    lat_m_per_px = abs(gt.pixel_size_deg_lat) * 111_320.0
-    lon_m_per_px = abs(gt.pixel_size_deg_lon) * 111_320.0 * np.cos(np.deg2rad(gt.origin_lat))
+    # approximate meters-per-pixel for length/width/perimeter
     m_per_px = (lat_m_per_px + lon_m_per_px) / 2.0  # scene is near-square pixels by construction
 
     # Length and width from primary component

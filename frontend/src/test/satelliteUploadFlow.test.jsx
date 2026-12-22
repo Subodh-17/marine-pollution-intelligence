@@ -59,6 +59,8 @@ function openModalAndSelectFile() {
   const input = document.querySelector('input[type="file"]')
   Object.defineProperty(input, 'files', { value: [file], writable: false })
   fireEvent.change(input)
+  expect(screen.getByText('Upload & run')).toBeDisabled() // until the user says it is a radar image
+  fireEvent.click(screen.getByLabelText(/this is a sentinel-1 radar image/i))
   return screen.getByText('Upload & run')
 }
 
@@ -208,6 +210,13 @@ describe('Real satellite upload: duplicate-request prevention and error/success 
 
     await waitFor(() => expect(screen.getByText(/Corrupt GeoTIFF tile offset header/i)).toBeInTheDocument(), { timeout: 5000 })
     expect(screen.queryByText(/Spill detected/i)).not.toBeInTheDocument()
+  })
+
+  it('states truthfully that embedded GeoTIFF metadata is used when available', () => {
+    renderApp(<App />)
+    fireEvent.click(screen.getByText('ANALYZE SATELLITE IMAGE'))
+    expect(screen.getByText(/Embedded geographic GeoTIFF metadata is used when available/i)).toBeInTheDocument()
+    expect(screen.queryByText(/This file format carries no embedded geolocation/i)).not.toBeInTheDocument()
   })
 
   it('handles server restart during job polling with an actionable message', async () => {

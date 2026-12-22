@@ -15,6 +15,35 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
+def _reset_caches_after_monkeypatch():
+    """Runs outside `monkeypatch` so cached settings and in-memory stores are
+    always cleared AFTER `monkeypatch` restores environment variables."""
+    from app.config import get_settings
+    from app.investigation import orchestrator
+    from app.login_throttle import reset_login_throttle
+    from app.ml import detector as _ml_detector
+    from app.persistence import db as _db
+
+    orchestrator._STORE.clear()
+    with orchestrator._INV_UPDATE_LOCKS_GUARD:
+        orchestrator._INV_VERSIONS.clear()
+    get_settings.cache_clear()
+    reset_login_throttle()
+    _db.reset_schema_cache()
+    if _ml_detector._engine is None or not getattr(_ml_detector._engine, "available", True) or _ml_detector._engine_initially_failed:
+        _ml_detector.reset_ml_engine()
+    yield
+    orchestrator._STORE.clear()
+    with orchestrator._INV_UPDATE_LOCKS_GUARD:
+        orchestrator._INV_VERSIONS.clear()
+    get_settings.cache_clear()
+    reset_login_throttle()
+    _db.reset_schema_cache()
+    if _ml_detector._engine is None or not getattr(_ml_detector._engine, "available", True) or _ml_detector._engine_initially_failed:
+        _ml_detector.reset_ml_engine()
+
+
+@pytest.fixture(autouse=True)
 def _isolated_database(tmp_path, monkeypatch):
     """Section 6/12: every test gets its own throwaway SQLite file under
     pytest's tmp_path, never the real backend/data/app.db a locally-running
@@ -72,3 +101,30 @@ def _guard_real_database_untouched():
         f"runs before any function-scoped (including autouse) fixture."
     )
 
+
+
+@pytest.fixture
+def freeze_deadline_clock_until(monkeypatch):
+    """Holds time.monotonic() still until the returned resume() is called from a test's gated stage.
+
+    Processing deadlines are monotonic, so a short deadline can then only expire inside that stage,
+    however slow the machine is; real waits (locks, Event.wait) and wall-clock timestamps are unaffected."""
+    import threading
+    import time
+
+    real = time.monotonic
+    start = real()
+    state = {"offset": None}
+    lock = threading.Lock()
+
+    def fake_monotonic():
+        offset = state["offset"]
+        return start if offset is None else real() - offset
+
+    def resume():
+        with lock:
+            if state["offset"] is None:
+                state["offset"] = real() - start
+
+    monkeypatch.setattr(time, "monotonic", fake_monotonic)
+    return resume

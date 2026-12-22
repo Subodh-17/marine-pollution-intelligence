@@ -61,3 +61,69 @@
 .behaviour-tag.high { background: color-mix(in srgb, var(--signal-coral) 15%, transparent); color: var(--signal-coral); }
 .behaviour-tag.notable { background: color-mix(in srgb, var(--signal-amber) 15%, transparent); color: var(--signal-amber); }
 .behaviour-tag.none { background: color-mix(in srgb, var(--text-muted) 15%, transparent); color: var(--text-muted); }
+
+
+.ranking-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: var(--sp-4);
+}
+
+.ranking-filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.ranking-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ranking-field label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.ranking-field input,
+.ranking-field select {
+  background: var(--bg-inset);
+  color: var(--text-primary);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  font-size: 12.5px;
+}
+
+.ranking-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: var(--sp-4);
+}
+
+.ranking-compare-card {
+  background: var(--bg-inset);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 12px;
+}
+
+.ranking-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: var(--sp-3);
+  font-size: 12px;
+  color: var(--text-secondary);
+}

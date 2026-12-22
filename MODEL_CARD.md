@@ -26,8 +26,8 @@ solidity, and size, calibrated only in the loose sense of "higher means more pla
 explicitly **not** a calibrated statistical probability, and every place it's surfaced in the
 UI/report says so. The UI labels this "(heuristic)" specifically when the classical detector (or
 its ML fallback) produced the result — when the ML path's own result is shown instead, the same
-confidence field carries the model's raw softmax value and is labelled "(experimental model
-confidence)" instead, so the two mechanisms are never captioned as if they were the same thing
+confidence field carries the classifier's output and is labelled "Model score" (not the chance that
+it is right) instead, so the two mechanisms are never captioned as if they were the same thing
 (see §6, "ML confidence must be honest").
 
 **Real precision/recall/F1/IoU against the bundled sample scenes' own ground-truth masks is
@@ -180,16 +180,14 @@ trained on real Sentinel-1 data and are not a validated detector (see above) —
 real inference rather than static analysis or mocks, that the existing "not validated, expect
 fallback" framing in this document was accurate.
 
-**ML → Classical fallback (hardened this pass).** Requesting `detector=ml` does not guarantee an
-ML result. `app/investigation/orchestrator.py` automatically re-runs the classical detector
-instead — tagged `detector_provenance: "CLASSICAL_DARK_SPOT_ML_FALLBACK"`, `satellite.method:
-"classical_dark_spot_ml_fallback"`, never conflated with either a genuine ML result or a plain
-user-selected classical run — whenever any of the following hold:
+**ML → Classical fallback (hardened across passes).** When `allow_fallback=true` (explicit opt-in / API query param), requesting `detector=ml` re-runs the classical detector instead — tagged `detector_provenance: "CLASSICAL_DARK_SPOT_ML_FALLBACK"`, `satellite.method: "classical_dark_spot_ml_fallback"` (`detector_used: "classical"`), never conflated with either a genuine ML result or a plain user-selected classical run — whenever any of the following hold:
+(By default on `detector=ml`, `allow_fallback=false` fails explicitly with HTTP `422` when strict ML cannot execute; `detector=auto` with `allow_fallback=true` routes dual-pol SAR to ML and single-band or ineligible scenes cleanly to classical heuristics.)
 
 - the uploaded image is not dual-polarization (the ML models require a genuine 2-channel input);
 - the ML engine is unavailable (`MLDetectorEngine.available is False` — no torch installed,
   checkpoints missing, or checkpoint loading failed);
-- the segmenter's output mask is empty (no region crosses its own detection threshold); or
+- the segmenter's output mask is empty (no region crosses its own detection threshold) and the
+  classifier did not answer No-Oil or Lookalike (an empty mask with such a verdict is a valid result); or
 - the classifier's own softmax confidence is below `ML_FALLBACK_CONFIDENCE_THRESHOLD`
   (`app/ml/detector.py`, default 0.5, overridable via the `ML_FALLBACK_CONFIDENCE_THRESHOLD`
   environment variable).
@@ -267,7 +265,8 @@ both JSON and Markdown (`app/ml/evaluate_real.py`).
 **⚠️ The original `SceneClassifier` architecture previously exhibited a 37.56% accuracy generalization failure during independent Part III evaluation.** This has been explicitly root-caused (average pooling dilution of localized targets) and resolved by deploying `SceneClassifierV2` as the production standard. Full architectural context is in `backend/app/ml/README_ML_STATUS.md`.
 
 **Current shipped state:**
-- The **classifier** (`SceneClassifierV2`) *has* a genuine, completed real-data evaluation shipped in this repo (`classifier_v2_part3_evaluation.json`), evaluated against 450 held-out test scenes. It achieved **78.44% three-class accuracy** (Macro F1 77.79%), with strong Oil detection (precision 95.59%, recall 86.67%, F1 90.91%), oil-vs-rest AUROC 0.986, false alarm rate on non-oil of 2.0% (6/300), and expected calibration error (ECE) 0.094.
+- The **whole app** is less accurate than the models on their own. On the 450 held-out test scenes it chose the right class **72.2%** of the time, with oil precision **85.5%**, oil recall **82.7%** and **7.0%** (21/300) of scenes without oil called oil. It outlined **19.1%** of all oil pixels, and its scores were overconfident (ECE 0.128). Source: `full_pipeline_evaluation.json`, measured 2026-12-14 at revision `2638741` and not repeated since; the scenes were also consulted during development, so this is not independent validation. The figures below test each model alone.
+- The **classifier** (`SceneClassifierV2`) *has* a genuine, completed real-data evaluation shipped in this repo (`classifier_v2_part3_evaluation.json`), evaluated against 450 held-out test scenes. With the production ONNX files and 256×256 input, the classifier alone achieved **79.33% three-class accuracy** (Macro F1 78.82%), oil precision 96.30%, recall 86.67%, F1 91.23%, oil-vs-rest AUROC 0.986, false alarm rate on non-oil of 1.7% (5/300), and expected calibration error (ECE) 0.076 after temperature scaling (0.018 on the validation scenes it was fitted on). The earlier PyTorch run gave 78.44%.
 - The **segmenter** (`SpillUNet`) *has* a genuine, completed real-data evaluation shipped in this repo: `backend/data/ml_checkpoints/evaluation_report.json`, evaluated on 450 held-out test scenes. Per the SIH-26143 technical audit:
   - **Pixel-pooled metrics** (evaluated across all 29.5M test pixels): Precision 0.7915, Recall 0.3949, F1/Dice 0.5269, IoU 0.3577.
   - **Oil-scene macro metrics** (mean over the 150 positive oil scenes): Precision 0.9322, Recall 0.6886, F1/Dice 0.7382, IoU 0.6324.
@@ -318,9 +317,9 @@ stated reason. **As shipped now** (updated this pass — an earlier version of t
 described a synthetic-only state that is no longer accurate), it reports the model as
 **real-Zenodo-trained** (`is_real_data_trained: true`, `inference_runtime:
 "onnxruntime_cpu"`, best epoch 18, 2,184 train / 386 val samples, dataset DOIs populated), with
-**genuine segmenter evaluation metrics available** (450-scene held-out test split, reporting pixel-pooled,
+the **whole-app accuracy** (72.2%, 7.0% false oil alarms), **genuine segmenter evaluation metrics available** (450-scene held-out test split, reporting pixel-pooled,
 oil-scene macro, and quartile metrics — see §6b) and the **classifier's completed held-out evaluation**
-(78.4% accuracy, 86.7% oil recall, 2.0% false-alarm rate, ECE 0.094). The **Dataset Status section still
+(model alone: 79.3% accuracy, 86.7% oil recall, 1.7% false-alarm rate). The **Dataset Status section still
 reports `missing`** (no dataset extracted under `DATASET_ROOT` in any environment this project has
 been developed in) — that part of the original claim remains accurate; both models are evaluated and shipped. The Dataset Status section
 is deliberately independent of model-trained status: it answers "is the real dataset present and

@@ -187,8 +187,9 @@ class MetNorwayWeatherAdapter:
         if closest_point is None:
             raise EnvironmentDataUnavailable("No valid time steps found in MET Norway forecast.")
 
-        # Ensure matched time step is reasonably aligned (within 48 hours for operational window)
-        max_allowed_delta = 48.0 * 3600.0
+        # The forecast has a step at least every 6 hours but starts now, so anything further away means
+        # the requested time lies before it, and its wind would be from another day.
+        max_allowed_delta = 3.0 * 3600.0
         if min_dt_seconds > max_allowed_delta:
             raise EnvironmentDataUnavailable(
                 f"Closest MET Norway forecast time step is {min_dt_seconds / 3600.0:.1f}h from requested "
@@ -252,9 +253,9 @@ class MetNorwayWeatherAdapter:
             times = hourly_marine.get("time", [])
             velocities = hourly_marine.get("ocean_current_velocity", [])
             directions = hourly_marine.get("ocean_current_direction", [])
-            hour_idx = ts_utc.hour
-            if hour_idx < len(velocities) and velocities[hour_idx] is not None:
-                current_speed = float(velocities[hour_idx])
+            hour_idx = next((idx for idx, t_str in enumerate(times) if isinstance(t_str, str) and t_str.startswith(ts_utc.strftime("%Y-%m-%dT%H:"))), ts_utc.hour)
+            if 0 <= hour_idx < len(velocities) and 0 <= hour_idx < len(directions) and velocities[hour_idx] is not None and directions[hour_idx] is not None:
+                current_speed = float(velocities[hour_idx]) / (3.6 if marine_resp.get("hourly_units", {}).get("ocean_current_velocity", "km/h") == "km/h" else 1.0)
                 current_dir = float(directions[hour_idx]) % 360.0
                 current_provider = "COPERNICUS_CMEMS"
                 coverage_status = "FULL_METOCEAN"

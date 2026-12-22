@@ -12,7 +12,19 @@ function RadarMark() {
   )
 }
 
-export default function Header({ investigationId, onRunDemo, running, onUploadClick, onUploadSatelliteClick, onOpenReport, hasInvestigation }) {
+export default function Header({
+  investigationId,
+  onRunDemo,
+  running,
+  onUploadClick,
+  onUploadSatelliteClick,
+  onOpenReport,
+  hasInvestigation,
+  authUsername,
+  authRequired,
+  onSignOut,
+  onOpenSignIn,
+}) {
   return (
     <header className="header">
       <div className="header__brand">
@@ -27,13 +39,34 @@ export default function Header({ investigationId, onRunDemo, running, onUploadCl
       </div>
       <div className="header__actions">
         <ThemeToggle />
-        {hasInvestigation && (
-          <button className="btn-secondary" onClick={onOpenReport}>View report</button>
+        {authUsername && (
+          <button
+            type="button"
+            className="btn-secondary"
+            data-testid="logout-btn"
+            onClick={onSignOut}
+            title={`Signed in as ${authUsername}`}
+          >
+            Sign out ({authUsername})
+          </button>
         )}
-        <button className="btn-secondary" onClick={onUploadSatelliteClick}>ANALYZE SATELLITE IMAGE</button>
-        <button className="btn-secondary" onClick={onUploadClick}>ANALYZE AIS DATA</button>
-        <button className="btn-run-demo" onClick={onRunDemo} disabled={running}>
-          {running ? <span className="spinner" /> : '▶'}
+        {!authUsername && authRequired && (
+          <button
+            type="button"
+            className="btn-secondary"
+            data-testid="signin-btn"
+            onClick={onOpenSignIn}
+          >
+            Sign in
+          </button>
+        )}
+        {hasInvestigation && (
+          <button type="button" className="btn-secondary" onClick={onOpenReport}>View report</button>
+        )}
+        <button type="button" className="btn-secondary" onClick={onUploadSatelliteClick}>ANALYZE SATELLITE IMAGE</button>
+        <button type="button" className="btn-secondary" onClick={onUploadClick}>ANALYZE AIS DATA</button>
+        <button type="button" className="btn-run-demo" onClick={onRunDemo} disabled={running}>
+          {running ? <span className="spinner" aria-hidden="true" /> : <span aria-hidden="true">▶</span>}
           {running ? 'ANALYZING…' : 'RUN ANALYSIS'}
         </button>
       </div>

@@ -57,40 +57,6 @@ describe('Robustness Hardening - Frontend Components', () => {
   })
 
   describe('UploadSatelliteModal', () => {
-    it('safely handles cleared/empty lat/lon inputs by defaulting to fallback coordinates instead of NaN', async () => {
-      const onSubmit = vi.fn(() => Promise.resolve())
-      const onClose = vi.fn()
-
-      render(<UploadSatelliteModal onClose={onClose} onSubmit={onSubmit} />)
-
-      const file = new File(['dummy content'], 'scene.png', { type: 'image/png' })
-      const fileInput = screen.getByRole('dialog').querySelector('input[type="file"]')
-      act(() => {
-        fireEvent.change(fileInput, { target: { files: [file] } })
-      })
-
-      const latInput = screen.getByLabelText(/Center lat/i)
-      const lonInput = screen.getByLabelText(/Center lon/i)
-
-      // Clear the inputs (simulate backspace)
-      act(() => {
-        fireEvent.change(latInput, { target: { value: '' } })
-        fireEvent.change(lonInput, { target: { value: '' } })
-      })
-
-      const submitBtn = screen.getByText('Upload & run')
-      act(() => {
-        fireEvent.click(submitBtn)
-      })
-
-      expect(onSubmit).toHaveBeenCalledTimes(1)
-      const submittedParams = onSubmit.mock.calls[0][1]
-      expect(Number.isFinite(submittedParams.centerLat)).toBe(true)
-      expect(Number.isFinite(submittedParams.centerLon)).toBe(true)
-      expect(submittedParams.centerLat).toBe(19.05)
-      expect(submittedParams.centerLon).toBe(71.20)
-    })
-
     it('prevents duplicate submissions on rapid double-clicks (synchronous re-entrancy guard)', async () => {
       let resolveSubmit
       const submitPromise = new Promise(resolve => { resolveSubmit = resolve })
@@ -105,6 +71,7 @@ describe('Robustness Hardening - Frontend Components', () => {
         fireEvent.change(fileInput, { target: { files: [file] } })
       })
 
+      fireEvent.click(screen.getByLabelText(/this is a sentinel-1 radar image/i))
       const submitBtn = screen.getByText('Upload & run')
 
       // Rapid double click

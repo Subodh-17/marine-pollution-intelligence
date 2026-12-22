@@ -48,7 +48,7 @@ export default function FuelIndicationMeter({ fuel, comparison }) {
             <path d="M4 22V4c0-.6.4-1 1-1h6c.6 0 1 .4 1 1v18M4 11h8M12 8h3a3 3 0 013 3v7a2 2 0 002 2 2 2 0 002-2v-6l-3-3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
           </svg>
           <div>
-            <h4>Vessel Fuel Intelligence & Endurance</h4>
+            <h3>Vessel Fuel Intelligence & Endurance</h3>
             <span className="fuel-meter-subtitle">Hydrodynamic SFOC power calculation</span>
           </div>
         </div>

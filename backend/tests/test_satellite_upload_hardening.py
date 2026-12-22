@@ -34,11 +34,13 @@ def test_analyze_sample_satellite_classical(client):
     assert data["id"]
     assert data["mode"] == "real_satellite"
     assert data["satellite"]["confidence"] > 0.5
-    assert len(data["candidates"]) > 0
+    # The classical detector cannot confirm oil, so a person must review it and no vessels are named.
+    assert data["candidates"] == []
+    assert data["satellite"]["attribution_status"] == "REVIEW_REQUIRED_UNCERTAIN"
 
 
 def test_analyze_sample_satellite_ml(client):
-    r = client.post("/api/satellite/sample?sample_name=demo_oil_scene_01.tif&detector=ml")
+    r = client.post("/api/satellite/sample?sample_name=demo_oil_scene_03.tif&detector=ml")
     assert r.status_code == 200
     data = r.json()
     assert data["id"]

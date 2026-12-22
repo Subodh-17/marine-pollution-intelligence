@@ -23,26 +23,23 @@ def _fmt_pt(p: dict) -> str:
 # model itself produced it.
 _CONFIDENCE_WORDING = {
     "CLASSICAL_DARK_SPOT": "heuristic score",
-    "ML_PROTOTYPE_SYNTHETIC_TRAINED": "uncalibrated prototype softmax score",
-    "ML_REAL_ZENODO_TRAINED": "real-data-trained model softmax score",
+    "ML_PROTOTYPE_SYNTHETIC_TRAINED": "model score",
+    "ML_REAL_ZENODO_TRAINED": "model score",
     "CLASSICAL_DARK_SPOT_ML_FALLBACK": "heuristic classical score (ML fallback)",
 }
 _CONFIDENCE_WORDING_LONG = {
     "CLASSICAL_DARK_SPOT": (
         "heuristic detection confidence — a 0–100% plausibility index (elongation, texture, "
-        "solidity, size) from the classical dark-spot detector, not a calibrated statistical "
-        "probability"
+        "solidity, size) from the classical dark-spot detector, not the chance "
+        "that it is right"
     ),
     "ML_PROTOTYPE_SYNTHETIC_TRAINED": (
-        "the ML prototype classifier's own raw, uncalibrated softmax score — not a calibrated "
-        "statistical probability, and the model is not validated on real Sentinel-1 data "
-        "(see Model Card)"
+        "model score — the prototype classifier's own output, not the chance that it is right, "
+        "and the model is not validated on real Sentinel-1 data (see Model Card)"
     ),
     "ML_REAL_ZENODO_TRAINED": (
-        "the real-data-trained model's own softmax score — trained on the real Zenodo Sentinel-1 "
-        "SAR Oil Spill Dataset, but still not a calibrated statistical probability; see the "
-        "evaluation report referenced below for held-out test-set metrics before treating this "
-        "as validated for a new deployment context (see Model Card §6b)"
+        "model score — the classifier's own output, not the chance that it is right; the model was "
+        "trained on the real Zenodo Sentinel-1 SAR Oil Spill Dataset (see Model Card §6b)"
     ),
     "CLASSICAL_DARK_SPOT_ML_FALLBACK": (
         "heuristic classical detection confidence — ML detection was requested but did not "
@@ -59,9 +56,18 @@ def _confidence_wording(detector_provenance: str) -> str:
 def _confidence_wording_long(detector_provenance: str) -> str:
     return _CONFIDENCE_WORDING_LONG.get(
         detector_provenance,
-        "heuristic detection confidence — a 0–100% plausibility index, not a calibrated "
-        "statistical probability",
+        "heuristic detection confidence — a 0–100% plausibility index, not the chance "
+        "that it is right",
     )
+
+
+def _image_time(sat: dict) -> str:
+    if "observed_time" not in sat:
+        return "not recorded"  # saved before image times were kept, when the upload time was used
+    if not sat["observed_time"]:
+        return "unknown"
+    source = {"entered_by_user": "entered by the user", "file": "read from the file"}.get(sat["observed_time_source"], "demo scenario")
+    return f"{sat['observed_time'].replace('T', ' ')} UTC ({source})"
 
 
 def generate_markdown_report(inv: Investigation) -> str:
@@ -70,6 +76,9 @@ def generate_markdown_report(inv: Investigation) -> str:
     age = sat.get("age_estimate") or {}
     env = inv.environment
     drift = inv.drift
+    unknown = {
+        "LOCATION_UNKNOWN": "the scene's location is unknown.", "TIME_UNKNOWN": "the image time is unknown.",
+    }.get(drift.get("drift_status"))
     ais = inv.ais_summary
     candidates = inv.candidates
 
@@ -92,13 +101,13 @@ def generate_markdown_report(inv: Investigation) -> str:
             "LOOKALIKE": "**SAR LOOK-ALIKE / UNCERTAIN TARGET** - a SAR dark-region anomaly consistent with a "
                           "non-oil cause (e.g. low-wind area, ship wake, natural slick, rain), not a confirmed "
                           "or likely oil spill",
-            "UNCERTAIN": "**INSUFFICIENT CONFIDENCE** - the scene classifier's confidence was too low to "
+            "UNCERTAIN": "**NEEDS HUMAN REVIEW** - the detector could not "
                           "reliably assign any of Oil / No-Oil / Lookalike",
         }.get(verdict, verdict)
         lines.append(
             f"> **Scene classification verdict: {verdict_wording}** "
-            f"(classifier: {scene_classification['label']}, {scene_classification['confidence']*100:.1f}% "
-            f"confidence). This applies regardless of whether a segmentation mask is shown below - a "
+            f"(classifier: {scene_classification['label']}, {_confidence_wording(detector_provenance)} "
+            f"{scene_classification['confidence']*100:.1f}%). This applies regardless of whether a segmentation mask is shown below - a "
             f"segmentation mask being present does NOT override this verdict."
         )
     if sat.get("geometry"):
@@ -132,6 +141,7 @@ def generate_markdown_report(inv: Investigation) -> str:
         f"- Detection method: {sat['method']}\n"
         f"- Geolocation source: **{sat.get('geolocation_source', 'assumed_center_coordinates')}**"
         f"{' (assumed/approximate, not read from the file)' if sat.get('geolocation_is_assumed') else ' (read from the file' + chr(39) + 's embedded GeoTIFF tags)'}\n"
+        f"- Image taken: **{_image_time(sat)}**\n"
         f"- Notes: " + "; ".join(sat.get("detection_notes", [])[:5])
     )
 
@@ -145,12 +155,14 @@ def generate_markdown_report(inv: Investigation) -> str:
     if scene_classification:
         lines.append(
             f"Scene classification: **{scene_classification['label']}** "
-            f"({scene_classification['confidence']*100:.1f}% confidence) -> "
+            f"({_confidence_wording(detector_provenance)} {scene_classification['confidence']*100:.1f}%) -> "
             f"**{scene_classification['oil_status']}**  \n"
-            f"Class probabilities: " + ", ".join(
+            f"Class scores: " + ", ".join(
                 f"{k} {v*100:.1f}%" for k, v in scene_classification["probabilities"].items()
             )
         )
+        if scene_classification.get("score_reliability"):
+            lines.append(f"\nHow reliable is this score? {scene_classification['score_reliability']}")
 
     model_info = sat.get("model_provenance_info")
     if model_info:
@@ -173,8 +185,8 @@ def generate_markdown_report(inv: Investigation) -> str:
             "- Evaluation status: "
             + (
                 "trained on real data - see this checkpoint's own `evaluation_report.json`/`.md` "
-                "(app/ml/evaluate_real.py output) for held-out test-set metrics; none are restated "
-                "here to avoid this report going stale relative to that file."
+                "(app/ml/evaluate_real.py output) for held-out metrics of the model alone; the accuracy "
+                "of the whole app, where it has been measured, is under the limitations below."
                 if model_info.get("is_real_data_trained") else
                 "not evaluated against real Sentinel-1 SAR data - this checkpoint is a synthetic-"
                 "trained prototype (see Model Card §6)."
@@ -186,9 +198,15 @@ def generate_markdown_report(inv: Investigation) -> str:
                 lines.append(f"  - {lim}")
 
     lines.append("\n## 4. Slick Characterisation")
-    if geo:
+    if drift.get("drift_status") == "LOCATION_UNKNOWN":
         lines.append(
-            f"- Area: **{geo['area_km2']} km²**\n"
+            f"- Size in the image: **{geo['area_px']} pixels**  |  Aspect ratio: {geo['aspect_ratio']}\n"
+            f"- Area in km², length, width, orientation and coordinates: **not available, the scene's location is unknown**"
+        )
+    elif geo:
+        area_note = " (usually smaller than the real slick, see model limitations)" if detector_provenance == "ML_REAL_ZENODO_TRAINED" else ""
+        lines.append(
+            f"- Area: **{geo['area_km2']} km²**{area_note}\n"
             f"- Length: **{geo['length_km']} km**  |  Width: **{geo['width_km']} km**\n"
             f"- Aspect ratio: {geo['aspect_ratio']}  |  Orientation: {geo['orientation_deg']}°\n"
             f"- Centroid: {geo['centroid_lat']}°, {geo['centroid_lon']}°\n"
@@ -198,7 +216,9 @@ def generate_markdown_report(inv: Investigation) -> str:
         lines.append("No slick geometry available.")
 
     lines.append("\n## 5. Estimated Spill Age")
-    if not geo or age.get("confidence") in (None, "unavailable"):
+    if unknown:
+        lines.append(f"**Not available, {unknown}**")
+    elif not geo or age.get("confidence") in (None, "unavailable"):
         lines.append(f"**{age.get('caveat', 'Age estimate unavailable / low confidence: no slick was characterised.')}**")
     else:
         lines.append(
@@ -222,7 +242,7 @@ def generate_markdown_report(inv: Investigation) -> str:
         if env.get("fallback_reason"):
             lines.append(f"\n> **Why not a higher-priority source:** {env['fallback_reason']}")
     else:
-        lines.append("Not evaluated — no slick location was available to sample environmental conditions at.")
+        lines.append("Not evaluated — " + (unknown or "no slick location was available to sample environmental conditions at."))
 
     lines.append("\n## 7. Hindcast Analysis")
     if drift.get("probable_origin"):
@@ -231,7 +251,7 @@ def generate_markdown_report(inv: Investigation) -> str:
             lines.append(f"- {_fmt_pt(p)}")
         lines.append(f"- {_fmt_pt(drift['observed'])}")
     else:
-        lines.append("Not computed — " + ("environmental data unavailable." if sat.get("geometry") else "no slick was detected to hindcast from."))
+        lines.append("Not computed — " + (unknown if unknown else "environmental data unavailable." if sat.get("geometry") else "no slick was detected to hindcast from."))
     for note in drift.get("notes", []):
         lines.append(f"\n> {note}")
 
@@ -245,14 +265,14 @@ def generate_markdown_report(inv: Investigation) -> str:
             f"**Environment data source used for drift:** {drift['environment_source']}"
         )
     else:
-        lines.append("Not available — " + ("environmental data unavailable for drift reconstruction." if sat.get("geometry") else "no slick was detected in this scene."))
+        lines.append("Not available — " + (unknown if unknown else "environmental data unavailable for drift reconstruction." if sat.get("geometry") else "no slick was detected in this scene."))
 
     lines.append("\n## 9. Forward Forecast")
     if drift.get("forward_track"):
         for p in drift["forward_track"]:
             lines.append(f"- {_fmt_pt(p)}")
     else:
-        lines.append("Not computed — no slick was detected to forecast from.")
+        lines.append("Not computed — " + (unknown if unknown else "environmental data unavailable for drift forecast." if sat.get("geometry") else "no slick was detected to forecast from."))
 
     lines.append("\n## 10. AIS Traffic Reconstruction")
     if ais.get("ais_source") == "NOT_RUN":
@@ -320,8 +340,8 @@ def generate_markdown_report(inv: Investigation) -> str:
     lines.append(
         "- SAR dark-spot detection can false-positive on low-wind areas, biogenic slicks, and other look-alikes.\n"
         f"- Detection confidence for this investigation is a {_confidence_wording(detector_provenance)} "
-        "(not a calibrated statistical probability); classical scores are a plausibility index from "
-        "shape/texture, ML scores are the prototype classifier's own uncalibrated softmax output.\n"
+        "(not the chance that it is right); classical scores are a plausibility index from "
+        "shape/texture, model scores are the classifier's own output.\n"
         "- The drift model is a simplified advection model (centroid transport only; no spreading/diffusion).\n"
         "- Environmental and/or AIS data in this run may be synthetic or cached rather than live-sourced "
         "(see Data Source Indicator above) - this build did not have network access to live Sentinel-1, "
@@ -359,6 +379,7 @@ def generate_csv_report(inv: Investigation) -> str:
         ("investigation_id", inv.id),
         ("generated_at_utc", inv.created_at),
         ("mode", inv.mode),
+        ("image_taken_utc", _image_time(sat)),
         ("detector_provenance", detector_provenance),
         ("processing_method", sat.get("method", "n/a")),
         ("confidence_pct", round(sat.get("confidence", 0.0) * 100, 1)),

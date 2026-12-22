@@ -114,3 +114,70 @@
   animation: spin 0.7s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+
+/* --- Phase 4 Responsive Header Overrides --- */
+.header {
+  height: auto;
+  min-height: var(--header-h);
+  max-width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.header__brand {
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.header__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.header__title small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 1180px) {
+  .header__title small {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .header {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  .header__brand {
+    flex: 1 1 100%;
+  }
+  .header__actions {
+    width: 100%;
+    gap: 6px;
+  }
+  .header__actions .btn-secondary,
+  .header__actions .btn-run-demo {
+    font-size: 11px;
+    padding: 6px 9px;
+    white-space: normal;
+    line-height: 1.25;
+  }
+}

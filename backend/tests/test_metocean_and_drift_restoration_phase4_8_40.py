@@ -253,7 +253,8 @@ class TestDriftReconstructionRestoration:
 
 class TestEndToEndInvestigationRestoration:
     def test_real_satellite_investigation_with_met_norway(self, monkeypatch, tmp_path):
-        import io
+        import numpy as np
+        import tifffile
         from PIL import Image
 
         now = datetime.now(timezone.utc)
@@ -280,8 +281,10 @@ class TestEndToEndInvestigationRestoration:
         for y in range(25, 40):
             for x in range(25, 40):
                 img.putpixel((x, y), 30)
-        img_path = str(tmp_path / "test_slick.png")
-        img.save(img_path)
+        img_path = str(tmp_path / "test_slick.tif")
+        tifffile.imwrite(img_path, np.asarray(img), extratags=[  # a real position, so weather and drift apply
+            (33550, "d", 3, (0.0004, 0.0004, 0.0), True), (33922, "d", 6, (0, 0, 0, 71.2, 19.05, 0.0), True),
+            (34735, "H", 12, (1, 1, 0, 2, 1024, 0, 1, 2, 2048, 0, 1, 4326), True)])
 
         inv = run_investigation(
             mode="real_satellite",

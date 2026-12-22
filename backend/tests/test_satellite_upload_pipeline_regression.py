@@ -154,7 +154,7 @@ def test_regression_ml_detector_single_band_honest_fallback(tmp_path, client):
 
     with open(path, "rb") as f:
         res = client.post(
-            "/api/satellite/upload?detector=ml",
+            "/api/satellite/upload?detector=ml&allow_fallback=true",
             files={"file": ("single_band_for_ml.png", f, "image/png")}
         )
     assert res.status_code == 200
