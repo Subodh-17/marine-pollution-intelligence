@@ -886,6 +886,9 @@ def run_investigation(
         image = np.where(analysed_mask, image, 0)
         norm = np.where(analysed_mask, norm, 0)
         det.notes.insert(0, f"{100 * (1 - analysed_mask.mean()):.0f}% of the scene has no data and was not analysed (shown in black).")
+    from app.investigation.policy import CLASSICAL_REVIEW_NOTE, send_classical_oil_to_review
+    if send_classical_oil_to_review(mode, detector_provenance, det.scene_classification):
+        det.notes.insert(0, CLASSICAL_REVIEW_NOTE)
     log("Oil slick detected" if det.mask.sum() > 0 else "No oil slick detected")
     _log.info(
         "detection_completed",
@@ -1097,10 +1100,8 @@ def run_investigation(
         elif mode == "real_satellite":
             raw_records = []
             ais_source_tag = "NOT_RUN"
-            ais_reference_dataset = (
-                "No real AIS data is available for this satellite scene, so no vessels were evaluated. "
-                "Synthetic demo vessels are never paired with real imagery."
-            )
+            from app.investigation.policy import NO_AIS_REASON
+            ais_reference_dataset = NO_AIS_REASON
         else:
             raw_records = build_demo_ais_fleet(origin_lat, origin_lon, origin_time)
             ais_source_tag = "SYNTHETIC_DEMO"
@@ -1139,7 +1140,7 @@ def run_investigation(
             origin_lat, origin_lon, search_radius_km, window_start, window_end,
         )
         # ---- Attribution Gating (Centralized Policy: app/investigation/policy.py) ----
-        from app.investigation.policy import evaluate_attribution_eligibility
+        from app.investigation.policy import evaluate_attribution_eligibility, is_real_ais_on_demo_scene
         policy_eval = evaluate_attribution_eligibility(
             scene_classification=det.scene_classification,
             mask=det.mask,
@@ -1147,6 +1148,7 @@ def run_investigation(
             min_mask_area_px=settings.min_attribution_mask_px,
             ais_records=raw_records,
             ais_available=mode != "real_satellite",
+            real_ais_on_demo_scene=is_real_ais_on_demo_scene(mode, ais_source_tag),
         )
         attribution_gated = not policy_eval.eligible
         attribution_status = policy_eval.status
@@ -1736,6 +1738,8 @@ def validate_investigation_candidate(candidate) -> None:
 
 
 def _rehydrated_from_dict(data: dict) -> RehydratedInvestigation:
+    from app.investigation.policy import apply_current_policy
+    apply_current_policy(data)
     obj = RehydratedInvestigation(
         id=data["id"],
         created_at=data["created_at"],

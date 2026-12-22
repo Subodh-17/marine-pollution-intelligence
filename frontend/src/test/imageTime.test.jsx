@@ -28,6 +28,7 @@ function openUpload(time, valid = true) {
   render(<UploadSatelliteModal onClose={() => {}} onSubmit={onSubmit} />)
   const file = new File(['x'], 'scene.tif', { type: 'image/tiff' })
   fireEvent.change(screen.getByLabelText(/upload sar/i), { target: { files: [file] } })
+  fireEvent.click(screen.getByLabelText(/this is a sentinel-1 radar image/i))
   const input = screen.getByLabelText(/image taken at \(utc\)/i)
   if (time) fireEvent.change(input, { target: { value: time } })
   if (!valid) input.setCustomValidity('incomplete')

@@ -46,5 +46,6 @@ services:
         value: "false"
       - key: TRUSTED_PROXY_HOPS
         value: "1"
+      # One image needs up to about 400 MB; two at once need more than a 512 MB server has.
       - key: MAX_CONCURRENT_INFERENCE
-        value: "2"
+        value: "1"

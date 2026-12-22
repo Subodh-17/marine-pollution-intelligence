@@ -34,9 +34,9 @@ def test_analyze_sample_satellite_classical(client):
     assert data["id"]
     assert data["mode"] == "real_satellite"
     assert data["satellite"]["confidence"] > 0.5
-    # Confirmed oil on a real scene without real AIS: no (synthetic) vessels are named.
+    # The classical detector cannot confirm oil, so a person must review it and no vessels are named.
     assert data["candidates"] == []
-    assert data["satellite"]["attribution_status"] == "ABSTAINED_NO_AIS_DATA"
+    assert data["satellite"]["attribution_status"] == "REVIEW_REQUIRED_UNCERTAIN"
 
 
 def test_analyze_sample_satellite_ml(client):

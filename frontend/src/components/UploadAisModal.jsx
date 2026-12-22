@@ -29,8 +29,8 @@ export default function UploadAisModal({ onClose, onSubmit }) {
         <h3 id="upload-ais-title" style={{ marginTop: 0, fontFamily: 'var(--font-display)' }}>Use your own AIS data</h3>
         <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
           Upload a MarineCadastre-format AIS CSV (or any CSV with MMSI / timestamp / lat / lon
-          columns — common header aliases are auto-detected). It will be combined with the
-          synthetic SAR detection scene to run a full investigation.
+          columns — common header aliases are auto-detected). The file is run against the built-in
+          demo slick, which is not a real spill, so no ship is ranked as a suspect.
         </p>
         <input
           ref={fileRef}

@@ -1,6 +1,6 @@
 """
-Spill zone provider: retrieves detected oil spill polygons from active investigations,
-persisted database records, or default synthetic/satellite demo scenarios.
+Spill zone provider: retrieves detected oil spill polygons from active investigations
+and persisted database records.
 """
 from __future__ import annotations
 
@@ -10,38 +10,13 @@ from app.investigation.orchestrator import _STORE, get_investigation
 from app.persistence import db as _db
 from app.investigation.policy import (
     STATUS_BELOW_MIN_AREA,
+    STATUS_DEMO_SCENE,
     STATUS_INVALID_TIMESTAMP,
     STATUS_NO_AIS,
     STATUS_PERMITTED,
     STATUS_STALE_AIS,
     STATUS_UNCERTAIN,
 )
-
-# Default realistic slick geometry for the Arabian Sea SAR detection scenario (19.05°N, 71.20°E)
-DEFAULT_DEMO_SPILL_POLYGON = [
-    [19.082, 71.175],
-    [19.095, 71.210],
-    [19.070, 71.245],
-    [19.040, 71.238],
-    [19.020, 71.195],
-    [19.045, 71.160],
-    [19.082, 71.175],
-]
-
-
-def get_default_spill_zone() -> SpillAvoidanceZone:
-    """Returns the primary demo Arabian Sea oil slick avoidance zone."""
-    return SpillAvoidanceZone(
-        id="demo_sar_slick_arabian_sea",
-        name="Sentinel-1 SAR Detection - Arabian Sea (High Confidence)",
-        polygon_latlon=DEFAULT_DEMO_SPILL_POLYGON,
-        buffer_nm=2.0,
-        centroid_lat=19.055,
-        centroid_lon=71.205,
-        area_km2=24.8,
-        active=True,
-    )
-
 
 # Navigation-hazard policy (allow-list, fail closed).
 #
@@ -51,15 +26,18 @@ def get_default_spill_zone() -> SpillAvoidanceZone:
 # still means "the scene was classified as oil"; it only says vessel
 # attribution was withheld. Those remain navigation hazards:
 #   - confirmed oil: attribution permitted, or withheld only for AIS/timestamp
-#     reasons (the slick itself is not in doubt);
+#     reasons, AND the trained model gave the verdict on an uploaded image;
 #   - precautionary: ambiguous (no positive oil verdict of at least 50%) or
 #     below the attribution minimum area - kept as hazards because avoiding a
 #     possible slick is the safe navigational default, but labelled as such.
+#     An oil verdict from any other detector is precautionary too;
+#   - demo: the built-in slick, shown only when its own investigation is open.
 # Anything else - LOOKALIKE, NO_OIL, EMPTY_MASK, NOT_RUN, a missing status
 # (pre-gating legacy rows) or a status this code does not recognise - is
 # NOT a hazard.
 HAZARD_CONFIRMED_OIL = "CONFIRMED_OIL"
 HAZARD_PRECAUTIONARY = "PRECAUTIONARY_UNCONFIRMED"
+HAZARD_DEMO = "DEMO_SCENARIO"
 
 _CONFIRMED_OIL_STATUSES = frozenset({
     STATUS_PERMITTED,
@@ -67,6 +45,7 @@ _CONFIRMED_OIL_STATUSES = frozenset({
     STATUS_INVALID_TIMESTAMP,
     STATUS_STALE_AIS,
     STATUS_NO_AIS,
+    STATUS_DEMO_SCENE,
 })
 _PRECAUTIONARY_STATUSES = frozenset({STATUS_UNCERTAIN, STATUS_BELOW_MIN_AREA})
 _NON_OIL_SCENE_CLASSES = frozenset({"LOOKALIKE", "NO_OIL"})
@@ -82,11 +61,13 @@ def classify_navigation_hazard(inv_dict: dict) -> tuple[str | None, str | None]:
     oil_status = (sat.get("scene_classification") or {}).get("oil_status")
     if oil_status in _NON_OIL_SCENE_CLASSES:
         return None, gating_status
-    if gating_status in _CONFIRMED_OIL_STATUSES:
+    if gating_status not in _CONFIRMED_OIL_STATUSES | _PRECAUTIONARY_STATUSES:
+        return None, gating_status
+    if inv_dict.get("mode") != "real_satellite":
+        return HAZARD_DEMO, gating_status
+    if gating_status in _CONFIRMED_OIL_STATUSES and sat.get("detector_provenance") == "ML_REAL_ZENODO_TRAINED":
         return HAZARD_CONFIRMED_OIL, gating_status
-    if gating_status in _PRECAUTIONARY_STATUSES:
-        return HAZARD_PRECAUTIONARY, gating_status
-    return None, gating_status
+    return HAZARD_PRECAUTIONARY, gating_status
 
 
 def _zone_from(inv_id: str, inv_dict: dict, name_prefix: str) -> SpillAvoidanceZone | None:
@@ -99,6 +80,8 @@ def _zone_from(inv_id: str, inv_dict: dict, name_prefix: str) -> SpillAvoidanceZ
     name = f"{name_prefix} {inv_id[:8]}"
     if basis == HAZARD_PRECAUTIONARY:
         name += " (precautionary - oil not confirmed)"
+    elif basis == HAZARD_DEMO:
+        name = f"Demo slick, not real: {inv_id[:8]}"
     return SpillAvoidanceZone(
         id=f"inv_{inv_id}",
         name=name,
@@ -121,8 +104,8 @@ def resolve_active_spill_zones(
     Discovers detected spill polygons from:
     1. Specifically requested investigation ID if provided.
     2. Any active in-memory or persisted investigations with detected slick geometries
-       (scoped to `owner` when provided).
-    3. The default high-fidelity SAR demo slick zone.
+       (scoped to `owner` when provided), except demo slicks.
+    An empty list means no hazard is on record; nothing is ever made up.
 
     Paths 1 and 2 apply the same navigation-hazard allow-list
     (`classify_navigation_hazard`), so Lookalike/No-Oil/unknown scenes are
@@ -152,7 +135,7 @@ def resolve_active_spill_zones(
                 continue
             inv_dict = inv.to_dict() if hasattr(inv, "to_dict") else inv
             zone = _zone_from(inv_id, inv_dict, "Active Slick: Inv")
-            if zone is not None:
+            if zone is not None and zone.hazard_basis != HAZARD_DEMO:
                 zones.append(zone)
                 seen_ids.add(inv_id)
                 if len(zones) >= 5:
@@ -174,16 +157,12 @@ def resolve_active_spill_zones(
                 if owner is not None and inv_data.get("_owner") != owner:
                     continue
                 zone = _zone_from(inv_id, inv_data, "Persisted Slick: Inv")
-                if zone is not None:
+                if zone is not None and zone.hazard_basis != HAZARD_DEMO:
                     zones.append(zone)
                     seen_ids.add(inv_id)
                     if len(zones) >= 5:
                         break
         except Exception:
             pass
-
-    # Fallback to default demo spill zone so routing always has immediate slick data
-    if not zones:
-        zones.append(get_default_spill_zone())
 
     return zones

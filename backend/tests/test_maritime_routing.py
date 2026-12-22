@@ -31,7 +31,7 @@ from app.routing.maritime_graph import (
 from app.routing.models import GeoPoint, SpillAvoidanceZone, RoutePlanRequest
 from app.routing.avoidance_engine import plan_maritime_route, SOLAS_ADVISORY_DISCLAIMER
 from app.routing.ports import list_ports, get_port
-from app.routing.spill_provider import resolve_active_spill_zones, get_default_spill_zone
+from app.routing.spill_provider import resolve_active_spill_zones
 
 
 # --- 1. Geodesic Geometry Tests ---
@@ -285,11 +285,12 @@ def test_api_route_ports():
 
 
 def test_api_route_spills():
-    resp = client.get("/api/routes/spills")
+    assert client.get("/api/routes/spills").json() == []
+    inv = client.post("/api/spill/detect", params={"mode": "demo"}).json()
+    resp = client.get("/api/routes/spills", params={"investigation_id": inv["id"]})
     assert resp.status_code == 200
     data = resp.json()
-    assert isinstance(data, list)
-    assert len(data) >= 1
+    assert len(data) == 1
     assert "polygon_latlon" in data[0]
 
 
@@ -371,13 +372,14 @@ def test_resolve_active_spill_zones_discovers_persisted_db_records(monkeypatch):
     from app.investigation import orchestrator
     from app.persistence import db as _db
 
+    inv = orchestrator.run_investigation(mode="demo")
+    inv.mode = "real_satellite"
+    assert _db.save_investigation(inv)
     # Temporarily isolate in-memory store to simulate clean process startup
     monkeypatch.setattr(orchestrator, "_STORE", {})
 
     zones = resolve_active_spill_zones()
-    assert isinstance(zones, list)
-    assert len(zones) >= 1
-    # Either discovers persisted slicks or cleanly falls back to default high-fidelity zone
+    assert [z.id for z in zones] == [f"inv_{inv.id}"]
     for z in zones:
         assert len(z.polygon_latlon) >= 3
         assert z.active is True

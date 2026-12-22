@@ -5,7 +5,7 @@ import 'leaflet/dist/leaflet.css'
 import './RoutePlannerTab.css'
 import FuelIndicationMeter from '../FuelIndicationMeter'
 import api from '../../api'
-import { navigationHazardBasis, HAZARD_PRECAUTIONARY } from '../../lib/navigationHazard'
+import { navigationHazardBasis, HAZARD_DEMO, HAZARD_PRECAUTIONARY } from '../../lib/navigationHazard'
 import { isLocationUnknown } from '../../lib/location'
 
 const TILE_PROVIDERS = [
@@ -137,7 +137,9 @@ export default function RoutePlannerTab({ investigation }) {
       if (!list.some(sz => sz.id === id)) {
         list.unshift({
           id,
-          name: `Active SAR Slick (${investigation.id.slice(0, 8)})${hazardBasis === HAZARD_PRECAUTIONARY ? ' - precautionary, oil not confirmed' : ''}`,
+          name: hazardBasis === HAZARD_DEMO
+            ? `Demo slick, not real (${investigation.id.slice(0, 8)})`
+            : `Active SAR Slick (${investigation.id.slice(0, 8)})${hazardBasis === HAZARD_PRECAUTIONARY ? ' - precautionary, oil not confirmed' : ''}`,
           hazard_basis: hazardBasis,
           polygon_latlon: geo.polygon_latlon,
           buffer_nm: spillBufferNm,

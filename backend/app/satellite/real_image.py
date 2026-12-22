@@ -68,6 +68,7 @@ class UnsupportedImageFormat(Exception):
 
 
 MAX_DECODED_BYTES = 150 * 1024 * 1024
+_CHECK_CHUNK_BYTES = 8 * 1024 * 1024
 _UNCOMPRESSED = 1
 _DEFLATE = (8, 32946)
 _INCOMPLETE = "The file is incomplete or damaged: part of the image is missing. Please upload it again."
@@ -119,6 +120,8 @@ def check_tiff(tf: "tifffile.TiffFile") -> None:
         raise UnsupportedImageFormat(f"Unsupported image array shape {tuple(series.shape)}; expected 2D or 3D array.")
     check_decoded_size(height, width, series.nbytes)
 
+    # Total work allowed: a file can point many blocks at the same data, so its own size says little.
+    budget = 2 * MAX_DECODED_BYTES
     for page in series.pages:
         if page is None:
             raise UnsupportedImageFormat(_INCOMPLETE)
@@ -132,14 +135,22 @@ def check_tiff(tf: "tifffile.TiffFile") -> None:
         for _, (offset, count) in zip(range(math.prod(keyframe.chunked)), segments):
             if offset + count > fh.size:
                 raise UnsupportedImageFormat(_INCOMPLETE)
-            if count and keyframe.compression in _DEFLATE:
+            budget -= count
+            if count and budget >= 0 and keyframe.compression in _DEFLATE:
                 fh.seek(offset)
                 limit = max(segment_bytes, 1024 * 1024)
-                if len(zlib.decompressobj().decompress(fh.read(count), limit + 1)) > limit:
-                    raise UnsupportedImageFormat(
-                        "Uncompressed image memory exceeds maximum safe limit: "
-                        "the file holds more data than its declared size."
-                    )
+                inflater, data, size = zlib.decompressobj(), fh.read(count), 0
+                while data and size <= limit and not inflater.eof:  # in chunks, so that checking needs little memory
+                    size += len(inflater.decompress(data, _CHECK_CHUNK_BYTES))
+                    data = inflater.unconsumed_tail
+                budget -= size
+                if size > limit:
+                    budget = -1
+            if budget < 0:
+                raise UnsupportedImageFormat(
+                    "Uncompressed image memory exceeds maximum safe limit: "
+                    "the file holds more data than its declared size."
+                )
 
 
 def _refuse_colour(rgb: np.ndarray) -> None:

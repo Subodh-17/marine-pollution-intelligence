@@ -101,7 +101,7 @@ def generate_markdown_report(inv: Investigation) -> str:
             "LOOKALIKE": "**SAR LOOK-ALIKE / UNCERTAIN TARGET** - a SAR dark-region anomaly consistent with a "
                           "non-oil cause (e.g. low-wind area, ship wake, natural slick, rain), not a confirmed "
                           "or likely oil spill",
-            "UNCERTAIN": "**INSUFFICIENT CONFIDENCE** - the scene classifier's confidence was too low to "
+            "UNCERTAIN": "**NEEDS HUMAN REVIEW** - the detector could not "
                           "reliably assign any of Oil / No-Oil / Lookalike",
         }.get(verdict, verdict)
         lines.append(

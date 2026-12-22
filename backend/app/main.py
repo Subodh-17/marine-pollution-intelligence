@@ -1082,6 +1082,11 @@ async def _run_bounded_sync_investigation(
         if _SYNC_INFLIGHT_COUNT >= MAX_CONCURRENT_SYNC_INFERENCE:
             if reserved_op is not None:
                 await asyncio.to_thread(jobs_module.release_unstarted_operation, reserved_op.id)
+            if cleanup_file_path:
+                try:
+                    os.unlink(cleanup_file_path)
+                except OSError:
+                    pass
             raise HTTPException(
                 429,
                 "Synchronous investigation capacity is busy. Retry shortly or submit with async_job=true.",
@@ -1796,6 +1801,10 @@ async def analyze_sample_satellite(
     return inv.to_dict()
 
 
+# Checking runs before a processing slot is taken, so it gets its own limit of one at a time.
+_IMAGE_CHECK_LOCK = _threading.Lock()
+
+
 def _check_image_dimensions(path: str, ext: str) -> None:
     """Section 9: rejects absurdly large images before they reach the
     detector pipeline (a decompression-bomb-style DoS vector), independent
@@ -1805,7 +1814,7 @@ def _check_image_dimensions(path: str, ext: str) -> None:
     from app.satellite.real_image import check_decoded_size, check_tiff
     if ext in (".tif", ".tiff", ".geotiff"):
         import tifffile
-        with tifffile.TiffFile(path) as tf:
+        with _IMAGE_CHECK_LOCK, tifffile.TiffFile(path) as tf:
             check_tiff(tf)
     else:
         from PIL import Image
@@ -2326,7 +2335,7 @@ def analyze_ais(
         detection_lat=observed.get("lat"), detection_lon=observed.get("lon"),
     )
     # Centralized Attribution Safety Policy enforcement (Priority 5)
-    from app.investigation.policy import evaluate_attribution_eligibility
+    from app.investigation.policy import evaluate_attribution_eligibility, is_real_ais_on_demo_scene
     sat_dict = candidate.satellite or {}
     geo_dict = sat_dict.get("geometry") or {}
     mask_px = geo_dict.get("area_px", 0)
@@ -2337,6 +2346,7 @@ def analyze_ais(
         min_mask_area_px=get_settings().min_attribution_mask_px,
         ais_records=raw,
         ais_available=candidate.mode != "real_satellite",
+        real_ais_on_demo_scene=is_real_ais_on_demo_scene(candidate.mode, (candidate.ais_summary or {}).get("ais_source")),
     )
     is_gated = not policy_eval.eligible or (sat_dict.get("attribution_gating") or {}).get("gated", False)
     if is_gated:
@@ -2497,7 +2507,7 @@ def attribution_analyze(
     )
 
     # Attribution Safety Gating check (Centralized Attribution Policy enforcement)
-    from app.investigation.policy import evaluate_attribution_eligibility
+    from app.investigation.policy import evaluate_attribution_eligibility, is_real_ais_on_demo_scene
     sat_dict = candidate.satellite or {}
     geo_dict = sat_dict.get("geometry") or {}
     mask_px = geo_dict.get("area_px", 0)
@@ -2508,6 +2518,7 @@ def attribution_analyze(
         min_mask_area_px=get_settings().min_attribution_mask_px,
         ais_records=raw,
         ais_available=candidate.mode != "real_satellite",
+        real_ais_on_demo_scene=is_real_ais_on_demo_scene(candidate.mode, (candidate.ais_summary or {}).get("ais_source")),
     )
     is_gated = not policy_eval.eligible or (sat_dict.get("attribution_gating") or {}).get("gated", False)
     if is_gated:

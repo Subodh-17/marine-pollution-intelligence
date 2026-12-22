@@ -71,6 +71,7 @@ describe('Robustness Hardening - Frontend Components', () => {
         fireEvent.change(fileInput, { target: { files: [file] } })
       })
 
+      fireEvent.click(screen.getByLabelText(/this is a sentinel-1 radar image/i))
       const submitBtn = screen.getByText('Upload & run')
 
       // Rapid double click

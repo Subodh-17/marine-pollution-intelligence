@@ -58,6 +58,8 @@ describe('a slick in a scene with an unknown location', () => {
 
   it('is never drawn as a route hazard, including results saved earlier', () => {
     const inv = structuredClone(fixture)
+    inv.mode = 'real_satellite'
+    inv.satellite.detector_provenance = 'ML_REAL_ZENODO_TRAINED'
     inv.satellite.attribution_status = 'ABSTAINED_NO_AIS_DATA'
     delete inv.satellite.attribution_gating
     inv.satellite.geolocation_is_assumed = false

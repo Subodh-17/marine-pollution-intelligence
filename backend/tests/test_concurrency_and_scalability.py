@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from app.config import get_settings
 from app.main import app
 from app.ml.detector import MLDetectorEngine
 from app.persistence import db as _db, jobs as jobs_module
@@ -19,13 +20,16 @@ CLIENT = TestClient(app)
 
 
 class TestConcurrentApiLoad:
-    def test_concurrent_investigation_requests(self):
+    def test_concurrent_investigation_requests(self, monkeypatch):
         """Simulates 5 concurrent users requesting demo investigations simultaneously.
 
-        With Phase 6 bounded concurrency (MAX_CONCURRENT_SYNC_INFERENCE=4), up to
-        4 simultaneous sync requests are admitted cleanly (HTTP 200) and overflow
-        is cleanly load-shed with HTTP 429 + Retry-After rather than timing out or 500ing.
+        With two processing slots, two simultaneous sync requests are admitted
+        cleanly (HTTP 200) and overflow is cleanly load-shed with HTTP 429 +
+        Retry-After rather than timing out or 500ing.
         """
+        monkeypatch.setenv("MAX_CONCURRENT_INFERENCE", "2")
+        get_settings.cache_clear()
+
         def run_one(i):
             t0 = time.perf_counter()
             r = CLIENT.post("/api/spill/detect", params={"mode": "demo"})

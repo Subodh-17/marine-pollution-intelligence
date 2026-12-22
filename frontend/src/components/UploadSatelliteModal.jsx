@@ -7,6 +7,7 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
   const dialogRef = useRef(null)
   const [fileName, setFileName] = useState(null)
   const [detector, setDetector] = useState('auto')
+  const [isSentinel1, setIsSentinel1] = useState(false)
   const [busy, setBusy] = useState(false)
   // A synchronous, render-independent guard against a second submit firing
   // before React has re-rendered the button as `disabled` - `busy` (state)
@@ -40,7 +41,8 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
         }}>
         <h3 id="upload-satellite-title" style={{ marginTop: 0, fontFamily: 'var(--font-display)' }}>Use a real satellite image</h3>
         <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-          Upload a GeoTIFF or PNG SAR-like image. This runs the same detection → geometry → drift
+          Upload a Sentinel-1 radar (SAR) image. A single-band image never gets more than “needs human review”: only a
+          two-band (VV and VH) image can get an oil verdict. This runs the same detection → geometry → drift
           pipeline as the demo, on your actual image instead of the synthetic scene. No vessels are
           ranked, because no real AIS data is connected for uploaded scenes. Embedded geographic
           GeoTIFF metadata is used when available. Without a latitude/longitude (EPSG:4326) or UTM (WGS 84) position in the file,
@@ -53,9 +55,17 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
           aria-label="Upload SAR GeoTIFF or PNG image"
           accept=".tif,.tiff,.geotiff,.png,.jpg,.jpeg,.webp"
           disabled={busy}
-          onChange={e => setFileName(e.target.files[0]?.name || null)}
+          onChange={e => {
+            setFileName(e.target.files[0]?.name || null)
+            setIsSentinel1(false)
+          }}
           style={{ margin: '10px 0', fontSize: 12.5, color: 'var(--text-secondary)' }}
         />
+
+        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, margin: '0 0 10px', cursor: 'pointer' }}>
+          <input type="checkbox" checked={isSentinel1} disabled={busy || !fileName} onChange={e => setIsSentinel1(e.target.checked)} />
+          This is a Sentinel-1 radar image, not a photo, map or other picture
+        </label>
 
         <label htmlFor="image-taken-at" style={{ display: 'block', fontSize: 12.5, fontWeight: 600 }}>Image taken at (UTC)</label>
         <input
@@ -203,7 +213,7 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
           <button className="btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
           <button
             className="btn-run-demo"
-            disabled={!fileName || busy}
+            disabled={!fileName || !isSentinel1 || busy}
             onClick={async () => {
               // Synchronous re-entrancy guard (see submittingRef comment
               // above): reject a second call outright, before doing

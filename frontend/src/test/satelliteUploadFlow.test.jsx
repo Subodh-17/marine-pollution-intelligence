@@ -59,6 +59,8 @@ function openModalAndSelectFile() {
   const input = document.querySelector('input[type="file"]')
   Object.defineProperty(input, 'files', { value: [file], writable: false })
   fireEvent.change(input)
+  expect(screen.getByText('Upload & run')).toBeDisabled() // until the user says it is a radar image
+  fireEvent.click(screen.getByLabelText(/this is a sentinel-1 radar image/i))
   return screen.getByText('Upload & run')
 }
 

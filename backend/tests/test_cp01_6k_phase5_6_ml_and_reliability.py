@@ -223,6 +223,7 @@ def test_ml_engine_recovers_after_transient_load_failure(monkeypatch):
 # Phase 6: Timeouts, Bounded Concurrency, Streaming Upload & Job Lifecycle
 # ---------------------------------------------------------------------------
 def test_processing_timeout_enforced_for_sync_and_background_jobs(monkeypatch):
+    monkeypatch.setenv("MAX_CONCURRENT_INFERENCE", "2")  # the timed-out run still holds one slot
     monkeypatch.setenv("PROCESSING_TIMEOUT_SECONDS", "0.08")
     get_settings.cache_clear()
 

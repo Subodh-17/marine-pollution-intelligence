@@ -170,12 +170,12 @@ def test_ownerless_and_auth_disabled_rows_are_unreachable_once_auth_is_on(monkey
     ],
 )
 def test_classify_navigation_hazard_allow_list(status, oil_status, expected):
-    sat = {}
+    sat = {"detector_provenance": "ML_REAL_ZENODO_TRAINED"}
     if status is not None:
         sat["attribution_gating"] = {"status": status}
     if oil_status is not None:
         sat["scene_classification"] = {"oil_status": oil_status}
-    basis, _ = classify_navigation_hazard({"satellite": sat})
+    basis, _ = classify_navigation_hazard({"mode": "real_satellite", "satellite": sat})
     assert basis == expected
 
 
@@ -219,8 +219,10 @@ def test_confirmed_and_precautionary_zones_are_labelled(auth_on):
     confirmed = _clone(base, "confirmed01", owner="alice", status="ATTRIBUTION_PERMITTED")
     uncertain = _clone(base, "uncertain01", owner="alice", status="REVIEW_REQUIRED_UNCERTAIN", oil_status="OIL")
     _STORE.clear()
-    _STORE[confirmed.id] = confirmed
-    _STORE[uncertain.id] = uncertain
+    for inv in (confirmed, uncertain):
+        inv.mode = "real_satellite"
+        inv.satellite["detector_provenance"] = "ML_REAL_ZENODO_TRAINED"
+        _STORE[inv.id] = inv
 
     zones = {z["id"]: z for z in client.get("/api/routes/spills", headers=alice).json()}
     assert zones[f"inv_{confirmed.id}"]["hazard_basis"] == HAZARD_CONFIRMED_OIL

@@ -141,6 +141,7 @@ def test_only_a_straight_plausible_grid_counts_as_a_location(tmp_path, tags, usa
 
 
 def test_saved_results_with_an_assumed_location_are_not_route_hazards():
-    sat = {"attribution_status": "ABSTAINED_NO_AIS_DATA", "scene_classification": {"oil_status": "LIKELY_OIL"}}
-    assert classify_navigation_hazard({"satellite": sat})[0] == "CONFIRMED_OIL"
-    assert classify_navigation_hazard({"satellite": {**sat, "geolocation_is_assumed": True}})[0] is None
+    sat = {"attribution_status": "ABSTAINED_NO_AIS_DATA", "scene_classification": {"oil_status": "LIKELY_OIL"},
+           "detector_provenance": "ML_REAL_ZENODO_TRAINED"}
+    assert classify_navigation_hazard({"mode": "real_satellite", "satellite": sat})[0] == "CONFIRMED_OIL"
+    assert classify_navigation_hazard({"mode": "real_satellite", "satellite": {**sat, "geolocation_is_assumed": True}})[0] is None

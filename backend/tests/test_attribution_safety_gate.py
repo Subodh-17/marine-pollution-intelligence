@@ -81,7 +81,8 @@ def test_failed_ais_freshness_check_is_not_treated_as_a_pass():
 def test_missing_ais_withholds_vessels_but_oil_stays_a_route_hazard():
     result = _gate(OIL, ais_available=False)
     assert (result.eligible, result.status) == (False, STATUS_NO_AIS)
-    inv = {"satellite": {"attribution_status": STATUS_NO_AIS, "scene_classification": OIL}}
+    inv = {"mode": "real_satellite", "satellite": {"attribution_status": STATUS_NO_AIS, "scene_classification": OIL,
+                                                   "detector_provenance": "ML_REAL_ZENODO_TRAINED"}}
     assert classify_navigation_hazard(inv) == (HAZARD_CONFIRMED_OIL, STATUS_NO_AIS)
 
 

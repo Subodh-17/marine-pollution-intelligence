@@ -87,9 +87,9 @@ class TestRealSatelliteUpload:
         # silently swallow the whole investigation.
         assert sat["geometry"] is not None
         assert sat["geometry"]["area_px"] > 0
-        # Confirmed oil on a real scene without real AIS: no (synthetic) vessels are named.
+        # The classical fallback cannot confirm oil, so a person must review it and no vessels are named.
         assert body["candidates"] == []
-        assert sat["attribution_status"] == "ABSTAINED_NO_AIS_DATA"
+        assert sat["attribution_status"] == "REVIEW_REQUIRED_UNCERTAIN"
         assert any("Classical SAR Detection / Fallback" in n for n in sat["detection_notes"])
         assert any("does NOT indicate the ML model worked" in n for n in sat["detection_notes"])
         assert "Fallback" in body["data_sources"]["detection_method"]

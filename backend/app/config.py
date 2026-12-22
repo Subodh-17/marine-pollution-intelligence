@@ -532,7 +532,7 @@ def get_settings() -> Settings:
             1,
             _env_int(
                 "MAX_CONCURRENT_INFERENCE",
-                _env_int("MAX_CONCURRENT_SYNC_INFERENCE", 2),
+                _env_int("MAX_CONCURRENT_SYNC_INFERENCE", 1),
             ),
         ),
         operation_ttl_hours=max(1, _env_int("OPERATION_TTL_HOURS", 24)),

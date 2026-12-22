@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import './mockLeaflet'
 import RoutePlannerTab from '../components/tabs/RoutePlannerTab'
-import { navigationHazardBasis, HAZARD_CONFIRMED_OIL, HAZARD_PRECAUTIONARY } from '../lib/navigationHazard'
+import { navigationHazardBasis, HAZARD_CONFIRMED_OIL, HAZARD_DEMO, HAZARD_PRECAUTIONARY } from '../lib/navigationHazard'
 import api from '../api'
 
 vi.mock('../api', () => ({
@@ -20,7 +20,9 @@ const POLY = [[19.0, 71.1], [19.0, 71.3], [19.1, 71.3], [19.1, 71.1]]
 function inv(status, oilStatus) {
   return {
     id: 'abcdef1234',
+    mode: 'real_satellite',
     satellite: {
+      detector_provenance: 'ML_REAL_ZENODO_TRAINED',
       attribution_gating: status ? { status } : undefined,
       scene_classification: oilStatus ? { oil_status: oilStatus } : undefined,
       geometry: { polygon_latlon: POLY, centroid_lat: 19.05, centroid_lon: 71.2, area_km2: 4.2 },
@@ -53,7 +55,17 @@ describe('navigationHazardBasis (BUG-02 hazard allow-list)', () => {
   })
 
   it('falls back to satellite.attribution_status when gating is absent', () => {
-    expect(navigationHazardBasis({ satellite: { attribution_status: 'ATTRIBUTION_PERMITTED' } })).toBe(HAZARD_CONFIRMED_OIL)
+    const { satellite, ...rest } = inv(undefined)
+    expect(navigationHazardBasis({ ...rest, satellite: { ...satellite, attribution_status: 'ATTRIBUTION_PERMITTED' } })).toBe(HAZARD_CONFIRMED_OIL)
+  })
+
+  it('only the trained model on an uploaded image confirms oil', () => {
+    const classical = inv('ABSTAINED_NO_AIS_DATA', 'LIKELY_OIL')
+    classical.satellite.detector_provenance = 'CLASSICAL_DARK_SPOT'
+    expect(navigationHazardBasis(classical)).toBe(HAZARD_PRECAUTIONARY)
+    for (const status of ['ATTRIBUTION_PERMITTED', 'ABSTAINED_DEMO_SCENE']) {
+      expect(navigationHazardBasis({ ...inv(status, 'LIKELY_OIL'), mode: 'demo' })).toBe(HAZARD_DEMO)
+    }
   })
 })
 
@@ -75,6 +87,11 @@ describe('RoutePlannerTab never draws a non-oil scene as a hazard', () => {
   it('draws a confirmed-oil investigation polygon', async () => {
     render(<RoutePlannerTab investigation={inv('ATTRIBUTION_PERMITTED', 'OIL')} />)
     expect(await screen.findByText('Active SAR Slick (abcdef12)')).toBeInTheDocument()
+  })
+
+  it('says the demo slick is not real', async () => {
+    render(<RoutePlannerTab investigation={{ ...inv('ATTRIBUTION_PERMITTED', 'LIKELY_OIL'), mode: 'demo' }} />)
+    expect(await screen.findByText('Demo slick, not real (abcdef12)')).toBeInTheDocument()
   })
 
   it('labels a precautionary (uncertain) polygon as unconfirmed', async () => {
