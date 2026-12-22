@@ -43,6 +43,7 @@ import os
 import struct
 import zlib
 from dataclasses import dataclass, replace
+from datetime import datetime
 
 import numpy as np
 from scipy import ndimage as ndi
@@ -51,6 +52,7 @@ from app.config import get_settings
 from app.satellite.synthetic import SceneGeoTransform
 from app.satellite.utm import UtmGeoTransform
 from app.satellite.geotiff_metadata import read_geotiff_metadata
+from app.satellite.image_time import time_from_tiff
 
 try:
     import tifffile
@@ -220,6 +222,7 @@ class RealSceneLoadResult:
     geotiff_metadata: dict | None = None  # raw GeoTiffMetadata.to_dict(), when a GeoTIFF was inspected at all
     is_flat_scene: bool = False  # True if input is 8-bit image with negligible dynamic range (<20 DN), characteristic of clean open ocean
     analysed_mask: np.ndarray | None = None  # False where the scene has no data, or borders such an area; None if complete
+    acquired_at: datetime | None = None  # when the image was taken (UTC), if the file's metadata says so
     raw_dynamic_range: float | None = None  # raw P99 - P01 dynamic range (DN) before normalization
 
 
@@ -281,6 +284,7 @@ def load_real_scene(
     scale = 1.0
     is_flat_scene = False
     raw_dynamic_range: float | None = None
+    acquired_at: datetime | None = None
     missing: np.ndarray | None = None
     analysed_mask: np.ndarray | None = None
 
@@ -291,6 +295,7 @@ def load_real_scene(
             check_tiff(tf)
             real_geo = read_geotiff_metadata(tf)
             geotiff_meta_dict = real_geo.to_dict()
+            acquired_at = time_from_tiff(tf)
             if real_geo.available:
                 geolocation_is_assumed = False
 
@@ -486,6 +491,7 @@ def load_real_scene(
         original_shape=original_shape,
         geolocation_source=geolocation_source,
         geotiff_metadata=geotiff_meta_dict,
+        acquired_at=acquired_at,
         is_flat_scene=is_flat_scene,
         analysed_mask=analysed_mask,
         raw_dynamic_range=raw_dynamic_range,

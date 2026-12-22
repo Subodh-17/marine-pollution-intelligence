@@ -30,6 +30,7 @@ from app.investigation.orchestrator import (
     commit_investigation_update,
 )
 from app.reports.generator import generate_markdown_report, generate_pdf_report, generate_csv_report
+from app.satellite.image_time import parse_image_time, time_from_name
 from app.scoring.attribution import DEFAULT_WEIGHTS, SEARCH_RADIUS_KM_DEFAULT, TIME_WINDOW_HOURS_DEFAULT, rank_candidates
 from app.config import get_settings, INSECURE_DEFAULT_AUTH_SECRET_KEY
 from app.logging_config import configure_logging, get_logger
@@ -1399,6 +1400,7 @@ async def upload_satellite_image(
     allow_fallback: bool | None = Query(None, description="Defaults to False for detector='ml' (strict) and True for detector='auto'. Explicit overrides apply."),
     center_lat: float = Query(19.05, ge=-90.0, le=90.0, description="Accepted for older clients. Without a position in the file, no location or area is reported."),
     center_lon: float = Query(71.20, ge=-180.0, le=180.0, description="Accepted for older clients. Without a position in the file, no location or area is reported."),
+    observed_time: str | None = Query(None, description="When the image was taken, e.g. 2019-01-01T05:12Z (UTC unless it has an offset). Without it, the time in the file or in a Sentinel-1 file name is used. If there is none, weather, drift and age are not reported."),
     search_radius_km: float = Query(SEARCH_RADIUS_KM_DEFAULT, gt=0.0, le=2000.0),
     time_window_hours: float = Query(TIME_WINDOW_HOURS_DEFAULT, gt=0.0, le=720.0),
     async_job: bool = Query(False, description="When True, runs investigation as an asynchronous background job, returning HTTP 202 with job status."),
@@ -1433,6 +1435,9 @@ async def upload_satellite_image(
             400,
             f"Unsupported file type '{ext}'. Supported: {', '.join(s.allowed_satellite_extensions)}",
         )
+    taken_at = parse_image_time(observed_time) if observed_time else None
+    if observed_time and taken_at is None:
+        raise HTTPException(422, "The image time must be a full date and time in the past, for example 2019-01-01T05:12Z (UTC).")
     tmp_path, upload_sha256 = await _save_upload_with_size_limit_async(file, ext, s.max_upload_size_bytes)
     handed_off_to_job = False
     try:
@@ -1444,6 +1449,7 @@ async def upload_satellite_image(
                 "allow_fallback": eff_allow_fallback,
                 "center_lat": center_lat,
                 "center_lon": center_lon,
+                "observed_time": str(taken_at or time_from_name(file.filename)),
                 "search_radius_km": search_radius_km,
                 "time_window_hours": time_window_hours,
             },
@@ -1479,6 +1485,8 @@ async def upload_satellite_image(
                         allow_fallback=eff_allow_fallback,
                         center_lat=center_lat,
                         center_lon=center_lon,
+                        observed_time_override=taken_at,
+                        original_filename=file.filename,
                         search_radius_km=search_radius_km,
                         time_window_hours=time_window_hours,
                         owner=current_user,
@@ -1527,6 +1535,8 @@ async def upload_satellite_image(
             allow_fallback=eff_allow_fallback,
             center_lat=center_lat,
             center_lon=center_lon,
+            observed_time_override=taken_at,
+            original_filename=file.filename,
             search_radius_km=search_radius_km,
             time_window_hours=time_window_hours,
             owner=current_user,

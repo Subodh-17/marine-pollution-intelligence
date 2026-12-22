@@ -73,7 +73,8 @@ def test_utm_upload_gets_its_true_area_and_position(tmp_path, monkeypatch):
     arr = np.ascontiguousarray(np.moveaxis(tifffile.imread(OIL).astype("float32"), -1, 0))
     tifffile.imwrite(path, arr, photometric="minisblack", planarconfig="separate", extratags=_tags(32643, 300000, 1400000))
     with open(path, "rb") as f:
-        r = TestClient(app).post("/api/satellite/upload", files={"file": ("scene.tif", f, "image/tiff")})
+        r = TestClient(app).post("/api/satellite/upload", files={"file": ("scene.tif", f, "image/tiff")},
+                                 params={"observed_time": "2026-01-02T03:04Z"})
     body = r.json()
     sat, geo = body["satellite"], body["satellite"]["geometry"]
     assert (r.status_code, sat["canonical_verdict"], sat["geolocation_is_assumed"]) == (200, "Oil", False)

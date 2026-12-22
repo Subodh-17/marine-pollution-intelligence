@@ -247,7 +247,7 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
         )}
 
         <CircleMarker center={[observed.lat, observed.lon]} radius={5} pathOptions={{ color: 'var(--signal-cyan)', fillOpacity: 1 }}>
-          <Popup><b>Observed slick position</b><br />{observed.timestamp}</Popup>
+          <Popup><b>Observed slick position</b><br />{observed.timestamp || 'Image time unknown'}</Popup>
         </CircleMarker>
 
         {layers.radius && (

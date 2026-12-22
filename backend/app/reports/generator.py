@@ -64,13 +64,24 @@ def _confidence_wording_long(detector_provenance: str) -> str:
     )
 
 
+def _image_time(sat: dict) -> str:
+    if "observed_time" not in sat:
+        return "not recorded"  # saved before image times were kept, when the upload time was used
+    if not sat["observed_time"]:
+        return "unknown"
+    source = {"entered_by_user": "entered by the user", "file": "read from the file"}.get(sat["observed_time_source"], "demo scenario")
+    return f"{sat['observed_time'].replace('T', ' ')} UTC ({source})"
+
+
 def generate_markdown_report(inv: Investigation) -> str:
     sat = inv.satellite
     geo = sat.get("geometry") or {}
     age = sat.get("age_estimate") or {}
     env = inv.environment
     drift = inv.drift
-    location_unknown = drift.get("drift_status") == "LOCATION_UNKNOWN"
+    unknown = {
+        "LOCATION_UNKNOWN": "the scene's location is unknown.", "TIME_UNKNOWN": "the image time is unknown.",
+    }.get(drift.get("drift_status"))
     ais = inv.ais_summary
     candidates = inv.candidates
 
@@ -133,6 +144,7 @@ def generate_markdown_report(inv: Investigation) -> str:
         f"- Detection method: {sat['method']}\n"
         f"- Geolocation source: **{sat.get('geolocation_source', 'assumed_center_coordinates')}**"
         f"{' (assumed/approximate, not read from the file)' if sat.get('geolocation_is_assumed') else ' (read from the file' + chr(39) + 's embedded GeoTIFF tags)'}\n"
+        f"- Image taken: **{_image_time(sat)}**\n"
         f"- Notes: " + "; ".join(sat.get("detection_notes", [])[:5])
     )
 
@@ -187,7 +199,7 @@ def generate_markdown_report(inv: Investigation) -> str:
                 lines.append(f"  - {lim}")
 
     lines.append("\n## 4. Slick Characterisation")
-    if location_unknown:
+    if drift.get("drift_status") == "LOCATION_UNKNOWN":
         lines.append(
             f"- Size in the image: **{geo['area_px']} pixels**  |  Aspect ratio: {geo['aspect_ratio']}\n"
             f"- Area in km², length, width, orientation and coordinates: **not available, the scene's location is unknown**"
@@ -204,8 +216,8 @@ def generate_markdown_report(inv: Investigation) -> str:
         lines.append("No slick geometry available.")
 
     lines.append("\n## 5. Estimated Spill Age")
-    if location_unknown:
-        lines.append("**Not available, the scene's location is unknown.**")
+    if unknown:
+        lines.append(f"**Not available, {unknown}**")
     elif not geo or age.get("confidence") in (None, "unavailable"):
         lines.append(f"**{age.get('caveat', 'Age estimate unavailable / low confidence: no slick was characterised.')}**")
     else:
@@ -230,7 +242,7 @@ def generate_markdown_report(inv: Investigation) -> str:
         if env.get("fallback_reason"):
             lines.append(f"\n> **Why not a higher-priority source:** {env['fallback_reason']}")
     else:
-        lines.append("Not evaluated — no slick location was available to sample environmental conditions at.")
+        lines.append("Not evaluated — " + (unknown or "no slick location was available to sample environmental conditions at."))
 
     lines.append("\n## 7. Hindcast Analysis")
     if drift.get("probable_origin"):
@@ -239,7 +251,7 @@ def generate_markdown_report(inv: Investigation) -> str:
             lines.append(f"- {_fmt_pt(p)}")
         lines.append(f"- {_fmt_pt(drift['observed'])}")
     else:
-        lines.append("Not computed — " + ("the scene's location is unknown." if location_unknown else "environmental data unavailable." if sat.get("geometry") else "no slick was detected to hindcast from."))
+        lines.append("Not computed — " + (unknown if unknown else "environmental data unavailable." if sat.get("geometry") else "no slick was detected to hindcast from."))
     for note in drift.get("notes", []):
         lines.append(f"\n> {note}")
 
@@ -253,14 +265,14 @@ def generate_markdown_report(inv: Investigation) -> str:
             f"**Environment data source used for drift:** {drift['environment_source']}"
         )
     else:
-        lines.append("Not available — " + ("the scene's location is unknown." if location_unknown else "environmental data unavailable for drift reconstruction." if sat.get("geometry") else "no slick was detected in this scene."))
+        lines.append("Not available — " + (unknown if unknown else "environmental data unavailable for drift reconstruction." if sat.get("geometry") else "no slick was detected in this scene."))
 
     lines.append("\n## 9. Forward Forecast")
     if drift.get("forward_track"):
         for p in drift["forward_track"]:
             lines.append(f"- {_fmt_pt(p)}")
     else:
-        lines.append("Not computed — " + ("the scene's location is unknown." if location_unknown else "environmental data unavailable for drift forecast." if sat.get("geometry") else "no slick was detected to forecast from."))
+        lines.append("Not computed — " + (unknown if unknown else "environmental data unavailable for drift forecast." if sat.get("geometry") else "no slick was detected to forecast from."))
 
     lines.append("\n## 10. AIS Traffic Reconstruction")
     if ais.get("ais_source") == "NOT_RUN":
@@ -367,6 +379,7 @@ def generate_csv_report(inv: Investigation) -> str:
         ("investigation_id", inv.id),
         ("generated_at_utc", inv.created_at),
         ("mode", inv.mode),
+        ("image_taken_utc", _image_time(sat)),
         ("detector_provenance", detector_provenance),
         ("processing_method", sat.get("method", "n/a")),
         ("confidence_pct", round(sat.get("confidence", 0.0) * 100, 1)),

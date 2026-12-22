@@ -346,6 +346,7 @@ class TestOperationalHonestyGuards:
             image_path=test_img_path,
             center_lat=19.05,
             center_lon=71.20,
+            observed_time_override=datetime.now(timezone.utc),
         )
 
         assert inv.satellite["geometry"] is not None

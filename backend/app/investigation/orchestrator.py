@@ -30,6 +30,7 @@ from typing import Callable
 import numpy as np
 
 from app.satellite.synthetic import generate_synthetic_sar_scene
+from app.satellite.image_time import time_from_name
 from app.satellite.real_image import load_real_scene
 from app.satellite.preprocessing import lee_filter, normalize, simple_sea_mask
 from app.satellite.detection import detect_oil_slick, normalize_verdict_label
@@ -63,6 +64,10 @@ from collections import OrderedDict
 # Fixed observation time for the deterministic demo scenario. Kept as a
 # constant (not "now") so the whole pipeline - including the synthetic
 # environment field - is exactly reproducible run to run.
+TIME_UNKNOWN_NOTE = (
+    "It is not known when the image was taken, so weather, drift and age are not given. "
+    "Upload it again and enter the date and time (UTC) when the image was taken."
+)
 DEMO_OBSERVATION_TIME = datetime(2026, 8, 28, 6, 0, 0, tzinfo=timezone.utc).replace(tzinfo=None)
 
 
@@ -521,6 +526,7 @@ def run_investigation(
     allow_fallback: bool | None = None,
     timeout_seconds: float | None = None,
     cancel_event: threading.Event | None = None,
+    original_filename: str | None = None,
 ) -> Investigation:
     """
     mode: "demo" (synthetic offline scenario) | "custom_ais" (demo scene +
@@ -538,6 +544,9 @@ def run_investigation(
     computes or re-derives it, so a caller that omits it (any mode besides
     real_satellite, or a direct/test call) simply gets None here rather
     than a silently wrong hash of the wrong thing.
+
+    observed_time_override: when the image was taken, as entered by the user. Without it, a real image's
+    time comes from its metadata or its name (original_filename, since image_path is a temporary name).
     """
     settings = get_settings()
     guard_deadline, guard_cancel = _jobs.get_execution_guard()
@@ -620,8 +629,17 @@ def run_investigation(
     if mode == "real_satellite":
         if not image_path:
             raise ValueError("real_satellite mode requires image_path")
-        observed_time = observed_time_override or datetime.now(timezone.utc).replace(tzinfo=None)
         scene = load_real_scene(image_path, center_lat=center_lat, center_lon=center_lon)
+        file_time = scene.acquired_at or time_from_name(original_filename or os.path.basename(image_path))
+        if observed_time_override and observed_time_override.tzinfo:
+            observed_time_override = observed_time_override.astimezone(timezone.utc).replace(tzinfo=None)
+        observed_time = observed_time_override or file_time
+        observed_time_source = "entered_by_user" if observed_time_override else "file" if file_time else None
+        if observed_time_override and file_time and abs(observed_time - file_time) > timedelta(minutes=10):
+            ml_notes.append(
+                f"The entered image time ({observed_time:%Y-%m-%d %H:%M} UTC) differs from the one in the file "
+                f"({file_time:%Y-%m-%d %H:%M} UTC). The entered time was used."
+            )
         image, gt = scene.image, scene.geotransform
         geolocation_is_assumed = scene.geolocation_is_assumed
         geolocation_source = scene.geolocation_source
@@ -645,6 +663,7 @@ def run_investigation(
         log("Real satellite scene loaded")
     else:
         observed_time = observed_time_override or DEMO_OBSERVATION_TIME
+        observed_time_source = "demo_scenario"
         image, gt = generate_synthetic_sar_scene()
         log("Satellite scene loaded")
 
@@ -886,11 +905,15 @@ def run_investigation(
         det.notes.append(location_note)
     elif geometry is not None and (geotiff_metadata_info or {}).get("crs_kind") == "projected":
         det.notes.append("On the map, the satellite picture is drawn upright and is slightly off towards its corners. The slick outline is in its true place.")
+    time_unknown = geometry is not None and observed_time is None
+    if time_unknown:
+        det.notes.append(TIME_UNKNOWN_NOTE)
+    unknown = "location" if location_unknown else "image time" if time_unknown else None
     log("Slick geometry calculated")
     env = None
     env_error_message = None
 
-    if geometry is None or location_unknown:
+    if geometry is None or unknown:
         # SCIENTIFIC HONESTY GUARD (spec Sections 10/21/37): if no slick was
         # detected, there is no location/time to hindcast from and no origin
         # to anchor an AIS search around. Rather than fabricate a phantom
@@ -899,7 +922,7 @@ def run_investigation(
         # here and return a clearly-labelled "no detection" result. This
         # mirrors what a real investigator would do: no slick, no case to
         # open yet.
-        log(f"{'Location unknown' if location_unknown else 'No slick detected'} - hindcast and AIS attribution skipped")
+        log(f"{f'{unknown.capitalize()} unknown' if unknown else 'No slick detected'} - hindcast and AIS attribution skipped")
         env = None
         age = None
         drift_dict = {
@@ -908,12 +931,19 @@ def run_investigation(
             "environment_source": None, "wind_drift_factor": None,
             "wind_deflection_deg": None,
             "notes": [
-                location_note if location_unknown else
+                note for note, applies in ((location_note, location_unknown), (TIME_UNKNOWN_NOTE, time_unknown)) if applies
+            ] if unknown else [
                 "No oil slick was detected in this scene; hindcast/forecast requires a detected slick location and time, so it was not computed."
             ],
         }
         if location_unknown:
             drift_dict["drift_status"] = "LOCATION_UNKNOWN"
+        elif time_unknown:  # its place is still known, and the map is drawn around it
+            drift_dict["drift_status"] = "TIME_UNKNOWN"
+            drift_dict["observed"] = {
+                "t_offset_hours": 0.0, "timestamp": None, "lat": round(geometry.centroid_lat, 5),
+                "lon": round(geometry.centroid_lon, 5), "uncertainty_km": 1.0, "label": "Observed",
+            }
         from app.investigation.policy import evaluate_attribution_eligibility
         policy_eval = evaluate_attribution_eligibility(
             scene_classification=det.scene_classification,
@@ -935,7 +965,7 @@ def run_investigation(
             "window_start": None, "window_end": None, "ais_source": "NOT_RUN",
             "reference_dataset": (
                 "AIS analysis was not run because "
-                + ("the scene's location is unknown." if location_unknown else "no oil slick was detected to anchor a search location/time around.")
+                + (f"the scene's {unknown} is unknown." if unknown else "no oil slick was detected to anchor a search location/time around.")
             ),
             "excluded_vessels": [],
             "attribution_status": attribution_status,
@@ -944,7 +974,7 @@ def run_investigation(
             "evidence_provenance": policy_eval.evidence_provenance,
         }
         candidates = []
-        log("Investigation ready (location unknown)" if location_unknown else "Investigation ready (no detection)")
+        log(f"Investigation ready ({unknown} unknown)" if unknown else "Investigation ready (no detection)")
     else:
         # ---- 5. Environment conditions at slick location/time -----------------
         env = None
@@ -1286,6 +1316,8 @@ def run_investigation(
             "geolocation_is_assumed": geolocation_is_assumed,
             "geolocation_source": geolocation_source,
             "geotiff_metadata": geotiff_metadata_info,
+            "observed_time": observed_time.isoformat() if observed_time else None,  # UTC
+            "observed_time_source": observed_time_source,
             "dataset_reference": dataset_reference,
             "model_provenance_info": ml_model_info,
             "scene_classification": det.scene_classification,
@@ -1302,7 +1334,7 @@ def run_investigation(
             "evidence_provenance": ais_summary.get("evidence_provenance"),
         }
 
-        if geometry is None or location_unknown:
+        if geometry is None or unknown:
             environment_payload = None
         elif env:
             environment_payload = {
@@ -1347,7 +1379,7 @@ def run_investigation(
             "satellite": dataset_reference,
             "ais": f"MarineCadastre AIS (reference schema) -> {ais_summary['ais_source']}",
             "environment": (
-                "NOT_RUN" if geometry is None or location_unknown
+                "NOT_RUN" if geometry is None or unknown
                 else (
                     (env.source + (f" - {env.fallback_reason}" if env.fallback_reason else ""))
                     if env else f"UNAVAILABLE - {env_error_message or 'Live metocean feed unreachable'}"
@@ -1389,7 +1421,7 @@ def run_investigation(
                     else "Physics-based simplified advection (current + wind leeway)"
                 )
                 if (drift_dict.get("drift_status") not in (None, "UNAVAILABLE") and drift_dict.get("probable_origin"))
-                else "NOT_RUN (location unknown)" if location_unknown
+                else f"NOT_RUN ({unknown} unknown)" if unknown
                 else "NOT_RUN (environmental data unavailable)"
             ),
             "attribution_method": "Weighted spatio-temporal explainable scoring",

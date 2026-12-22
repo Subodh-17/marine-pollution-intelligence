@@ -3,6 +3,7 @@ import { useDialogA11y } from '../lib/useDialogA11y'
 
 export default function UploadSatelliteModal({ onClose, onSubmit }) {
   const fileRef = useRef(null)
+  const timeRef = useRef(null)
   const dialogRef = useRef(null)
   const [fileName, setFileName] = useState(null)
   const [detector, setDetector] = useState('auto')
@@ -55,6 +56,22 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
           onChange={e => setFileName(e.target.files[0]?.name || null)}
           style={{ margin: '10px 0', fontSize: 12.5, color: 'var(--text-secondary)' }}
         />
+
+        <label htmlFor="image-taken-at" style={{ display: 'block', fontSize: 12.5, fontWeight: 600 }}>Image taken at (UTC)</label>
+        <input
+          ref={timeRef}
+          id="image-taken-at"
+          type="datetime-local"
+          aria-describedby="image-taken-at-help"
+          min="1978-01-01T00:00"
+          max={new Date().toISOString().slice(0, 16)}
+          disabled={busy}
+          style={{ margin: '4px 0', fontSize: 12.5 }}
+        />
+        <p id="image-taken-at-help" style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 10px' }}>
+          Leave this empty if the file still has its original Sentinel-1 name, which holds the time. If the time
+          is unknown, you get no weather, drift or age.
+        </p>
 
         <div style={{ margin: '10px 0 14px', padding: '10px 12px', background: 'var(--bg-inset)', borderRadius: 6, border: '1px solid var(--border-hairline)' }}>
           <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
@@ -194,11 +211,13 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
               // attribute which can lag one render behind a fast repeat
               // click.
               if (submittingRef.current) return
+              if (!timeRef.current.reportValidity()) return // half-filled reads as empty, so the time would be lost
               submittingRef.current = true
               setBusy(true)
               try {
                 await onSubmit(fileRef.current.files[0], {
                   detector,
+                  observedTime: timeRef.current.value || undefined,
                   allowFallback: detector === 'ml' ? false : undefined,
                 })
               } finally {

@@ -1,4 +1,5 @@
 import './TimelineTab.css'
+import { isTimeUnknown, TIME_UNKNOWN_TEXT } from '../../lib/imageTime'
 import { isLocationUnknown, LOCATION_UNKNOWN_TEXT } from '../../lib/location'
 
 const RANK_COLORS = ['var(--signal-coral)', 'var(--signal-amber)', 'var(--signal-cyan)', 'var(--layer-neutral)', 'var(--layer-neutral)']
@@ -18,7 +19,7 @@ export default function TimelineTab({ investigation, onSelectVessel }) {
         </div>
         <div className="panel">
           <p style={{ color: 'var(--text-secondary)', fontSize: 13.5 }}>
-            {isLocationUnknown(investigation) ? LOCATION_UNKNOWN_TEXT : isMetoceanUnavailable
+            {isLocationUnknown(investigation) ? LOCATION_UNKNOWN_TEXT : isTimeUnknown(investigation) ? TIME_UNKNOWN_TEXT : isMetoceanUnavailable
               ? 'Drift reconstruction unavailable: real metocean data (wind and ocean currents) could not be retrieved. To maintain scientific validity, synthetic trajectories are refused for satellite observations.'
               : 'No slick was detected in this scene, so there is no drift trajectory or probable origin to build a timeline from.'}
           </p>

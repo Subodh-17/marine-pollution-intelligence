@@ -4,6 +4,7 @@ import { getProvenanceInfo, getConfidencePresentation, DETECTOR_PROVENANCE } fro
 import { formatSourceLabel, formatMethodLabel } from '../../lib/formatters'
 import { useAuthenticatedMedia } from '../../lib/useAuthenticatedMedia'
 import { requestSignIn } from '../../lib/auth'
+import { formatImageTime, isTimeUnknown, TIME_UNKNOWN_TEXT } from '../../lib/imageTime'
 import { isLocationUnknown, LOCATION_UNKNOWN_TEXT } from '../../lib/location'
 import ClassificationScorecard from '../ClassificationScorecard.jsx'
 
@@ -411,7 +412,7 @@ export default function SatelliteTab({ investigation }) {
           <h2 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 15 }}>Estimated Spill Age</h2>
           {!age || age.confidence === 'unavailable' ? (
             <p style={{ color: 'var(--text-secondary)', fontSize: 13.5 }}>
-              {age?.caveat || (locationUnknown ? LOCATION_UNKNOWN_TEXT : geo
+              {age?.caveat || (locationUnknown ? LOCATION_UNKNOWN_TEXT : isTimeUnknown(investigation) ? TIME_UNKNOWN_TEXT : geo
                 ? 'Age estimate unavailable: metocean wind data could not be retrieved. Spreading-rate heuristics require verified 10m wind speed vectors.'
                 : 'Age estimate unavailable: no slick was detected in this scene.')}
             </p>
@@ -433,6 +434,7 @@ export default function SatelliteTab({ investigation }) {
           <table className="geometry-table" style={{ fontSize: '12px' }}>
             <tbody>
               <tr><td>Sensor Source</td><td>{formatSourceLabel(sat.source)}</td></tr>
+              <tr><td>Image Taken</td><td>{formatImageTime(sat)}</td></tr>
               <tr><td>Geolocation Tag</td><td>{sat.geolocation_source} {sat.geolocation_is_assumed ? '(Assumed Anchor)' : '(Embedded GeoTIFF Tags)'}</td></tr>
               <tr><td>Detector Active / Confidence Kind</td><td>{sat.detector_used || sat.method || 'auto'} &middot; {sat.confidence_kind || (isClassical || isFallback ? 'heuristic_plausibility' : 'uncalibrated_softmax')}</td></tr>
               <tr><td>Detector Version</td><td>{sat.detector_version}</td></tr>

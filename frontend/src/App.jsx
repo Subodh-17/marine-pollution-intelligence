@@ -564,7 +564,7 @@ export default function App() {
     }
   }, [])
 
-  const runRealSatellite = useCallback(async (file, { detector, centerLat, centerLon, sampleName, allowFallback, idempotencyKey: providedKey } = {}) => {
+  const runRealSatellite = useCallback(async (file, { detector, centerLat, centerLon, observedTime, sampleName, allowFallback, idempotencyKey: providedKey } = {}) => {
     if (satelliteUploadInFlightRef.current) {
       console.warn('runRealSatellite: upload already in flight, ignoring duplicate call')
       return
@@ -599,6 +599,7 @@ export default function App() {
           detector,
           centerLat,
           centerLon,
+          observedTime,
           asyncJob: true,
           allowFallback: effectiveAllowFallback,
           idempotencyKey,
@@ -632,7 +633,7 @@ export default function App() {
       retryRef.current = {
         type: 'real_satellite',
         file,
-        params: { detector, centerLat, centerLon, sampleName, allowFallback, idempotencyKey },
+        params: { detector, centerLat, centerLon, observedTime, sampleName, allowFallback, idempotencyKey },
       }
       setCanRetry(true)
       setRunning(false)

@@ -167,10 +167,13 @@ export const api = {
     return client.post('/ais/upload', form).then(r => r.data)
   },
 
-  uploadSatelliteImage: (file, { detector = 'auto', centerLat = 19.05, centerLon = 71.20, asyncJob = false, allowFallback, idempotencyKey, onUploadProgress } = {}) => {
+  uploadSatelliteImage: (file, { detector = 'auto', centerLat = 19.05, centerLon = 71.20, observedTime, asyncJob = false, allowFallback, idempotencyKey, onUploadProgress } = {}) => {
     const form = new FormData()
     form.append('file', file)
     const params = { detector, center_lat: centerLat, center_lon: centerLon }
+    if (observedTime) {
+      params.observed_time = observedTime + 'Z' // the form asks for UTC
+    }
     if (allowFallback !== undefined) {
       params.allow_fallback = allowFallback
     }
