@@ -60,6 +60,10 @@ def _isolated_database(tmp_path, monkeypatch):
     get_settings.cache_clear()
     _db.reset_schema_cache()
     yield
+    # A job is visibly finished just before its last database write, which must not reach the real database.
+    from concurrent.futures import wait
+    from app.persistence import jobs as _jobs
+    wait([job._future for job in list(_jobs._JOBS.values()) if job._future is not None], timeout=30)
     get_settings.cache_clear()
 
 
