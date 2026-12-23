@@ -11,6 +11,7 @@ import UploadAisModal from './components/UploadAisModal'
 import UploadSatelliteModal from './components/UploadSatelliteModal'
 import AuthLoginModal from './components/AuthLoginModal'
 import PersistenceBanner from './components/PersistenceBanner'
+import ServerStatusNotice from './components/ServerStatusNotice'
 import AisSourceNotice from './components/AisSourceNotice'
 import {
   clearAuthSession,
@@ -689,6 +690,7 @@ export default function App() {
         onOpenSignIn={() => setShowAuthModal(true)}
       />
       <main id="main-content" tabIndex={-1} className="app-main chart-grid-bg">
+        <ServerStatusNotice recheckOn={`${activeTab}:${error || ''}`} />
         <PersistenceBanner
           persistenceState={activePersistenceBanner}
           onRetrySync={handleRefreshFromDb}
@@ -742,7 +744,7 @@ export default function App() {
                 This console runs Sentinel-1 SAR oil-slick detection, geometric characterisation,
                 and oceanographic/meteorological drift hindcasting when geolocation and capture time
                 are available. Candidate vessel ranking runs only in the illustrative demo scenario or
-                when matched AIS data is supplied ? uploaded satellite scenes do not rank vessels.
+                when matched AIS data is supplied. Uploaded satellite scenes do not rank vessels.
               </p>
               <div className="empty-state__chain">
                 <span>SAR Detection</span><span>Spill Characterization</span><span>Drift Reconstruction</span>

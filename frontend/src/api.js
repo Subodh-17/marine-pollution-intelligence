@@ -138,7 +138,10 @@ async function refuseTooLarge(file) {
 export const api = {
   generateIdempotencyKey,
 
-  health: () => client.get('/health').then(r => r.data),
+  // A sleeping server needs up to a minute to start.
+  health: () => client.get('/health', { timeout: 75000 }).then(r => r.data),
+
+  healthUrl: apiUrl('/health'),
 
   login: async (username, password) => {
     const res = await client.post('/auth/login', { username, password })

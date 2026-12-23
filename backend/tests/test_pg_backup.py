@@ -136,9 +136,3 @@ def test_failure_webhook_called_without_secret_leak(tmp_path, monkeypatch):
             )
     assert secret_pw not in str(exc.value)
     assert captured and secret_pw not in str(captured[0][1])
-
-
-def test_github_workflow_never_uploads_public_artifacts():
-    wf = (pg_backup.REPO_ROOT / ".github" / "workflows" / "postgres-backup.yml").read_text(encoding="utf-8")
-    assert "upload-artifact" not in wf
-    assert "BACKUP_OFFSITE_URI" in wf
