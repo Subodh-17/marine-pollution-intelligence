@@ -129,8 +129,8 @@ def _verify_dummy_password(password: str) -> bool:
 def create_user(username: str, password: str) -> None:
     if not username or not username.strip():
         raise AuthError("Username cannot be empty.")
-    if len(password) < 4:
-        raise AuthError("Password must be at least 4 characters.")
+    if len(password) < 8:
+        raise AuthError("Password must be at least 8 characters.")
     username = username.strip()
     if is_reserved_username(username):
         raise AuthError(f"Username '{username}' is reserved and cannot be registered.")

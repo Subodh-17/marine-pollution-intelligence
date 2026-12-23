@@ -14,6 +14,7 @@ import uuid
 import hashlib
 import numpy as np
 from contextlib import asynccontextmanager
+from functools import lru_cache
 
 import json
 from typing import Optional
@@ -29,13 +30,14 @@ from app.investigation.orchestrator import (
     checkout_investigation_for_update,
     commit_investigation_update,
 )
-from app.reports.generator import generate_markdown_report, generate_pdf_report, generate_csv_report
+from app.reports.generator import csv_safe, generate_markdown_report, generate_pdf_report, generate_csv_report
 from app.satellite.image_time import parse_image_time, time_from_name
 from app.scoring.attribution import DEFAULT_WEIGHTS, SEARCH_RADIUS_KM_DEFAULT, TIME_WINDOW_HOURS_DEFAULT, rank_candidates
 from app.config import get_settings, INSECURE_DEFAULT_AUTH_SECRET_KEY
 from app.logging_config import configure_logging, get_logger
 from app.auth import get_current_user, check_ownership
 from app.persistence import db as _persistence_db
+from app.request_limits import RequestSizeLimitMiddleware
 from app.persistence import jobs as jobs_module
 from app.login_throttle import (
     enforce_login_allowed,
@@ -147,6 +149,7 @@ app = FastAPI(
     lifespan=_lifespan,
 )
 
+app.add_middleware(RequestSizeLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(settings.cors_allowed_origins),
@@ -415,17 +418,25 @@ def _sanitize_public_artifact_summary(art_summary: dict, *, auth_enabled: bool) 
     return redacted
 
 
+@lru_cache(maxsize=1)  # the scene never changes, and anyone can call /ready
+def _check_synthetic_pipeline() -> None:
+    from app.satellite.synthetic import generate_synthetic_sar_scene
+    generate_synthetic_sar_scene()
+
+
 @app.get("/ready")
-def ready():
+def ready(response: Response):
+    """503 when a dependency this deployment cannot work without is down. For traffic decisions and
+    alerts, not for restarts: a restart does not bring a database back, so use /health for that."""
     checks = {}
     overall_ok = True
 
     try:
-        from app.satellite.synthetic import generate_synthetic_sar_scene
-        generate_synthetic_sar_scene()
+        _check_synthetic_pipeline()
         checks["synthetic_pipeline"] = "ok"
-    except Exception as e:  # pragma: no cover - defensive
-        checks["synthetic_pipeline"] = f"error: {e}"
+    except Exception:  # pragma: no cover - defensive
+        _log.exception("synthetic_pipeline_check_failed")
+        checks["synthetic_pipeline"] = "error"
         overall_ok = False
 
     try:
@@ -456,7 +467,9 @@ def ready():
             _persistence_db.init_db()
             checks["database"] = "ok"
         except _persistence_db.PersistenceError as e:
-            checks["database"] = f"error: {e}"
+            # The message can name the database host and user; the log has it, the public answer does not.
+            _log.error("readiness_database_check_failed", extra={"category": e.category, "error": str(e)})
+            checks["database"] = f"error: {e.category}"
             if settings_now.database_mandatory:
                 overall_ok = False
     else:
@@ -475,6 +488,8 @@ def ready():
     else:
         checks["artifacts"] = {"status": "SKIPPED_DB_UNHEALTHY", "durable": False, "retention_blocked": False}
 
+    if not overall_ok:
+        response.status_code = 503
     return {
         "status": "ready" if overall_ok else "not_ready",
         # ML availability is informational, not a readiness blocker - the
@@ -1218,7 +1233,7 @@ def _compute_file_sha256(path: str) -> str:
 
 @app.post("/api/spill/detect")
 async def spill_detect(
-    mode: str = Query("demo", description="'demo' (synthetic offline scenario), 'custom_ais' (requires prior AIS upload), or 'live_ais' (attempts a configured live AIS provider, falls back to synthetic)"),
+    mode: str = Query("demo", pattern="^(demo|custom_ais|live_ais)$", description="'demo' (synthetic offline scenario), 'custom_ais' (requires prior AIS upload), or 'live_ais' (attempts a configured live AIS provider, falls back to synthetic)"),
     search_radius_km: float = Query(SEARCH_RADIUS_KM_DEFAULT, gt=0.0, le=2000.0),
     time_window_hours: float = Query(TIME_WINDOW_HOURS_DEFAULT, gt=0.0, le=720.0),
     idempotency_key_raw: str | None = Header(default=None, alias="Idempotency-Key"),
@@ -1851,7 +1866,7 @@ jobs_module.register_job_handler("investigation", _handle_investigation_job)
 
 @app.post("/api/jobs/investigation")
 def create_investigation_job(
-    mode: str = Query("demo"),
+    mode: str = Query("demo", pattern="^(demo|custom_ais|live_ais)$"),
     detector: str = Query("classical", pattern="^(classical|ml|auto)$"),
     allow_fallback: bool | None = Query(None),
     search_radius_km: float = Query(SEARCH_RADIUS_KM_DEFAULT, gt=0.0, le=2000.0),
@@ -2630,7 +2645,7 @@ def export_vessels_csv(investigation_id: str, current_user: str = Depends(get_cu
                       "min_distance_km", "time_delta_hours", "closest_approach_time"])
     for i, c in enumerate(inv.candidates, start=1):
         cd = c.to_dict()
-        writer.writerow([i, cd["mmsi"], cd["vessel_name"] or "", cd["vessel_type"] or "", cd["imo"] or "",
+        writer.writerow([i, csv_safe(cd["mmsi"]), csv_safe(cd["vessel_name"] or ""), csv_safe(cd["vessel_type"] or ""), csv_safe(cd["imo"] or ""),
                           cd["final_score"], cd["min_distance_km"], cd["time_delta_hours"], cd["closest_approach_time"]])
     return Response(
         content=buf.getvalue(), media_type="text/csv",

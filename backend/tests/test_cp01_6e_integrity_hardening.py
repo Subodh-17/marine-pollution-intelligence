@@ -623,7 +623,7 @@ def test_cp016e_ready_redaction_and_mandatory_db(monkeypatch):
         get_settings.cache_clear()
         pdb.reset_schema_cache()
         r_not_ready = client.get("/ready")
-        assert r_not_ready.status_code == 200
+        assert r_not_ready.status_code == 503
         assert r_not_ready.json()["status"] == "not_ready"
     finally:
         artifacts.release_artifact_lease(lid, art_dir)

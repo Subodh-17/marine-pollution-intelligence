@@ -4,7 +4,7 @@ Pydantic schemas for the Maritime Route Optimization & Fuel Intelligence API.
 from __future__ import annotations
 
 from typing import List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class GeoPoint(BaseModel):
@@ -111,6 +111,17 @@ class RoutePlanRequest(BaseModel):
     investigation_id: Optional[str] = Field(None, description="Optional investigation ID to resolve slick hazard zones from")
     custom_spill_polygons: Optional[List[List[List[float]]]] = None
     bunker_price_usd_per_mt: float = Field(650.0, ge=10.0, le=5000.0, description="Bunker fuel cost in USD per MT")
+
+    @field_validator("custom_spill_polygons")
+    @classmethod
+    def _limit_custom_polygons(cls, polygons):
+        points = [point for polygon in polygons or [] for point in polygon]
+        # Planning time grows with the square of this: 2,000 points take 6 s on a fast desktop.
+        if len(points) > 500:
+            raise ValueError("custom areas may have at most 500 points in total")
+        if any(len(p) != 2 or not (-90 <= p[0] <= 90 and -180 <= p[1] <= 180) for p in points):
+            raise ValueError("each point of a custom area must be [latitude, longitude]")
+        return polygons
 
 
 class RoutePlanResponse(BaseModel):

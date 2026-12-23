@@ -526,7 +526,7 @@ def get_settings() -> Settings:
         auth_login_backoff_max_seconds=max(1, _env_int("AUTH_LOGIN_BACKOFF_MAX_SECONDS", 900)),
         auth_login_max_tracked_keys=max(16, _env_int("AUTH_LOGIN_MAX_TRACKED_KEYS", 10000)),
         trust_proxy_headers=_env_bool("TRUST_PROXY_HEADERS", False),
-        trusted_proxy_hops=max(1, _env_int("TRUST_PROXY_HOPS", 1)),
+        trusted_proxy_hops=max(1, _env_int("TRUSTED_PROXY_HOPS", 1)),
         trusted_proxy_ips=_env_str("TRUSTED_PROXY_IPS", ""),
         max_concurrent_inference=max(
             1,
