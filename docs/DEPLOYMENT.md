@@ -5,22 +5,12 @@ Deploying the React/Vite frontend to **Vercel** and the FastAPI backend to
 Railway, Fly.io, a plain systemd unit on a VPS, etc. all work the same
 way, since none of this depends on a Render-specific feature).
 
-**Honesty note on what's verified here.** Everything below that can be
-checked without an actual Vercel/Render account has been: the backend
-starts, `/health` and `/ready` respond, CORS is enforced when configured,
-and PostgreSQL persistence genuinely works against a real local
-PostgreSQL 16 server (see `backend/tests/test_persistence_postgres.py`).
-What has **not** been verified is this exact configuration against a real
-Vercel or Render account, since this development environment has no such
-accounts and no route to sign up for one - the settings below follow each
-platform's own documented conventions precisely, but "I followed the
-docs correctly" and "I watched it deploy successfully" are different
-claims, and this is the former. Budget time for first-deploy
-troubleshooting accordingly, and see "Troubleshooting" below for the
-failure modes this codebase's own design anticipates.
+**Live setup.** The website runs on Vercel and builds from every commit on `main`. The API runs on
+Render's free plan with an external PostgreSQL database; automatic deploys are off, so it is deployed
+by hand after CI has passed. This differs from `render.yaml`, which describes a paid service with a disk.
 
 If you don't need any of this - the SIH demo runs entirely on localhost
-with zero cloud dependency - see the root `README.md`'s "Quickstart"
+with zero cloud dependency - see the root `README.md`'s "Run it on your computer"
 instead. Nothing here is required for the local demo to work.
 
 ---
@@ -206,6 +196,24 @@ The current `_db_change_signature()` fallback queries
 Full PostgreSQL multi-worker readiness requires an indexed 1-row monotonic transactional
 version-counter table incremented on every `investigations` write, verified with live
 PostgreSQL integration tests.
+
+### Free plan: sleeping and waking
+
+A free Render service stops after 15 minutes without requests, and starting again takes about a minute.
+Since late 2026 the host may also hold back automated requests to a sleeping service (HTTP 429 with
+`cf-mitigated: challenge`), including the website's own background requests. Opening `/health` in a browser
+tab wakes it; the website shows visitors a button for that. Only a paid plan removes the sleep. A keep-alive
+ping is deliberately not used: free hours are shared by all services in the account.
+
+### Monitoring and going back
+
+- **Uptime check:** `.github/workflows/uptime.yml` runs every six hours. It fails, and GitHub sends a
+  notification, when the website is down or the API returns an error. A sleeping API is only a warning.
+  GitHub pauses scheduled checks after 60 days without repository activity.
+- **Logs and memory:** the Render dashboard. Every request is logged with an id, status and duration.
+- **Go back, API:** Render dashboard, the service, *Deploys*, choose the last good one, *Rollback*.
+- **Go back, website:** Vercel dashboard, *Deployments*, choose the last good one, *Promote to Production*.
+- Check `GET /ready` afterwards. If a release changed the database structure, read its pull request first.
 
 ### Health & readiness
 

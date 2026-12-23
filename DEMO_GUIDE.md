@@ -5,7 +5,7 @@
 ```bash
 # Terminal 1
 cd backend
-pip install -r requirements.txt --break-system-packages
+pip install -r requirements.txt
 uvicorn app.main:app --port 8000
 
 # Terminal 2
@@ -82,11 +82,11 @@ If you have a real MarineCadastre CSV extract handy, click **"Use my AIS data"**
 upload it, and re-run — it flows through the identical filtering/scoring/ranking pipeline
 against the same synthetic SAR-derived origin point.
 
-## Optional: authentication demo (API-only, off by default)
+## Optional: authentication demo (off by default)
 
 Auth is deliberately **off** (`AUTH_ENABLED=false`) for the standard demo above — nothing here
-changes unless you turn it on. To show it working (there is no frontend login screen yet, so
-this is a curl/API-docs walkthrough):
+changes unless you turn it on. With it on, the website asks visitors to sign in. The same from the
+command line:
 
 ```bash
 # Terminal 1 — start the backend with auth enabled

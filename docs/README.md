@@ -33,3 +33,6 @@ convention here.
 | [`MERGE_MATRIX.md`](../MERGE_MATRIX.md) | Feature/requirement merge tracking |
 | [`SIH_REQUIREMENT_MATRIX.md`](../SIH_REQUIREMENT_MATRIX.md) | Requirement-by-requirement coverage matrix |
 | [`DEMO_GUIDE.md`](../DEMO_GUIDE.md) | Walkthrough script for demoing the platform |
+| [`DEPLOYMENT.md`](DEPLOYMENT.md) | Setup on Vercel and Render, monitoring, and going back to an earlier version |
+| [`INDEPENDENT_DATASET_INTAKE.md`](INDEPENDENT_DATASET_INTAKE.md) | How to supply data for an independent validation |
+| [`reports/historical/`](reports/historical/README.md) | Older milestone and audit reports; they describe the project as it was then |
