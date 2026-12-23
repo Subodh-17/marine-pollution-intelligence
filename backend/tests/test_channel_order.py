@@ -1,6 +1,7 @@
 """The model was trained on VH, VV, while users' files come in either order. A scene must get the same answer
 whichever way round its channels are stored, and a file that does not name them must never be guessed at."""
 import os
+import time
 import uuid
 
 import numpy as np
@@ -22,8 +23,11 @@ def _gdal(names):
 
 
 def _snap(names):
+    """SNAP's header. It also lists virtual bands "[name]" and filter bands "(name)", which are not in the file."""
+    extra = {"[": "<VIRTUAL_BAND>true</VIRTUAL_BAND>\n", "(": '<Filter_Band_Info bandType="GeneralFilterBand"></Filter_Band_Info>\n'}
     bands = "".join(
-        f"<Spectral_Band_Info>\n<BAND_INDEX>{i}</BAND_INDEX>\n<BAND_DESCRIPTION />\n<BAND_NAME>{n}</BAND_NAME>\n</Spectral_Band_Info>"
+        f"<Spectral_Band_Info>\n<BAND_INDEX>{i}</BAND_INDEX>\n<BAND_DESCRIPTION />\n<BAND_NAME>{n.strip('[]()')}</BAND_NAME>\n"
+        f"{extra.get(n[0], '')}</Spectral_Band_Info>"
         for i, n in enumerate(names))
     return (65000, "s", 0, f"<Dimap_Document><Image_Interpretation>{bands}</Image_Interpretation></Dimap_Document>", True)
 
@@ -77,7 +81,7 @@ def test_names_in_the_file_win_over_the_entered_order(write):
     assert any("differs from the one in the file" in n for n in sat["detection_notes"])
 
 
-@pytest.mark.parametrize("names", [None, ["VV", "VV"], ["HH", "HV"], ["VV", "VV_VH_ratio"], ["VV"]])
+@pytest.mark.parametrize("names", [None, ["Band 1", "Band 2"], ["VV"]])
 def test_unnamed_channels_are_refused_not_guessed(write, names):
     path = write("VH,VV", *([_gdal(names)] if names else []))
     with pytest.raises(UnsupportedImageFormat, match="which is VV"):
@@ -86,8 +90,58 @@ def test_unnamed_channels_are_refused_not_guessed(write, names):
         assert "channel order" in _upload(path, 422, detector=detector)["detail"]
 
 
+@pytest.mark.parametrize("names,wrong", [(["VH"], "VV,VH"), (["VH", "band_2"], "VV,VH"), (["band_1", "VV"], "VV,VH")])
+def test_an_entered_order_must_agree_with_the_channels_that_are_named(write, names, wrong):
+    path = write("VH,VV", _gdal(names))
+    assert "does not match" in _upload(path, 422, channel_order=wrong)["detail"]
+    np.testing.assert_array_equal(load_real_scene(path, channel_order="VH,VV").vv,
+                                  load_real_scene(write("VH,VV"), channel_order="VH,VV").vv)
+
+
+@pytest.mark.parametrize("entered", [None, *ORDERS])
+@pytest.mark.parametrize("tags", [[_gdal(["HH", "HV"])], [_gdal(["HH"])], [_gdal(["VV", "VV"])], [_gdal(["VV", "VV_VH_ratio"])],
+                                  [_snap(["Sigma0_HH", "Sigma0_HV"])], [_gdal(["VV", "VH"]), _snap(["VH", "VV"])]])
+def test_channels_named_as_anything_but_one_vv_and_one_vh_are_refused(write, tags, entered):
+    params = {"channel_order": entered} if entered else {}
+    assert "channel names in this file" in _upload(write("VH,VV", *tags), 422, **params)["detail"]
+
+
+@pytest.mark.parametrize("order,bands", [
+    ("VV,VH", ["[x_VH]", "Sigma0_VV", "Sigma0_VH"]),
+    ("VH,VV", ["[x_VV]", "Sigma0_VH", "Sigma0_VV"]),
+    ("VH,VV", ["(x_VV)", "Sigma0_VH", "Sigma0_VV"]),
+    ("VH,VV", ["Amplitude_VH", "[Intensity_VH]", "Amplitude_VV", "[Intensity_VV]"]),
+    ("VH,VV", ["Sigma0_VH", "Sigma0_VV", "[VV_VH_ratio]"]),
+])
+def test_snap_bands_that_are_not_in_the_file_do_not_shift_the_names(write, order, bands):
+    assert load_real_scene(write(order, _snap(bands))).file_channel_order == order
+
+
 def test_an_unknown_order_is_rejected(write):
     _upload(write("VH,VV"), 422, channel_order="HH,HV")
+
+
+def _upload_in_background(path, **params):
+    client = TestClient(app)
+    job = _upload(path, 202, async_job=True, detector="ml", **params)
+    deadline = time.monotonic() + 30
+    while job["status"] not in ("completed", "failed") and time.monotonic() < deadline:
+        time.sleep(0.05)
+        job = client.get(f"/api/jobs/{job['id']}").json()
+    if job["status"] == "failed":
+        return job["error"]
+    return client.get(f"/api/spill/{job['result_investigation_id']}").json()["satellite"]
+
+
+@pytest.mark.parametrize("order", ORDERS)
+def test_background_upload_uses_the_entered_order(write, order):  # the website always uploads this way
+    sat = _upload_in_background(write(order), channel_order=order)
+    assert sat["canonical_verdict"] == "Oil"
+    assert "entered by the user" in sat["dataset_reference"]
+
+
+def test_background_upload_without_an_order_is_refused(write):
+    assert "which is VV" in _upload_in_background(write("VH,VV"))
 
 
 def test_same_key_with_another_order_is_not_answered_from_the_first(write):

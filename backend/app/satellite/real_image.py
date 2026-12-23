@@ -274,23 +274,23 @@ def _normalize_band(band: np.ndarray, missing: np.ndarray | None = None) -> np.n
 normalize_sar_band = _normalize_band
 
 
-# How GDAL (and rasterio, Earth Engine) and SNAP write a band's position and name into a TIFF.
-_BAND_NAMES = {
-    42112: re.compile(r'<Item name="DESCRIPTION" sample="(\d+)"[^>]*>([^<]*)<'),
-    65000: re.compile(r"<BAND_INDEX>(\d+)</BAND_INDEX>(?:(?!<BAND_INDEX>).)*?<BAND_NAME>([^<]*)<", re.DOTALL),
-}
+_CHANNEL_ORDERS = ("VV,VH", "VH,VV")
+# How GDAL (and rasterio, Earth Engine) writes a band's position and name into a TIFF.
+_GDAL_BAND = re.compile(r'<Item name="DESCRIPTION" sample="(\d+)"[^<>]*>([^<]*)<')
 
 
-def _channel_order(tf) -> str | None:
-    """"VV,VH" or "VH,VV" if the file names its first two channels so, else None."""
-    for code, pattern in _BAND_NAMES.items():
-        tag = tf.pages[0].tags.get(code)
-        # SNAP's tag runs to megabytes; the band names come near the start.
-        names = dict(pattern.findall(str(tag.value)[:200_000])) if tag is not None else {}
-        found = [set(re.findall(r"(?<![A-Z])V[VH](?![A-Z])", names.get(i, "").upper())) for i in ("0", "1")]
-        if found in ([{"VV"}, {"VH"}], [{"VH"}, {"VV"}]):
-            return ",".join(min(f) for f in found)
-    return None
+def _channel_polarisations(tf) -> list[set[str]]:
+    """What the file's own names call its first two channels, e.g. [{"VH"}, {"VV"}]; an empty set if they do not say."""
+    gdal, snap = (str(tag.value) if (tag := tf.pages[0].tags.get(code)) is not None else "" for code in (42112, 65000))
+    names = dict(_GDAL_BAND.findall(gdal[:200_000]))
+    # SNAP's tag runs to megabytes; the bands come near the start. It also lists and numbers virtual and
+    # filter bands, which it leaves out of the file, so BAND_INDEX is not the channel.
+    bands = [b.partition("</Spectral_Band_Info>")[0] for b in snap[:200_000].split("<Spectral_Band_Info>")[1:]]
+    bands = [b for b in bands if "<VIRTUAL_BAND>true" not in b and "<Filter_Band_Info" not in b]
+    if len(bands) != 2:
+        bands = ["", ""]
+    texts = [" ".join([names.get(str(i), ""), *re.findall(r"<BAND_NAME>([^<]*)<", b)]) for i, b in enumerate(bands)]
+    return [set(re.findall(r"(?<![A-Z])[VH][VH](?![A-Z])", text.upper())) for text in texts]
 
 
 def load_real_scene(
@@ -324,6 +324,7 @@ def load_real_scene(
     missing: np.ndarray | None = None
     analysed_mask: np.ndarray | None = None
     file_channel_order: str | None = None
+    named: list[set[str]] = [set(), set()]
 
     if ext in (".tif", ".tiff", ".geotiff"):
         if not TIFFFILE_AVAILABLE:
@@ -333,7 +334,7 @@ def load_real_scene(
             real_geo = read_geotiff_metadata(tf)
             geotiff_meta_dict = real_geo.to_dict()
             acquired_at = time_from_tiff(tf)
-            file_channel_order = _channel_order(tf)
+            named = _channel_polarisations(tf)
             if real_geo.available:
                 geolocation_is_assumed = False
 
@@ -476,11 +477,24 @@ def load_real_scene(
     if arr.ndim == 3:
         channels = arr.shape[-1]
         if channels == 2:
+            fits = [o for o in _CHANNEL_ORDERS if all(n <= {pol} for n, pol in zip(named, o.split(",")))]
+            if not fits:
+                raise UnsupportedImageFormat(
+                    "The channel names in this file do not describe one VV and one VH channel. "
+                    "Only VV and VH images can be analysed."
+                )
+            if all(named):
+                file_channel_order = fits[0]
             order = file_channel_order or channel_order
             if order is None:
                 raise UnsupportedImageFormat(
                     "This file has two channels but does not say which is VV and which is VH. "
                     "Choose the channel order (VV,VH or VH,VV) and upload it again."
+                )
+            if order not in fits:
+                raise UnsupportedImageFormat(
+                    f"The entered channel order ({order}) does not match the channel names in the file. "
+                    "Check the order and upload it again."
                 )
             is_dual_pol = True
             vv_raw, vh_raw = (arr[..., i] for i in ((0, 1) if order == "VV,VH" else (1, 0)))
