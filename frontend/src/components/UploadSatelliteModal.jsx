@@ -64,8 +64,8 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
           style={{ margin: '10px 0', fontSize: 12.5, color: 'var(--text-secondary)' }}
         />
 
-        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, margin: '0 0 10px', cursor: 'pointer' }}>
-          <input type="checkbox" checked={isSentinel1} disabled={busy || !fileName} onChange={e => setIsSentinel1(e.target.checked)} />
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 28, fontSize: 12.5, margin: '0 0 10px', cursor: 'pointer' }}>
+          <input type="checkbox" style={{ width: 16, height: 16, flexShrink: 0 }} checked={isSentinel1} disabled={busy || !fileName} onChange={e => setIsSentinel1(e.target.checked)} />
           This is a Sentinel-1 radar image, not a photo, map or other picture
         </label>
 

@@ -125,10 +125,23 @@ function generateIdempotencyKey() {
   return `op-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
+// The server stops reading a file that is too large, and browsers then report a lost connection
+// instead of its answer. So look up the limit and say it here, before sending anything.
+async function refuseTooLarge(file) {
+  const limitMb = await client.get('/config').then(r => r.data?.max_upload_size_mb, () => null)
+  const sizeMb = (file?.size || 0) / (1024 * 1024)
+  if (!limitMb || sizeMb <= limitMb) return
+  const detail = `This file is ${Math.ceil(sizeMb)} MB. The largest file you can upload is ${limitMb} MB.`
+  throw Object.assign(new Error(detail), { response: { status: 413, data: { detail } } })
+}
+
 export const api = {
   generateIdempotencyKey,
 
-  health: () => client.get('/health').then(r => r.data),
+  // A sleeping server needs up to a minute to start.
+  health: () => client.get('/health', { timeout: 75000 }).then(r => r.data),
+
+  healthUrl: apiUrl('/health'),
 
   login: async (username, password) => {
     const res = await client.post('/auth/login', { username, password })
@@ -161,13 +174,15 @@ export const api = {
       timeout: 75000,
     }).then(r => r.data),
 
-  uploadAis: (file) => {
+  uploadAis: async (file) => {
+    await refuseTooLarge(file)
     const form = new FormData()
     form.append('file', file)
     return client.post('/ais/upload', form).then(r => r.data)
   },
 
-  uploadSatelliteImage: (file, { detector = 'auto', centerLat = 19.05, centerLon = 71.20, observedTime, channelOrder, asyncJob = false, allowFallback, idempotencyKey, onUploadProgress } = {}) => {
+  uploadSatelliteImage: async (file, { detector = 'auto', centerLat = 19.05, centerLon = 71.20, observedTime, channelOrder, asyncJob = false, allowFallback, idempotencyKey, onUploadProgress } = {}) => {
+    await refuseTooLarge(file)
     const form = new FormData()
     form.append('file', file)
     const params = { detector, center_lat: centerLat, center_lon: centerLon }

@@ -31,7 +31,7 @@ export default function KpiCards({ investigation }) {
 
   const isDriftUnavailable = investigation.drift?.drift_status === 'UNAVAILABLE' || investigation.drift?.environment_source === 'UNAVAILABLE'
   const originSub = origin
-    ? `${origin.lat.toFixed(3)}° · ${investigation.drift.origin_confidence} confidence`
+    ? `Latitude; longitude ${origin.lon.toFixed(3)}° · ${investigation.drift.origin_confidence} confidence`
     : unknown || (isDriftUnavailable ? 'Drift unavailable (metocean unreachable)' : (geo ? 'Drift unavailable' : 'No slick detected'))
 
   return (

@@ -526,7 +526,7 @@ def get_settings() -> Settings:
         auth_login_backoff_max_seconds=max(1, _env_int("AUTH_LOGIN_BACKOFF_MAX_SECONDS", 900)),
         auth_login_max_tracked_keys=max(16, _env_int("AUTH_LOGIN_MAX_TRACKED_KEYS", 10000)),
         trust_proxy_headers=_env_bool("TRUST_PROXY_HEADERS", False),
-        trusted_proxy_hops=max(1, _env_int("TRUST_PROXY_HOPS", 1)),
+        trusted_proxy_hops=max(1, _env_int("TRUSTED_PROXY_HOPS", 1)),
         trusted_proxy_ips=_env_str("TRUSTED_PROXY_IPS", ""),
         max_concurrent_inference=max(
             1,
@@ -556,7 +556,7 @@ def get_settings() -> Settings:
         met_norway_url=_env_str("MET_NORWAY_URL", "https://api.met.no/weatherapi/locationforecast/2.0/compact"),
         met_norway_user_agent=_env_str(
             "MET_NORWAY_USER_AGENT",
-            "MarinePollutionIntelligence/0.1.0 (https://github.com/Subodh-17/marine-pollution-intelligence; operational-metocean@marineintel.org)",
+            "MarinePollutionIntelligence/0.1.0 (https://github.com/Subodh-17/marine-pollution-intelligence)",
         ),
         met_norway_enabled=_env_bool("MET_NORWAY_ENABLED", True),
         max_image_dimension_px=_env_int("MAX_IMAGE_DIMENSION_PX", 8000),

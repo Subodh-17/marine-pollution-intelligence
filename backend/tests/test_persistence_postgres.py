@@ -27,6 +27,8 @@ TEST_POSTGRES_URL = os.environ.get(
 
 
 def _postgres_reachable() -> bool:
+    if "TEST_POSTGRES_URL" in os.environ:
+        return True  # a server was promised (as in CI), so a missing one must fail, not skip
     try:
         import psycopg2
     except ImportError:

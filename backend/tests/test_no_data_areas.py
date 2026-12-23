@@ -93,7 +93,7 @@ def test_detector_mask_is_cleared_inside_missing_data(tmp_path, monkeypatch):
     engine = get_ml_engine()
     real = engine.detect
 
-    def everything_is_oil(vv, vh):
+    def everything_is_oil(vv, vh, width_km=None):
         det = real(vv, vh)
         det.mask[:] = True
         return det

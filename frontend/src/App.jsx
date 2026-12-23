@@ -11,6 +11,7 @@ import UploadAisModal from './components/UploadAisModal'
 import UploadSatelliteModal from './components/UploadSatelliteModal'
 import AuthLoginModal from './components/AuthLoginModal'
 import PersistenceBanner from './components/PersistenceBanner'
+import ServerStatusNotice from './components/ServerStatusNotice'
 import AisSourceNotice from './components/AisSourceNotice'
 import {
   clearAuthSession,
@@ -689,6 +690,7 @@ export default function App() {
         onOpenSignIn={() => setShowAuthModal(true)}
       />
       <main id="main-content" tabIndex={-1} className="app-main chart-grid-bg">
+        <ServerStatusNotice recheckOn={`${activeTab}:${error || ''}`} />
         <PersistenceBanner
           persistenceState={activePersistenceBanner}
           onRetrySync={handleRefreshFromDb}
@@ -737,16 +739,16 @@ export default function App() {
           {!running && !restoring && activeTab !== 'mltraining' && activeTab !== 'routeplanner' && !investigation && (
             <div className="empty-state">
               <span className="empty-state__eyebrow">No active investigation</span>
-              <h1>Detect the slick.<br />Trace the origin.<br />Rank the vessels.</h1>
+              <h1>Detect the slick.<br />Model the drift.<br />Review the evidence.</h1>
               <p>
-                This console runs the full pipeline end to end: Sentinel-1 SAR oil-slick detection,
-                geometric characterisation, oceanographic/meteorological drift hindcasting to a
-                probable spill origin, and AIS-based traffic reconstruction that scores and ranks
-                candidate vessels with a fully explainable evidence breakdown.
+                This console runs Sentinel-1 SAR oil-slick detection, geometric characterisation,
+                and oceanographic/meteorological drift hindcasting when geolocation and capture time
+                are available. Candidate vessel ranking runs only in the illustrative demo scenario or
+                when matched AIS data is supplied. Uploaded satellite scenes do not rank vessels.
               </p>
               <div className="empty-state__chain">
                 <span>SAR Detection</span><span>Spill Characterization</span><span>Drift Reconstruction</span>
-                <span>Vessel Correlation</span><span>Attribution Analysis</span><span>Investigation Report</span>
+                <span>AIS Correlation (demo / matched data)</span><span>Human Review</span><span>Investigation Report</span>
               </div>
               <button className="btn-run-demo" onClick={runDemo}>▶ RUN ANALYSIS</button>
             </div>

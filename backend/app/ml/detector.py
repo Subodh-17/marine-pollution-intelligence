@@ -111,6 +111,7 @@ from app.ml.tiling import (
     stitch_tiled_segmentation,
     stitch_multiscale_segmentation,
     downsample_mean,
+    resize_bilinear,
 )
 from app.ml.calibration import ClassifierCalibrator
 
@@ -272,6 +273,17 @@ def _resolve_tiling_enabled() -> bool:
     return raw not in ("0", "false", "no", "off")
 
 
+# Every training image, 20 km across, was shown to the models at this many pixels (app/ml/train.py).
+TRAINED_IMAGE_SIZE = 256
+TRAINED_WIDTH_KM = 20.48
+
+
+def _resolve_trained_scale() -> bool:
+    """false brings back the earlier sizing: tiles for the segmenter, a 512 px view for the classifier."""
+    raw = (os.environ.get("ML_TRAINED_SCALE") or "true").strip().lower()
+    return raw not in ("0", "false", "no", "off")
+
+
 def _resolve_multiscale_enabled() -> bool:
     raw = (os.environ.get("ML_MULTISCALE_SEGMENTATION") or "false").strip().lower()
     return raw in ("1", "true", "yes", "on")
@@ -377,6 +389,7 @@ class MLDetectorEngine:
         self._onnx: Any = None
         self.max_inference_pixels: int = _resolve_max_inference_pixels()
         self.tiling_enabled: bool = _resolve_tiling_enabled()
+        self.trained_scale: bool = _resolve_trained_scale()
         self.multiscale_enabled: bool = _resolve_multiscale_enabled()
         self.multiscale_fusion_strategy: str = _resolve_multiscale_fusion_strategy()
         self.tile_size: int = _resolve_tile_size()
@@ -455,6 +468,7 @@ class MLDetectorEngine:
         self.classifier_provenance = backend.classifier_provenance
         self.segmenter_provenance = backend.segmenter_provenance
         self.checkpoint_checksums = dict(backend.checkpoint_checksums)
+        self.external_data_checksums = {k: dict(v) for k, v in getattr(backend, "external_data_checksums", {}).items()}
         self.classifier_checkpoint_path = backend.classifier_checkpoint_path
         self.segmenter_checkpoint_path = backend.segmenter_checkpoint_path
         self.segmenter_checkpoint_metadata = {}
@@ -676,7 +690,7 @@ class MLDetectorEngine:
                 limitations += [
                     f"On {whole_app['num_scenes']} held-out test scenes the whole app chose the right class "
                     f"{whole_app['accuracy']:.1%} of the time and called {whole_app['non_oil_called_oil']} of "
-                    f"{whole_app['non_oil_scenes']} scenes without oil \"Oil\". The model alone scores higher.",
+                    f"{whole_app['non_oil_scenes']} scenes without oil \"Oil\".",
                     f"The outlined area was too small in {whole_app['recognised_with_area_too_small']} of the "
                     f"{whole_app['oil_scenes_recognised']} oil scenes it recognised, typically "
                     f"{whole_app['median_area_ratio']:.0%} of the real slick, and far less for very large slicks.",
@@ -734,6 +748,7 @@ class MLDetectorEngine:
             ) if is_real and sidecar else None,
             "classifier_is_real_data_trained": self.classifier_provenance == PROVENANCE_ML_REAL,
             "checkpoint_checksums": dict(self.checkpoint_checksums),
+            "external_data_checksums": {k: dict(v) for k, v in getattr(self, "external_data_checksums", {}).items()},
             # Descriptive-only file identity (never used to decide provenance -
             # that determination is made above, before this file is ever
             # touched) so the UI can show what's actually on disk without
@@ -1239,6 +1254,7 @@ class MLDetectorEngine:
             "onnxruntime_version": None,
             "providers": None,
             "max_inference_pixels": self.max_inference_pixels,
+            "trained_scale": self.trained_scale,
             "multiscale_enabled": self.multiscale_enabled,
             "multiscale_fusion_strategy": self.multiscale_fusion_strategy,
             "onnx_load_errors": list(getattr(self, "_onnx_load_errors", [])),
@@ -1253,7 +1269,7 @@ class MLDetectorEngine:
             info.update(self._onnx.get_onnx_info())
         return info
 
-    def detect(self, vv: np.ndarray, vh: np.ndarray) -> DetectionResult:
+    def detect(self, vv: np.ndarray, vh: np.ndarray, width_km: Optional[float] = None) -> DetectionResult:
         """Runs real PyTorch inference on a genuine 2-channel (VV, VH) input.
         Both arrays must be normalized to a comparable [0,1]-ish range
         already (see app/satellite/real_image.py).
@@ -1377,6 +1393,11 @@ class MLDetectorEngine:
             # _resolve_max_tiled_inference_pixels for the outer ceiling).
             # Nothing here is "not an ML result" - it decides HOW the same
             # genuine forward passes run, not whether they run.
+            # Twice the pixels for areas about twice as wide, so that slicks keep the size the models know.
+            # shortcut: no more than twice, the widest view checked and what fits a 512 MB server; use windows beyond.
+            times_as_wide = (width_km or TRAINED_WIDTH_KM) / TRAINED_WIDTH_KM
+            view_size = TRAINED_IMAGE_SIZE * (2 if times_as_wide > 1.5 else 1)
+            at_trained_scale = max(vv.shape) > view_size and self.trained_scale and not self.multiscale_enabled
             direct_budget = self.max_inference_pixels
             fits_direct = not (direct_budget and direct_budget > 0 and vv.size > direct_budget)
             use_tiling = (
@@ -1384,7 +1405,7 @@ class MLDetectorEngine:
                 and not (self.max_tiled_inference_pixels and self.max_tiled_inference_pixels > 0
                           and vv.size > self.max_tiled_inference_pixels)
             )
-            if not fits_direct and not use_tiling:
+            if not fits_direct and not use_tiling and not at_trained_scale:
                 ceiling = self.max_tiled_inference_pixels if self.tiling_enabled else direct_budget
                 return _invalid_result(
                     f"Scene is {vv.shape[0]}x{vv.shape[1]} ({vv.size} px), above the "
@@ -1399,13 +1420,27 @@ class MLDetectorEngine:
 
             # VH first: the training files (Zenodo, SNAP exports) store VH, VV.
             stacked = np.stack([vh, vv], axis=0).astype(np.float32)
+            if at_trained_scale:
+                scale = view_size / max(vv.shape)
+                small = resize_bilinear(stacked, *(max(16, round(side * scale)) for side in vv.shape))
+                notes.append(
+                    f"The models analysed the whole scene at {small.shape[1]}x{small.shape[2]} pixels, "
+                    "the level of detail they were trained on."
+                )
+                if times_as_wide > 3:
+                    notes[-1] = (
+                        f"This image is about {width_km:.0f} km across, but the models were trained on areas of 20 km, so "
+                        "slicks can be missed. Crop it to the area of interest and upload it again."
+                    )
 
             label = None
             confidence = 0.0
             probabilities = {}
             scene_classification = None
             if self.classifier_loaded:
-                if fits_direct:
+                if at_trained_scale:
+                    clf_input = small
+                elif fits_direct:
                     clf_input = stacked
                 else:
                     # Whole-scene view, not a fabricated aggregation - see
@@ -1523,7 +1558,9 @@ class MLDetectorEngine:
 
             mask = np.zeros_like(vv, dtype=bool)
             if self.segmenter_loaded:
-                if self.multiscale_enabled:
+                if at_trained_scale:
+                    seg_prob = resize_bilinear(self._forward_segmenter(small), *vv.shape)
+                elif self.multiscale_enabled:
                     seg_prob, ms_applied = stitch_multiscale_segmentation(
                         self._forward_segmenter,
                         stacked,

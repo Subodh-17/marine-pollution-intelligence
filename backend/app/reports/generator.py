@@ -362,6 +362,11 @@ def generate_markdown_report(inv: Investigation) -> str:
     return "\n".join(lines)
 
 
+def csv_safe(value):
+    """Uploaded AIS files choose the vessel names, and spreadsheets run text that starts like a formula."""
+    return f"'{value}" if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
+
+
 def generate_csv_report(inv: Investigation) -> str:
     """Flat key/value CSV summary of the same provenance/limitations facts
     the Markdown/PDF report states in prose - model provenance, dataset DOI,
@@ -412,7 +417,7 @@ def generate_csv_report(inv: Investigation) -> str:
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(["field", "value"])
-    writer.writerows(rows)
+    writer.writerows((field, csv_safe(value)) for field, value in rows)
     return buf.getvalue()
 
 

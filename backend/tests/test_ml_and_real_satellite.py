@@ -163,7 +163,7 @@ class TestMLConfidenceFallback:
                 self.load_errors = [] if available else ["forced unavailable for test"]
                 self.provenance = "ML_PROTOTYPE_SYNTHETIC_TRAINED"
 
-            def detect(self, vv, vh):
+            def detect(self, vv, vh, width_km=None):
                 return DetectionResult(
                     mask=mask,
                     candidate_masks=[mask] if mask.sum() else [],
@@ -246,7 +246,7 @@ class TestMLConfidenceFallback:
             available = True
             load_errors: list = []
 
-            def detect(self, vv, vh):
+            def detect(self, vv, vh, width_km=None):
                 return DetectionResult(
                     mask=np.zeros_like(vv, dtype=bool),
                     candidate_masks=[],
@@ -490,7 +490,7 @@ class TestMLConfidenceFallback:
             available = True
             load_errors: list = []
 
-            def detect(self, vv, vh):
+            def detect(self, vv, vh, width_km=None):
                 raise RuntimeError("this engine ignores its own safety contract")
 
         monkeypatch.setattr(ml_detector_module, "get_ml_engine", lambda: MisbehavingEngine())

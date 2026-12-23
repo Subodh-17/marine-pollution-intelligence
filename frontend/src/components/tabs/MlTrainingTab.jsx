@@ -554,11 +554,11 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                       <div className="kpi-card"><div className="kpi-card__label">Oil Area Found</div><div className="kpi-card__value">{fmtPct(metrics.full_pipeline.oil_pixel_recall)}</div><div className="kpi-card__sub">of all oil pixels</div></div>
                     </div>
                     <div style={{ fontSize: '11px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                      What users get from an upload, measured {metrics.full_pipeline.measured_on} on revision {metrics.full_pipeline.code_revision.slice(0, 7)}. The figures below test each model alone and are higher. {metrics.full_pipeline.caveats.join(' ')}
+                      What users get from an upload, measured {metrics.full_pipeline.measured_on} on revision {metrics.full_pipeline.code_revision.slice(0, 7)}. The figures below test each model alone. {metrics.full_pipeline.caveats.join(' ')}
                     </div>
                   </>
                 ) : (
-                  <p className="caveat-note">Not measured for the loaded model files. The figures below test each model alone; the whole app is usually less accurate.</p>
+                  <p className="caveat-note">Not measured for the loaded model files. The figures below test each model alone.</p>
                 )}
               </div>
 
@@ -599,7 +599,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                         <td>{fmtPct(metrics.oil_scene_macro?.iou)}</td>
                         <td><span className="bento-badge bento-badge--cyan">Oil Scenes Only</span></td>
                       </tr>
-                      <tr style={{ opacity: 0.75 }}>
+                      <tr>
                         <td><em>Historical All-Scene Mean</em></td>
                         <td>{fmtPct(metrics.precision)}</td>
                         <td>{fmtPct(metrics.recall)}</td>
@@ -612,7 +612,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                 </div>
               </div>
 
-              {/* SceneClassifierV2 on its own; the whole app is less accurate (card above) */}
+              {/* SceneClassifierV2 on its own (whole app: card above) */}
               <div style={{ marginBottom: 'var(--sp-4)', background: 'var(--bg-inset)', padding: '12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-hairline)' }}>
                 <h3 style={{ fontSize: '13px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 8px 0' }}>
                   SceneClassifierV2 alone (256 × 256 input)

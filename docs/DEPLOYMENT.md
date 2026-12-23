@@ -437,7 +437,19 @@ editing source - set the matching env var and it's tried first:
 All four are unset by default, which reproduces the exact original
 `*_real_promoted*` / `*_real_best.onnx` precedence.
 
-### Large-scene inference (tiling)
+### Image size used for analysis
+
+Both models were trained on whole 20 km scenes reduced to 256 pixels, so
+uploads are reduced to the same level of detail (`ML_TRAINED_SCALE`, default
+`true`): 256 pixels, or 512 for areas wider than about 30 km. Wider than about
+60 km, the result asks for a smaller crop, because slicks can be missed.
+A 1024x1024 scene took 0.5 s instead of 8.4 s with tiling, and a 2048x2048
+scene peaked at 391 MB instead of 478 MB (whole process, development PC).
+
+Set `ML_TRAINED_SCALE=false` to go back to tiling, described next. It was less
+accurate on the validation scenes: 82.0% against 90.6% right verdicts.
+
+### Large-scene inference (tiling, only with `ML_TRAINED_SCALE=false`)
 
 Scenes above the direct-inference budget are tiled rather than refused -
 see `app/ml/tiling.py`.

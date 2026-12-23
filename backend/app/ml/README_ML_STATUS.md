@@ -20,14 +20,14 @@ remains accurate **about them**.
 | Local/GPU inference | PyTorch CPU/CUDA where available |
 | Internal provenance | `ML_REAL_ZENODO_TRAINED` |
 
-**Whole app** (what an upload gets; from `full_pipeline_evaluation.json`, 450 held-out scenes, measured 2026-12-14 at revision `2638741`): accuracy **72.2%**, oil precision **85.5%**, oil recall **82.7%**, scenes without oil called oil **7.0%**, oil pixels outlined **19.1%**.
+**Whole app** (what an upload gets; from `full_pipeline_evaluation.json`, 450 held-out scenes, measured 2026-12-23 at revision `c3cc66f`): accuracy **75.6%** (81.3% of the 418 scenes it accepted), oil precision **91.6%**, oil recall **87.3%**, scenes without oil called oil **4.0%**, oil pixels outlined **42.4%**.
 
 Segmenter alone, held-out test set (from `evaluation_report.json`, reflecting the SIH-26143 audit corrections):
 - **Pixel-Pooled (All 450 scenes):** Precision **0.7915**, Recall **0.3949**, F1/Dice **0.5269**, IoU **0.3577**, Pixel accuracy **0.9765**.
 - **Oil-Scene Macro (150 Oil scenes):** Precision **0.9322**, Recall **0.6886**, F1/Dice **0.7382**, IoU **0.6324**.
 - **Overall Scene Mean (Historical):** Precision **0.7485**, Recall **0.8962**, F1 **0.6838**, IoU **0.6486** (inflated by empty-mask recall convention).
 - **Slick-Size Quartile Failure:** On the largest slick quartile (Q4, >11% frame coverage, 73% of oil pixels), segmenter recall is 0.324-0.335 and area ratio 0.26 due to receptive field limits.
-- **Fail-Closed Attribution:** Vessel attribution is gated on `LIKELY_OIL` classification and minimum area. An earlier audit found that ungated attribution flagged vessels in 34% of scenes without oil; with the gate, the whole app still called 7.0% of such scenes oil.
+- **Fail-Closed Attribution:** Vessel attribution is gated on `LIKELY_OIL` classification and minimum area. An earlier audit found that ungated attribution flagged vessels in 34% of scenes without oil; with the gate, the whole app still called 4.0% of such scenes oil.
 
 **Limitations (unchanged and still important):** these are research-model
 results, not operational certainty. A model score is the classifier's own

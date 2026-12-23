@@ -496,7 +496,7 @@ export default function DashboardTab({
           </div>
 
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
-            Evaluation across 450 held-out Sentinel-1 Part III scenes. &ldquo;Whole app&rdquo; is what an upload gets; the other figures test each model alone and are higher.
+            Evaluation across 450 held-out Sentinel-1 Part III scenes. &ldquo;Whole app&rdquo; is what an upload gets; the other figures test each model alone.
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
