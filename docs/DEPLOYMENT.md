@@ -209,8 +209,11 @@ PostgreSQL integration tests.
 
 ### Health & readiness
 
-Configure Render's health check to hit `GET /health` (liveness - "is the
-process up at all", never blocked by ML/DB state). `GET /ready` is
+Configure Render's health check to hit `/health` (`GET` and `HEAD` both return
+`200 OK`, liveness only - never blocked by ML/DB state). **Do not** set Render's
+Health Check Path to `/ready`: on a Render Free (`512 MiB` / `0.1 vCPU`) container,
+`/ready` loads ONNX Runtime, generates a synthetic SAR scene, and opens a fresh
+database connection (~`3.5s` warm on live Render), which can cause deploy timeouts. `GET /ready` is
 available separately for your own monitoring/alerting if you want a
 richer signal (it reports `ml_available` and a per-component `checks`
 dict, including database connectivity, without ever marking the service

@@ -358,14 +358,18 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 # /api/health is kept as well, unchanged, for backward compatibility with
 # the existing frontend (frontend/src/api.js calls GET /api/health).
 
-@app.get("/health")
-def health():
+@app.api_route("/health", methods=["GET", "HEAD"])
+def health(request: Request):
+    if request.method == "HEAD":
+        return Response(status_code=200)
     s = get_settings()
     return {"status": "ok", "version": s.app_version, "env": s.app_env}
 
 
-@app.get("/api/health")
-def health_api_prefixed():
+@app.api_route("/api/health", methods=["GET", "HEAD"])
+def health_api_prefixed(request: Request):
+    if request.method == "HEAD":
+        return Response(status_code=200)
     return {"status": "ok"}
 
 
