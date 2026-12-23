@@ -527,6 +527,7 @@ def run_investigation(
     timeout_seconds: float | None = None,
     cancel_event: threading.Event | None = None,
     original_filename: str | None = None,
+    channel_order: str | None = None,
 ) -> Investigation:
     """
     mode: "demo" (synthetic offline scenario) | "custom_ais" (demo scene +
@@ -629,7 +630,7 @@ def run_investigation(
     if mode == "real_satellite":
         if not image_path:
             raise ValueError("real_satellite mode requires image_path")
-        scene = load_real_scene(image_path, center_lat=center_lat, center_lon=center_lon)
+        scene = load_real_scene(image_path, center_lat=center_lat, center_lon=center_lon, channel_order=channel_order)
         file_time = scene.acquired_at or time_from_name(original_filename or os.path.basename(image_path))
         if observed_time_override and observed_time_override.tzinfo:
             observed_time_override = observed_time_override.astimezone(timezone.utc).replace(tzinfo=None)
@@ -640,6 +641,14 @@ def run_investigation(
                 f"The entered image time ({observed_time:%Y-%m-%d %H:%M} UTC) differs from the one in the file "
                 f"({file_time:%Y-%m-%d %H:%M} UTC). The entered time was used."
             )
+        channel_note = ""
+        if scene.is_dual_pol:
+            channel_note = f", channel order {'read from the file' if scene.file_channel_order else 'entered by the user'}"
+            if channel_order and scene.file_channel_order and channel_order != scene.file_channel_order:
+                ml_notes.append(
+                    f"The entered channel order ({channel_order}) differs from the one in the file "
+                    f"({scene.file_channel_order}). The one in the file was used."
+                )
         image, gt = scene.image, scene.geotransform
         geolocation_is_assumed = scene.geolocation_is_assumed
         geolocation_source = scene.geolocation_source
@@ -658,7 +667,7 @@ def run_investigation(
             )
         dataset_reference = (
             f"User-uploaded SAR-like image ({os.path.basename(image_path)}, "
-            f"{'dual-pol VV/VH' if scene.is_dual_pol else 'single-band'}). {location_note}"
+            f"{'dual-pol VV/VH' if scene.is_dual_pol else 'single-band'}{channel_note}). {location_note}"
         )
         log("Real satellite scene loaded")
     else:

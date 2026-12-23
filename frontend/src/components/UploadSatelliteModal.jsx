@@ -4,6 +4,7 @@ import { useDialogA11y } from '../lib/useDialogA11y'
 export default function UploadSatelliteModal({ onClose, onSubmit }) {
   const fileRef = useRef(null)
   const timeRef = useRef(null)
+  const orderRef = useRef(null)
   const dialogRef = useRef(null)
   const [fileName, setFileName] = useState(null)
   const [detector, setDetector] = useState('auto')
@@ -58,6 +59,7 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
           onChange={e => {
             setFileName(e.target.files[0]?.name || null)
             setIsSentinel1(false)
+            orderRef.current.value = '' // the order belongs to one file
           }}
           style={{ margin: '10px 0', fontSize: 12.5, color: 'var(--text-secondary)' }}
         />
@@ -81,6 +83,23 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
         <p id="image-taken-at-help" style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 10px' }}>
           Leave this empty if the file still has its original Sentinel-1 name, which holds the time. If the time
           is unknown, you get no weather, drift or age.
+        </p>
+
+        <label htmlFor="channel-order" style={{ display: 'block', fontSize: 12.5, fontWeight: 600 }}>Channel order (two-channel files)</label>
+        <select
+          ref={orderRef}
+          id="channel-order"
+          aria-describedby="channel-order-help"
+          disabled={busy}
+          style={{ margin: '4px 0', fontSize: 12.5 }}
+        >
+          <option value="">Read it from the file</option>
+          <option value="VV,VH">VV first, then VH</option>
+          <option value="VH,VV">VH first, then VV</option>
+        </select>
+        <p id="channel-order-help" style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 10px' }}>
+          If the file does not name its channels, choose the order here. Only choose it if you know it: with the wrong
+          order, a real spill can be missed.
         </p>
 
         <div style={{ margin: '10px 0 14px', padding: '10px 12px', background: 'var(--bg-inset)', borderRadius: 6, border: '1px solid var(--border-hairline)' }}>
@@ -228,6 +247,7 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
                 await onSubmit(fileRef.current.files[0], {
                   detector,
                   observedTime: timeRef.current.value || undefined,
+                  channelOrder: orderRef.current.value || undefined,
                   allowFallback: detector === 'ml' ? false : undefined,
                 })
               } finally {

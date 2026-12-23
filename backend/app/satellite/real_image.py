@@ -10,10 +10,11 @@ input - no parallel pipeline.
 FORMAT SUPPORT
 --------------
 - Single-band GeoTIFF/PNG -> used directly as the classical-detector input.
-- Dual-band GeoTIFF (VV, VH stacked) -> band 0 (VV) is used for the classical
-  detector; both bands are additionally exposed via `read_dual_pol()` for the
-  optional ML detector, which genuinely requires two real polarization
-  channels (see app/ml/detector.py).
+- Dual-band GeoTIFF (VV and VH, in either order) -> VV is used for the
+  classical detector; both bands are exposed for the ML detector, which needs
+  two real polarization channels (see app/ml/detector.py). Which band is which
+  comes from the band names in the file, or else from the caller. It is never
+  guessed: with the two mixed up, the model misses real slicks.
 
 GEOREFERENCING
 --------------
@@ -40,6 +41,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import struct
 import zlib
 from dataclasses import dataclass, replace
@@ -235,6 +237,7 @@ class RealSceneLoadResult:
     analysed_mask: np.ndarray | None = None  # False where the scene has no data, or borders such an area; None if complete
     acquired_at: datetime | None = None  # when the image was taken (UTC), if the file's metadata says so
     raw_dynamic_range: float | None = None  # raw P99 - P01 dynamic range (DN) before normalization
+    file_channel_order: str | None = None  # "VV,VH" or "VH,VV" when the file names its two channels
 
 
 def _normalize_band(band: np.ndarray, missing: np.ndarray | None = None) -> np.ndarray:
@@ -271,11 +274,31 @@ def _normalize_band(band: np.ndarray, missing: np.ndarray | None = None) -> np.n
 normalize_sar_band = _normalize_band
 
 
+_CHANNEL_ORDERS = ("VV,VH", "VH,VV")
+# How GDAL (and rasterio, Earth Engine) writes a band's position and name into a TIFF.
+_GDAL_BAND = re.compile(r'<Item name="DESCRIPTION" sample="(\d+)"[^<>]*>([^<]*)<')
+
+
+def _channel_polarisations(tf) -> list[set[str]]:
+    """What the file's own names call its first two channels, e.g. [{"VH"}, {"VV"}]; an empty set if they do not say."""
+    gdal, snap = (str(tag.value) if (tag := tf.pages[0].tags.get(code)) is not None else "" for code in (42112, 65000))
+    names = dict(_GDAL_BAND.findall(gdal[:200_000]))
+    # SNAP's tag runs to megabytes; the bands come near the start. It also lists and numbers virtual and
+    # filter bands, which it leaves out of the file, so BAND_INDEX is not the channel.
+    bands = [b.partition("</Spectral_Band_Info>")[0] for b in snap[:200_000].split("<Spectral_Band_Info>")[1:]]
+    bands = [b for b in bands if "<VIRTUAL_BAND>true" not in b and "<Filter_Band_Info" not in b]
+    if len(bands) != 2:
+        bands = ["", ""]
+    texts = [" ".join([names.get(str(i), ""), *re.findall(r"<BAND_NAME>([^<]*)<", b)]) for i, b in enumerate(bands)]
+    return [set(re.findall(r"(?<![A-Z])[VH][VH](?![A-Z])", text.upper())) for text in texts]
+
+
 def load_real_scene(
     path: str,
     center_lat: float = 19.05,
     center_lon: float = 71.20,
     pixel_size_m: float = 40.0,
+    channel_order: str | None = None,
 ) -> RealSceneLoadResult:
     """
     Loads a user-uploaded SAR-like image for the real (non-synthetic)
@@ -285,6 +308,8 @@ def load_real_scene(
     Includes automatic shape normalization (handling both channels-first and channels-last arrays),
     multi-reader fallback between tifffile and PIL, and adaptive downsampling for images exceeding
     1024px to ensure fast, sub-second execution without memory exhaustion.
+
+    `channel_order` ("VV,VH" or "VH,VV") is used for a two-channel file that does not name its channels.
     """
     ext = os.path.splitext(path)[1].lower()
     geolocation_is_assumed = True
@@ -298,6 +323,8 @@ def load_real_scene(
     acquired_at: datetime | None = None
     missing: np.ndarray | None = None
     analysed_mask: np.ndarray | None = None
+    file_channel_order: str | None = None
+    named: list[set[str]] = [set(), set()]
 
     if ext in (".tif", ".tiff", ".geotiff"):
         if not TIFFFILE_AVAILABLE:
@@ -307,6 +334,7 @@ def load_real_scene(
             real_geo = read_geotiff_metadata(tf)
             geotiff_meta_dict = real_geo.to_dict()
             acquired_at = time_from_tiff(tf)
+            named = _channel_polarisations(tf)
             if real_geo.available:
                 geolocation_is_assumed = False
 
@@ -449,8 +477,27 @@ def load_real_scene(
     if arr.ndim == 3:
         channels = arr.shape[-1]
         if channels == 2:
+            fits = [o for o in _CHANNEL_ORDERS if all(n <= {pol} for n, pol in zip(named, o.split(",")))]
+            if not fits:
+                raise UnsupportedImageFormat(
+                    "The channel names in this file do not describe one VV and one VH channel. "
+                    "Only VV and VH images can be analysed."
+                )
+            if all(named):
+                file_channel_order = fits[0]
+            order = file_channel_order or channel_order
+            if order is None:
+                raise UnsupportedImageFormat(
+                    "This file has two channels but does not say which is VV and which is VH. "
+                    "Choose the channel order (VV,VH or VH,VV) and upload it again."
+                )
+            if order not in fits:
+                raise UnsupportedImageFormat(
+                    f"The entered channel order ({order}) does not match the channel names in the file. "
+                    "Check the order and upload it again."
+                )
             is_dual_pol = True
-            vv_raw, vh_raw = arr[..., 0], arr[..., 1]
+            vv_raw, vh_raw = (arr[..., i] for i in ((0, 1) if order == "VV,VH" else (1, 0)))
             vv = _normalize_band(vv_raw, missing)
             vh = _normalize_band(vh_raw, missing)
             single_band = vv
@@ -506,4 +553,5 @@ def load_real_scene(
         is_flat_scene=is_flat_scene,
         analysed_mask=analysed_mask,
         raw_dynamic_range=raw_dynamic_range,
+        file_channel_order=file_channel_order,
     )

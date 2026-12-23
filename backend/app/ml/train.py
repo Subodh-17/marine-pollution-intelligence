@@ -94,7 +94,7 @@ if TORCH_AVAILABLE:
     def _augment_sar_pair(image_t: "torch.Tensor", mask_t: "torch.Tensor"):
         """SAR-appropriate augmentation only - see SarPairDataset's
         `augment` docstring for why brightness/contrast/intensity jitter is
-        deliberately excluded. `image_t` is (2, H, W) - VV and VH - and
+        deliberately excluded. `image_t` is (2, H, W) - VH and VV - and
         `mask_t` is (1, H, W); every transform is applied identically to
         both so pixel-to-mask alignment is never broken. Uses `torch.rand`/
         `torch.randint` (not the stdlib `random` module) so this respects
@@ -113,7 +113,7 @@ if TORCH_AVAILABLE:
         return image_t, mask_t
 
     class SarPairDataset(Dataset):
-        """Loads (VV, VH) SAR image + binary oil mask pairs from a manifest
+        """Loads (VH, VV) SAR image + binary oil mask pairs from a manifest
         produced by `app/ml/dataset.py::build_manifests`.
 
         Normalization is IDENTICAL to what `app/ml/detector.py` uses at
@@ -164,14 +164,14 @@ if TORCH_AVAILABLE:
 
             arr = self._tifffile.imread(img_path).astype(np.float64)
             if arr.ndim == 3 and arr.shape[-1] >= 2:
-                vv_raw, vh_raw = arr[..., 0], arr[..., 1]
+                vh_raw, vv_raw = arr[..., 0], arr[..., 1]  # the Zenodo files store VH first
             elif arr.ndim == 3 and arr.shape[0] >= 2:
-                vv_raw, vh_raw = arr[0], arr[1]
+                vh_raw, vv_raw = arr[0], arr[1]
             else:
                 raise ValueError(f"Expected a dual-channel image at {img_path}, got shape {arr.shape}")
             vv = normalize_sar_band(vv_raw)
             vh = normalize_sar_band(vh_raw)
-            image = np.stack([vv, vh], axis=0)  # (2, H, W)
+            image = np.stack([vh, vv], axis=0)  # (2, H, W)
 
             mask_arr = self._tifffile.imread(mask_path)
             mask = (mask_arr > 0).astype(np.float32)[None, ...]  # (1, H, W)

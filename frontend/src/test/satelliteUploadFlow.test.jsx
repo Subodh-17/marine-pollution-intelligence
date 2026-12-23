@@ -134,6 +134,21 @@ describe('Real satellite upload: duplicate-request prevention and error/success 
     expect(screen.queryByText(/Spill detected/i)).not.toBeInTheDocument()
   })
 
+  it('sends the chosen channel order, and Retry sends it again', async () => {
+    uploadSatelliteImage
+      .mockImplementationOnce(() => Promise.reject(new Error('Network Error')))
+      .mockImplementation(() => Promise.resolve(investigationFixture))
+    renderApp(<App />)
+
+    const button = openModalAndSelectFile()
+    fireEvent.change(screen.getByLabelText(/channel order/i), { target: { value: 'VH,VV' } })
+    fireEvent.click(button)
+    fireEvent.click(await screen.findByText(/Retry/))
+
+    await waitFor(() => expect(uploadSatelliteImage).toHaveBeenCalledTimes(2))
+    expect(uploadSatelliteImage.mock.calls.map(call => call[1].channelOrder)).toEqual(['VH,VV', 'VH,VV'])
+  })
+
   it('a slow-but-genuinely-successful upload clears a previous failure banner - never a stale failure shown alongside a successful investigation', async () => {
     // First attempt: a real failure (e.g. what a premature client-side
     // timeout used to look like before Part 1's fix) - error banner shown.

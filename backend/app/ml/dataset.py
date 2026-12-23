@@ -62,7 +62,7 @@ THE PUBLISHED DATASET (three separate Zenodo records - see docs/DATASET_SETUP.md
 
 All images are Sentinel-1 Sigma0 SAR, in decibels, 2048x2048 with 2
 
-polarization channels (VV, VH), TIFF format. All masks are single-band TIFF,
+polarization channels (VH, then VV), TIFF format. All masks are single-band TIFF,
 
 foreground(oil)=1 / background=0, same 2048x2048 spatial size, NOT
 
@@ -878,7 +878,7 @@ def validate_pairs(
 
     """Validates each candidate pair: both files must be openable, image
 
-    must have exactly 2 channels (VV, VH) for training the existing dual-pol
+    must have exactly 2 channels (VH, VV) for training the existing dual-pol
 
     architectures, and image/mask spatial dimensions must match. Corrupt or
 
@@ -940,7 +940,7 @@ def validate_pairs(
 
                 kind="wrong_channels", path=cand.image_path,
 
-                detail=f"Expected 2 channels (VV, VH), found {c} - excluded from the dual-pol training manifest.",
+                detail=f"Expected 2 channels (VH, VV), found {c} - excluded from the dual-pol training manifest.",
 
             ))
 

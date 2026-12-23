@@ -155,8 +155,8 @@ class TestMLDeterministicPipeline:
         assert sat["detector_provenance"] == "ML_REAL_ZENODO_TRAINED"
         assert sat["fallback_used"] is False
         assert sat["canonical_verdict"] != "Oil"
-        assert sat["geometry"] is None
         assert sat["attribution_status"].startswith("ABSTAINED_")
+        assert data["candidates"] == []  # the segmenter outlines a few pixels here, but no vessel is named for them
 
     def test_sample_endpoint_zenodo_scene_returns_real_ml_detection(self):
         r = client.post(

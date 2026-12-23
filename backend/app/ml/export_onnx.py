@@ -229,7 +229,7 @@ def main(argv=None) -> int:
             "opset": actual_opset,
             "opset_requested": OPSET,
             "input_name": "input",
-            "input_layout": "NCHW (N, 2=[VV,VH], H, W); H and W dynamic, each divisible by 4",
+            "input_layout": "NCHW (N, 2=[VH,VV], H, W); H and W dynamic, each divisible by 4",
             "output_names": output_names,
             "output_is_logits": True,
             "class_labels": class_labels,

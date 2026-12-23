@@ -21,14 +21,18 @@ WEDGE = XX < 0.22 * 512 - 0.12 * YY
 
 
 def _scene(name):
-    return tifffile.imread(os.path.join(SAMPLES, f"demo_{name}.tif")).astype("float32")
+    """The bundled scene as VV, VH. The real one stores VH first."""
+    arr = tifffile.imread(os.path.join(SAMPLES, f"demo_{name}.tif")).astype("float32")
+    return arr[..., ::-1].copy() if name == "oil_scene_03" else arr
 
 
 def _write(path, arr, nodata=None, **kwargs):
+    tags = [] if nodata is None else [(42113, "s", 0, str(nodata), False)]
     if arr.ndim == 3:
+        names = "".join(f'<Item name="DESCRIPTION" sample="{i}" role="description">{b}</Item>' for i, b in enumerate(("VV", "VH")))
+        tags.append((42112, "s", 0, f"<GDALMetadata>{names}</GDALMetadata>", True))
         arr = np.ascontiguousarray(np.moveaxis(arr, -1, 0))
         kwargs.setdefault("planarconfig", "separate")
-    tags = [] if nodata is None else [(42113, "s", 0, str(nodata), False)]
     tifffile.imwrite(path, arr, photometric="minisblack", extratags=tags, **kwargs)
     return str(path)
 

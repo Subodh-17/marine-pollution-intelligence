@@ -113,7 +113,7 @@ Please read these with their limits:
 
 ### Known Scientific Limitations
 1. **Quartile Q4 Under-Segmentation:** On very large slicks covering >11% of the scene frame (Q4 quartile), the segmenter alone has a mean recall of ~33.5% and captures ~26% of the true spill extent due to receptive field limits; through the whole app only ~9% of the oil pixels in such scenes were outlined. High precision (~99%) confirms the model under-segments rather than hallucinates.
-2. **Dual-Polarization Requirement:** The deep learning model strictly requires dual-polarization (VV+VH) inputs. Single-band rasters are routed to classical heuristics and are never converted into fake dual-pol data.
+2. **Dual-Polarization Requirement:** The deep learning model strictly requires dual-polarization (VV+VH) inputs. The two channels can be in either order: the app reads their names from the file, asks for the order when there are none, and refuses the file rather than guess. Single-band rasters are routed to classical heuristics and are never converted into fake dual-pol data.
 
 ---
 

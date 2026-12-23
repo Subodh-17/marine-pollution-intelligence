@@ -45,7 +45,8 @@ def _write(path, tags, arr=None):
 def _upload(path):
     client = TestClient(app)
     with open(path, "rb") as f:
-        r = client.post("/api/satellite/upload", files={"file": ("scene.tif", f, "image/tiff")})
+        r = client.post("/api/satellite/upload", files={"file": ("scene.tif", f, "image/tiff")},
+                        params={"channel_order": "VH,VV"})
     assert r.status_code == 200
     return client, r.json()
 

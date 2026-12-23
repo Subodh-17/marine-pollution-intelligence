@@ -103,7 +103,8 @@ def _layouts():
     with open(SCENE, "rb") as f:
         bundled = f.read()
     return {
-        "bundled (one page per row)": bundled,
+        "bundled": bundled,
+        "one page per row, deflate": _tiff(scene, metadata=None, compression="deflate"),
         "one page per band": _tiff(bands, metadata=None),
         "one page per band, deflate": _tiff(bands, metadata=None, compression="deflate"),
         "one page, strips": _tiff(scene, planarconfig="contig", rowsperstrip=16),
@@ -115,17 +116,17 @@ def _layouts():
 @pytest.mark.parametrize("layout", list(_layouts()))
 def test_cut_off_tiff_is_refused_and_the_complete_file_is_not(client, tmp_path, layout):
     whole = _layouts()[layout]
-    r = _upload(client, "scene.tif", whole)
+    r = _upload(client, "scene.tif", whole, channel_order="VH,VV")
     assert r.status_code == 200, r.text
     assert r.json()["satellite"]["canonical_verdict"] == "Oil"
     for fraction in (0.99, 0.9, 0.75, 0.5, 0.25):
         cut = whole[: int(len(whole) * fraction)]
-        r = _upload(client, "scene.tif", cut)
+        r = _upload(client, "scene.tif", cut, channel_order="VH,VV")
         assert r.status_code == 422, f"{fraction:.0%} of the file was accepted"
         path = tmp_path / "cut.tif"
         path.write_bytes(cut)
         with pytest.raises(Exception):
-            load_real_scene(str(path))
+            load_real_scene(str(path), channel_order="VH,VV")
 
 
 @pytest.mark.parametrize("fmt", ["PNG", "JPEG", "WEBP"])

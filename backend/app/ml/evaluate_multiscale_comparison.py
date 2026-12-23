@@ -361,7 +361,6 @@ def evaluate_sample_sar_scenes(sample_dir: str) -> List[Dict[str, Any]]:
         return results
 
     try:
-        import tifffile
         from PIL import Image
     except ImportError:
         return results
@@ -374,15 +373,9 @@ def evaluate_sample_sar_scenes(sample_dir: str) -> List[Dict[str, Any]]:
         mask_path = os.path.join(sample_dir, f"{base_stem}_mask.png")
 
         try:
-            arr = tifffile.imread(tif_path).astype(np.float64)
-            if arr.ndim == 3 and arr.shape[-1] >= 2:
-                vv_raw, vh_raw = arr[..., 0], arr[..., 1]
-            else:
-                vv_raw, vh_raw = arr[0], arr[1]
-
-            from app.satellite.real_image import normalize_sar_band
-            vv = normalize_sar_band(vv_raw)
-            vh = normalize_sar_band(vh_raw)
+            from app.satellite.real_image import load_real_scene
+            scene = load_real_scene(tif_path)
+            vv, vh = scene.vv, scene.vh
 
             # Measure baseline latency
             t0 = time.perf_counter()

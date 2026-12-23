@@ -248,7 +248,7 @@ class OnnxBackend:
         if isinstance(channels, int) and channels != 2:
             raise OnnxLoadError(
                 f"{filename} expects {channels} input channels, but this pipeline feeds exactly "
-                "2 (VV, VH). Refusing to load a model whose input contract does not match."
+                "2 (VH, VV). Refusing to load a model whose input contract does not match."
             )
 
         if role == "classifier":
