@@ -129,7 +129,12 @@ def point_in_polygon(lat: float, lon: float, polygon: Sequence[Sequence[float]])
 
 
 def _ccw(a: Sequence[float], b: Sequence[float], c: Sequence[float]) -> float:
-    return (c[1] - a[1]) * (b[0] - a[0]) - (b[1] - a[1]) * (c[0] - a[0])
+    """Which side of line a-b point c is on: positive, negative, or 0 when on the line."""
+    ab0, ab1, ac0, ac1 = b[0] - a[0], b[1] - a[1], c[0] - a[0], c[1] - a[1]
+    cross = ac1 * ab0 - ab1 * ac0
+    # Rounding margin: under 1e-9 degrees (0.1 mm) from the line counts as on it. It scales
+    # with the length; a fixed margin made near misses of small slicks count as crossings.
+    return 0.0 if abs(cross) <= 1e-9 * max(abs(ab0), abs(ab1), abs(ac0), abs(ac1)) else cross
 
 
 def segments_intersect(
@@ -151,7 +156,7 @@ def segments_intersect(
     ccw3 = _ccw(p1, p2, q1)
     ccw4 = _ccw(p1, p2, q2)
 
-    return ((ccw1 * ccw2 <= 1e-9) and (ccw3 * ccw4 <= 1e-9))
+    return ccw1 * ccw2 <= 0 and ccw3 * ccw4 <= 0
 
 
 def segment_intersects_polygon(
