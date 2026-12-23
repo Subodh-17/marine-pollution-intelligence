@@ -115,6 +115,8 @@ class RoutePlanRequest(BaseModel):
     @field_validator("custom_spill_polygons")
     @classmethod
     def _limit_custom_polygons(cls, polygons):
+        if polygons is not None and len(polygons) > 50:
+            raise ValueError("at most 50 custom areas may be submitted at once")
         points = [point for polygon in polygons or [] for point in polygon]
         # Planning time grows with the square of this: 2,000 points take 6 s on a fast desktop.
         if len(points) > 500:
