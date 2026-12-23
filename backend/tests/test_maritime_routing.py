@@ -98,6 +98,24 @@ def test_segment_intersects_polygon():
     assert segment_intersects_polygon([12.0, 15.0], [30.0, 30.0], triangle) is True
 
 
+def test_small_slick_is_only_crossed_by_routes_that_touch_it():
+    # A slick about 300 m wide
+    slick = [[19.000, 71.000], [19.003, 71.003], [19.000, 71.003]]
+
+    # Passes the slanted side at about 60 m without touching it
+    near_miss = [[19.001, 71.0002], [19.0025, 71.0017]]
+    assert segment_intersects_polygon(*near_miss, slick) is False
+    assert min_route_distance_to_polygon_nm(near_miss, slick) > 0.0
+
+    # Straight through, both ends outside
+    assert segment_intersects_polygon([18.999, 71.002], [19.004, 71.002], slick) is True
+    # Through a corner exactly
+    assert segment_intersects_polygon([18.999, 71.000], [19.001, 71.000], slick) is True
+    # Along the slanted side, where rounding leaves the points a hair off the line
+    assert segment_intersects_polygon([19.001, 71.001], [19.004, 71.004], slick) is True
+    assert segments_intersect([19.000, 71.000], [19.002, 71.002], [19.001, 71.001], [19.003, 71.003]) is True
+
+
 def test_expand_polygon_buffer():
     orig_poly = [[19.0, 71.0], [19.0, 71.2], [19.2, 71.2], [19.2, 71.0]]
     buffered = expand_polygon_buffer(orig_poly, buffer_nm=3.0)
