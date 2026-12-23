@@ -59,6 +59,8 @@ def test_staging_csp_script_rejects_unsafe_origins(bad_origin):
 def test_render_staging_blueprint_isolates_from_production():
     txt = (REPO_ROOT / "render.staging.yaml").read_text(encoding="utf-8")
     assert "name: marine-pollution-intelligence-api-staging" in txt
+    assert "plan: starter" in txt
+    assert "CORS_ALLOWED_ORIGINS\n        value: https://marine-pollution-intelligence-staging.vercel.app" in txt
     assert "marine-pollution-intelligence-sih.vercel.app" not in txt
     assert "postgresql://" not in txt
     assert "AUTH_ENABLED\n        value: \"true\"" in txt

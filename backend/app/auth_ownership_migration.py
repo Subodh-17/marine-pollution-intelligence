@@ -1,28 +1,11 @@
-"""Fail-closed CLI for auditing, applying, and rolling back anonymous-record ownership migration.
-
-Reassigns valid legacy `'anonymous'` records (`investigations`, linked `jobs`, and linked
-`operations`) to a single existing non-reserved user account without modifying `data_json`,
-`created_at`, `mode`, `attribution_status`, `investigation_versions`, or
-`investigation_operations`. Unknown/probe modes (such as `invalid_mode_x`) are quarantined
-under `'anonymous'` (fail-closed `404` when `AUTH_ENABLED=true`).
-
-Usage (always run `--dry-run` first in staging):
-
-    python -m app.auth_ownership_migration --target-owner legacy-archive \\
-      --expect-backend postgresql --confirm-production --dry-run
-
-    python -m app.auth_ownership_migration --target-owner legacy-archive \\
-      --expect-backend postgresql --confirm-production --apply
-
-    python -m app.auth_ownership_migration --expect-backend postgresql \\
-      --confirm-production --rollback
-"""
+"""Fail-closed CLI for auditing, applying, and rolling back anonymous-record ownership migration."""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import sqlite3
 import sys
 from datetime import datetime, timezone
 from typing import Any
@@ -36,6 +19,7 @@ _log = get_logger("auth_ownership_migration")
 
 MIGRATION_META_KEY = "ownership_migration_2026_12"
 DEFAULT_VALID_MODES: tuple[str, ...] = ("real_satellite", "demo")
+_CHUNK_SIZE = 400
 
 EXIT_OK = 0
 EXIT_CONFIG_OR_INPUT = 1
@@ -110,8 +94,43 @@ def _parse_modes(raw: str) -> tuple[str, ...]:
     return modes
 
 
+def _chunks(items: list[str], size: int = _CHUNK_SIZE) -> list[list[str]]:
+    return [items[i:i + size] for i in range(0, len(items), size)]
+
+
 def _in_placeholders(count: int) -> str:
     return ", ".join("?" for _ in range(count))
+
+
+def _acquire_write_lock(conn: Any, *, db_backend: str, for_update_sql: bool) -> None:
+    if not for_update_sql:
+        return
+    if db_backend == "sqlite" and isinstance(conn, sqlite3.Connection) and not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE;")
+    elif db_backend == "postgresql":
+        # Serialize concurrent ownership migration/rollback runs via transaction-scoped advisory lock
+        conn.execute("SELECT pg_advisory_xact_lock(2614302026);")
+
+
+def _select_by_ids(conn: Any, table: str, ids: list[str], *, where_extra: str = "", params_extra: tuple = ()) -> list[Any]:
+    rows: list[Any] = []
+    for chunk in _chunks(ids):
+        ph = _in_placeholders(len(chunk))
+        sql = f"SELECT id FROM {table} WHERE id IN ({ph}){where_extra} ORDER BY id"
+        rows.extend(conn.execute(sql, (*chunk, *params_extra)).fetchall())
+    return rows
+
+
+def _update_owner_by_ids(conn: Any, table: str, ids: list[str], *, from_owner: str, to_owner: str) -> int:
+    total = 0
+    for chunk in _chunks(ids):
+        ph = _in_placeholders(len(chunk))
+        cur = conn.execute(
+            f"UPDATE {table} SET owner = ? WHERE owner = ? AND id IN ({ph})",
+            (to_owner, from_owner, *chunk),
+        )
+        total += max(0, int(cur.rowcount))
+    return total
 
 
 def _check_idempotency_collisions(conn: Any, target_owner: str) -> list[dict[str, Any]]:
@@ -130,9 +149,10 @@ def _check_idempotency_collisions(conn: Any, target_owner: str) -> list[dict[str
     ]
 
 
-def _fetch_plan(conn: Any, *, target_owner: str, allowed_modes: tuple[str, ...]) -> dict[str, Any]:
+def _fetch_plan(conn: Any, *, target_owner: str, allowed_modes: tuple[str, ...], lock_rows: bool) -> dict[str, Any]:
+    lock_clause = " FOR UPDATE" if lock_rows else ""
     inv_rows = conn.execute(
-        "SELECT id, mode FROM investigations WHERE owner = 'anonymous' ORDER BY id"
+        f"SELECT id, mode FROM investigations WHERE owner = 'anonymous' ORDER BY id{lock_clause}"
     ).fetchall()
     allowed_set = set(allowed_modes)
     migrate_ids = [str(r["id"]) for r in inv_rows if r["mode"] in allowed_set]
@@ -144,19 +164,19 @@ def _fetch_plan(conn: Any, *, target_owner: str, allowed_modes: tuple[str, ...])
 
     job_ids: list[str] = []
     op_ids: list[str] = []
-    if migrate_ids:
-        ph = _in_placeholders(len(migrate_ids))
+    for chunk in _chunks(migrate_ids):
+        ph = _in_placeholders(len(chunk))
         job_rows = conn.execute(
-            f"SELECT id FROM jobs WHERE owner = 'anonymous' AND result_investigation_id IN ({ph}) ORDER BY id",
-            tuple(migrate_ids),
+            f"SELECT id FROM jobs WHERE owner = 'anonymous' AND result_investigation_id IN ({ph}) ORDER BY id{lock_clause}",
+            tuple(chunk),
         ).fetchall()
-        job_ids = [str(r["id"]) for r in job_rows]
+        job_ids.extend(str(r["id"]) for r in job_rows)
 
         op_rows = conn.execute(
-            f"SELECT id FROM operations WHERE owner = 'anonymous' AND result_investigation_id IN ({ph}) ORDER BY id",
-            tuple(migrate_ids),
+            f"SELECT id FROM operations WHERE owner = 'anonymous' AND result_investigation_id IN ({ph}) ORDER BY id{lock_clause}",
+            tuple(chunk),
         ).fetchall()
-        op_ids = [str(r["id"]) for r in op_rows]
+        op_ids.extend(str(r["id"]) for r in op_rows)
 
     orphan_jobs_row = conn.execute(
         "SELECT COUNT(*) AS cnt FROM jobs WHERE owner = 'anonymous' AND (result_investigation_id IS NULL OR result_investigation_id = '')"
@@ -169,12 +189,36 @@ def _fetch_plan(conn: Any, *, target_owner: str, allowed_modes: tuple[str, ...])
     return {
         "migrate_investigation_ids": migrate_ids,
         "quarantined_investigations": quarantined,
-        "migrate_job_ids": job_ids,
-        "migrate_operation_ids": op_ids,
+        "migrate_job_ids": sorted(dict.fromkeys(job_ids)),
+        "migrate_operation_ids": sorted(dict.fromkeys(op_ids)),
         "unlinked_anonymous_jobs_kept": int(orphan_jobs_row["cnt"]) if orphan_jobs_row else 0,
         "unlinked_anonymous_operations_kept": int(orphan_ops_row["cnt"]) if orphan_ops_row else 0,
         "idempotency_collisions": collisions,
     }
+
+
+def _parse_audit_record(raw_text: str | None) -> dict[str, Any]:
+    if not raw_text:
+        raise OwnershipMigrationError(
+            "Audit record in persistence_meta is empty.",
+            exit_code=EXIT_PRECONDITION_FAILED,
+            reason_code="invalid_audit_record",
+        )
+    try:
+        data = json.loads(raw_text)
+    except json.JSONDecodeError:
+        raise OwnershipMigrationError(
+            "Audit record in persistence_meta is corrupted JSON; refusing rollback.",
+            exit_code=EXIT_PRECONDITION_FAILED,
+            reason_code="invalid_audit_record",
+        ) from None
+    if not isinstance(data, dict) or not isinstance(data.get("target_owner"), str) or not data["target_owner"].strip():
+        raise OwnershipMigrationError(
+            "Audit record in persistence_meta is missing required target_owner.",
+            exit_code=EXIT_PRECONDITION_FAILED,
+            reason_code="invalid_audit_record",
+        )
+    return data
 
 
 def run_migration(
@@ -202,43 +246,31 @@ def run_migration(
 
     try:
         with _db._connect() as conn:
+            is_write = action in ("apply", "rollback")
+            _acquire_write_lock(conn, db_backend=db_backend, for_update_sql=is_write)
+
             if action == "rollback":
+                lock_clause = " FOR UPDATE" if db_backend == "postgresql" else ""
                 meta_row = conn.execute(
-                    "SELECT text_value FROM persistence_meta WHERE key = ?",
+                    f"SELECT text_value FROM persistence_meta WHERE key = ?{lock_clause}",
                     (meta_key,),
                 ).fetchone()
-                if meta_row is None or not meta_row["text_value"]:
+                if meta_row is None:
                     raise OwnershipMigrationError(
                         f"No audit record '{meta_key}' found in persistence_meta; nothing to roll back.",
                         exit_code=EXIT_PRECONDITION_FAILED,
                         reason_code="migration_record_missing",
                     )
-                audit = json.loads(meta_row["text_value"])
-                rec_owner = str(audit["target_owner"])
+                audit = _parse_audit_record(meta_row["text_value"])
+                rec_owner = audit["target_owner"].strip()
                 inv_ids = [str(x) for x in audit.get("migrated_investigation_ids") or []]
                 job_ids = [str(x) for x in audit.get("migrated_job_ids") or []]
                 op_ids = [str(x) for x in audit.get("migrated_operation_ids") or []]
 
                 pre_digest = _payload_digest(conn)
-                rb_inv = rb_jobs = rb_ops = 0
-                if inv_ids:
-                    ph = _in_placeholders(len(inv_ids))
-                    rb_inv = conn.execute(
-                        f"UPDATE investigations SET owner = 'anonymous' WHERE owner = ? AND id IN ({ph})",
-                        (rec_owner, *inv_ids),
-                    ).rowcount
-                if job_ids:
-                    ph = _in_placeholders(len(job_ids))
-                    rb_jobs = conn.execute(
-                        f"UPDATE jobs SET owner = 'anonymous' WHERE owner = ? AND id IN ({ph})",
-                        (rec_owner, *job_ids),
-                    ).rowcount
-                if op_ids:
-                    ph = _in_placeholders(len(op_ids))
-                    rb_ops = conn.execute(
-                        f"UPDATE operations SET owner = 'anonymous' WHERE owner = ? AND id IN ({ph})",
-                        (rec_owner, *op_ids),
-                    ).rowcount
+                rb_inv = _update_owner_by_ids(conn, "investigations", inv_ids, from_owner=rec_owner, to_owner="anonymous")
+                rb_jobs = _update_owner_by_ids(conn, "jobs", job_ids, from_owner=rec_owner, to_owner="anonymous")
+                rb_ops = _update_owner_by_ids(conn, "operations", op_ids, from_owner=rec_owner, to_owner="anonymous")
                 conn.execute("DELETE FROM persistence_meta WHERE key = ?", (meta_key,))
                 post_digest = _payload_digest(conn)
                 if post_digest != pre_digest:
@@ -254,9 +286,14 @@ def run_migration(
                     "meta_key": meta_key,
                     "target_owner": rec_owner,
                     "reverted_counts": {
-                        "investigations": max(0, int(rb_inv)),
-                        "jobs": max(0, int(rb_jobs)),
-                        "operations": max(0, int(rb_ops)),
+                        "investigations": rb_inv,
+                        "jobs": rb_jobs,
+                        "operations": rb_ops,
+                    },
+                    "skipped_post_migration_changes": {
+                        "investigations": max(0, len(inv_ids) - rb_inv),
+                        "jobs": max(0, len(job_ids) - rb_jobs),
+                        "operations": max(0, len(op_ids) - rb_ops),
                     },
                     "payload_sha256": post_digest,
                     "payload_unchanged": True,
@@ -278,8 +315,9 @@ def run_migration(
                     exit_code=EXIT_CONFIG_OR_INPUT,
                     reason_code="reserved_target_owner",
                 )
+            lock_clause = " FOR UPDATE" if (is_write and db_backend == "postgresql") else ""
             user_row = conn.execute(
-                "SELECT username FROM users WHERE username = ?",
+                f"SELECT username FROM users WHERE username = ?{lock_clause}",
                 (clean_owner,),
             ).fetchone()
             if user_row is None:
@@ -290,10 +328,15 @@ def run_migration(
                 )
 
             existing_meta = conn.execute(
-                "SELECT int_value, text_value FROM persistence_meta WHERE key = ?",
+                f"SELECT int_value, text_value FROM persistence_meta WHERE key = ?{lock_clause}",
                 (meta_key,),
             ).fetchone()
-            plan = _fetch_plan(conn, target_owner=clean_owner, allowed_modes=allowed_modes)
+            plan = _fetch_plan(
+                conn,
+                target_owner=clean_owner,
+                allowed_modes=allowed_modes,
+                lock_rows=(is_write and db_backend == "postgresql"),
+            )
             if plan["idempotency_collisions"]:
                 raise OwnershipMigrationError(
                     "Refusing migration: moving anonymous operations would collide on (owner, idempotency_scope, idempotency_key).",
@@ -327,6 +370,13 @@ def run_migration(
                 return result
 
             if existing_meta is not None:
+                prior_audit = _parse_audit_record(existing_meta["text_value"])
+                if prior_audit["target_owner"].strip() != clean_owner:
+                    raise OwnershipMigrationError(
+                        f"Migration '{meta_key}' was already applied for a different target owner.",
+                        exit_code=EXIT_ALREADY_APPLIED,
+                        reason_code="target_owner_mismatch",
+                    )
                 if not plan["migrate_investigation_ids"] and not plan["migrate_job_ids"] and not plan["migrate_operation_ids"]:
                     return {
                         "action": "apply",
@@ -347,25 +397,9 @@ def run_migration(
             job_ids = plan["migrate_job_ids"]
             op_ids = plan["migrate_operation_ids"]
 
-            upd_inv = upd_jobs = upd_ops = 0
-            if inv_ids:
-                ph = _in_placeholders(len(inv_ids))
-                upd_inv = conn.execute(
-                    f"UPDATE investigations SET owner = ? WHERE owner = 'anonymous' AND id IN ({ph})",
-                    (clean_owner, *inv_ids),
-                ).rowcount
-            if job_ids:
-                ph = _in_placeholders(len(job_ids))
-                upd_jobs = conn.execute(
-                    f"UPDATE jobs SET owner = ? WHERE owner = 'anonymous' AND id IN ({ph})",
-                    (clean_owner, *job_ids),
-                ).rowcount
-            if op_ids:
-                ph = _in_placeholders(len(op_ids))
-                upd_ops = conn.execute(
-                    f"UPDATE operations SET owner = ? WHERE owner = 'anonymous' AND id IN ({ph})",
-                    (clean_owner, *op_ids),
-                ).rowcount
+            upd_inv = _update_owner_by_ids(conn, "investigations", inv_ids, from_owner="anonymous", to_owner=clean_owner)
+            upd_jobs = _update_owner_by_ids(conn, "jobs", job_ids, from_owner="anonymous", to_owner=clean_owner)
+            upd_ops = _update_owner_by_ids(conn, "operations", op_ids, from_owner="anonymous", to_owner=clean_owner)
 
             post_digest = _payload_digest(conn)
             if post_digest != pre_digest:
@@ -400,9 +434,9 @@ def run_migration(
                 "meta_key": meta_key,
                 "target_owner": clean_owner,
                 "migrated_counts": {
-                    "investigations": max(0, int(upd_inv)),
-                    "jobs": max(0, int(upd_jobs)),
-                    "operations": max(0, int(upd_ops)),
+                    "investigations": upd_inv,
+                    "jobs": upd_jobs,
+                    "operations": upd_ops,
                     "quarantined_investigations": len(plan["quarantined_investigations"]),
                 },
                 "quarantined_modes": audit_doc["quarantined_modes_kept_anonymous"],
@@ -414,7 +448,7 @@ def run_migration(
             return result
     except OwnershipMigrationError:
         raise
-    except Exception as exc:  # noqa: BLE001 - top-level CLI boundary redacts DSNs/secrets
+    except Exception as exc:  # noqa: BLE001
         safe_err = _db._redact_credentials(str(exc))
         raise OwnershipMigrationError(
             f"Database error during ownership migration: {safe_err}",

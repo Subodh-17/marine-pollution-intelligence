@@ -66,7 +66,6 @@ def test_dry_run_apply_idempotent_quarantine_and_rollback(isolated_db):
     assert dry["planned_counts"]["investigations"] == 13
     assert dry["planned_counts"]["quarantined_investigations"] == 1
     assert dry["quarantined_modes"] == ["invalid_mode_x"]
-    # Dry-run writes nothing
     assert len(pdb.list_investigations(owner="legacy-archive")) == 0
 
     applied = mig.run_migration(action="apply", target_owner="legacy-archive", expect_backend="sqlite")
@@ -76,22 +75,51 @@ def test_dry_run_apply_idempotent_quarantine_and_rollback(isolated_db):
     assert len(pdb.list_investigations(owner="legacy-archive")) == 13
     assert len(pdb.list_investigations(owner="other-analyst")) == 0
 
-    # Quarantined record stays fail-closed (404)
     bad = pdb.load_investigation("inv_bad_01")
     assert bad is not None and bad["_owner"] == "anonymous"
     with pytest.raises(HTTPException) as exc:
         auth_module.check_ownership(bad["_owner"], "legacy-archive")
     assert exc.value.status_code == 404
 
-    # Re-running apply is a clean idempotent no-op
     again = mig.run_migration(action="apply", target_owner="legacy-archive", expect_backend="sqlite")
     assert again["outcome"] == "already_applied_noop"
 
-    # Rollback reverts exactly the migrated rows
     rb = mig.run_migration(action="rollback", target_owner=None, expect_backend="sqlite")
     assert rb["outcome"] == "rolled_back"
     assert rb["reverted_counts"] == {"investigations": 13, "jobs": 1, "operations": 1}
+    assert rb["skipped_post_migration_changes"] == {"investigations": 0, "jobs": 0, "operations": 0}
     assert len(pdb.list_investigations(owner="anonymous")) == 14
+
+
+def test_rollback_preserves_post_migration_ownership_change_and_rejects_mismatch(isolated_db):
+    _seed_legacy_rows()
+    auth_module.create_user("legacy-archive", "StrongPassphrase123!")
+    auth_module.create_user("other-analyst", "OtherPassphrase123!")
+
+    mig.run_migration(action="apply", target_owner="legacy-archive", expect_backend="sqlite")
+
+    with pytest.raises(mig.OwnershipMigrationError) as e_mismatch:
+        mig.run_migration(action="apply", target_owner="other-analyst", expect_backend="sqlite")
+    assert e_mismatch.value.reason_code == "target_owner_mismatch"
+
+    with pdb._connect() as conn:
+        conn.execute("UPDATE investigations SET owner = 'other-analyst' WHERE id = 'inv_sat_01'")
+
+    rb = mig.run_migration(action="rollback", target_owner=None, expect_backend="sqlite")
+    assert rb["reverted_counts"]["investigations"] == 12
+    assert rb["skipped_post_migration_changes"]["investigations"] == 1
+    assert pdb.load_investigation("inv_sat_01")["_owner"] == "other-analyst"
+
+
+def test_corrupted_audit_record_fails_explicitly(isolated_db):
+    with pdb._connect() as conn:
+        conn.execute(
+            "INSERT INTO persistence_meta (key, int_value, text_value) VALUES (?, 1, '{not-json')",
+            (mig.MIGRATION_META_KEY,),
+        )
+    with pytest.raises(mig.OwnershipMigrationError) as exc:
+        mig.run_migration(action="rollback", target_owner=None, expect_backend="sqlite")
+    assert exc.value.reason_code == "invalid_audit_record"
 
 
 def test_refuses_reserved_or_missing_target_owner(isolated_db):

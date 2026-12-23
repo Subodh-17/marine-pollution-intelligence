@@ -1,6 +1,7 @@
 services:
   - type: web
     name: marine-pollution-intelligence-api-staging
+    plan: starter
     runtime: python
     rootDir: backend
     buildCommand: pip install -r requirements.txt -r requirements-postgres.txt
@@ -29,8 +30,10 @@ services:
         value: "true"
       - key: ALLOW_EPHEMERAL_ARTIFACTS_WITH_DATABASE_URL
         value: "true"
+      # REQUIRED: explicitly set to the exact staging Vercel origin (never leave blank,
+      # because APP_ENV=production falls back to PRODUCTION_CORS_ALLOWED_ORIGINS!).
       - key: CORS_ALLOWED_ORIGINS
-        sync: false
+        value: https://marine-pollution-intelligence-staging.vercel.app
       - key: ML_RUNTIME
         value: auto
       - key: ML_TRAINED_SCALE

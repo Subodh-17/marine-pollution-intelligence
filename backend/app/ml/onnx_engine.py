@@ -91,65 +91,155 @@ def _sha256_of_file(path: str, chunk_size: int = 1024 * 1024) -> str:
     return f"sha256:{h.hexdigest()}"
 
 
-_EXTERNAL_DATA_REF_RE = re.compile(rb"[A-Za-z0-9_./\\-]{1,200}\.onnx\.data")
+_SHA256_DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+
+
+def _file_stat_fingerprint(path: str) -> tuple[int, int, int, int]:
+    st = os.lstat(path)
+    return (int(st.st_dev), int(st.st_ino), int(st.st_size), int(st.st_mtime_ns))
+
+
+def _read_varint(buf: bytes, pos: int, end: int) -> tuple[int, int]:
+    shift = 0
+    val = 0
+    while pos < end:
+        b = buf[pos]
+        pos += 1
+        val |= (b & 0x7F) << shift
+        if not (b & 0x80):
+            return val, pos
+        shift += 7
+        if shift > 70:
+            raise OnnxLoadError("Malformed protobuf varint in ONNX model.")
+    raise OnnxLoadError("Truncated protobuf varint in ONNX model.")
+
+
+def _iter_proto_fields(buf: bytes, start: int = 0, end: int | None = None):
+    """Minimal pure-Python protobuf wire iterator (zero `onnx` / `protobuf` dependency)."""
+    if end is None:
+        end = len(buf)
+    pos = start
+    while pos < end:
+        tag, pos = _read_varint(buf, pos, end)
+        field_num = tag >> 3
+        wire_type = tag & 0x07
+        if wire_type == 0:
+            val, pos = _read_varint(buf, pos, end)
+            yield field_num, wire_type, val
+        elif wire_type == 1:
+            if pos + 8 > end:
+                raise OnnxLoadError("Truncated 64-bit protobuf field in ONNX model.")
+            yield field_num, wire_type, buf[pos:pos + 8]
+            pos += 8
+        elif wire_type == 2:
+            length, pos = _read_varint(buf, pos, end)
+            if pos + length > end:
+                raise OnnxLoadError("Truncated length-delimited protobuf field in ONNX model.")
+            yield field_num, wire_type, (pos, pos + length)
+            pos += length
+        elif wire_type == 5:
+            if pos + 4 > end:
+                raise OnnxLoadError("Truncated 32-bit protobuf field in ONNX model.")
+            yield field_num, wire_type, buf[pos:pos + 4]
+            pos += 4
+        else:
+            raise OnnxLoadError(f"Unsupported protobuf wire type {wire_type} in ONNX model.")
+
+
+def _discover_external_data_refs_proto(onnx_path: str) -> list[str]:
+    """Extract all TensorProto external_data `location` entries directly from protobuf wire format.
+
+    Works identically in torch-free / onnx-free production images and catches ANY
+    shard filename regardless of extension (e.g. `.bin`, `.data`, `../escape`).
+    """
+    with open(onnx_path, "rb") as f:
+        buf = f.read()
+    refs: set[str] = set()
+    # ModelProto.graph == field 7
+    for m_field, m_wt, m_val in _iter_proto_fields(buf):
+        if m_field != 7 or m_wt != 2:
+            continue
+        g_start, g_end = m_val
+        # GraphProto.initializer == field 5
+        for g_field, g_wt, g_val in _iter_proto_fields(buf, g_start, g_end):
+            if g_field != 5 or g_wt != 2:
+                continue
+            t_start, t_end = g_val
+            data_location = 0
+            entries: dict[str, str] = {}
+            # TensorProto.external_data == field 13, data_location == field 14
+            for t_field, t_wt, t_val in _iter_proto_fields(buf, t_start, t_end):
+                if t_field == 14 and t_wt == 0:
+                    data_location = int(t_val)
+                elif t_field == 13 and t_wt == 2:
+                    e_start, e_end = t_val
+                    k = ""
+                    v = ""
+                    for e_field, e_wt, e_val in _iter_proto_fields(buf, e_start, e_end):
+                        if e_field == 1 and e_wt == 2:
+                            k = buf[e_val[0]:e_val[1]].decode("utf-8")
+                        elif e_field == 2 and e_wt == 2:
+                            v = buf[e_val[0]:e_val[1]].decode("utf-8")
+                    if k:
+                        entries[k] = v
+            if data_location == 1 or "location" in entries:
+                loc = entries.get("location", "")
+                if not loc:
+                    raise OnnxLoadError(
+                        f"ONNX model {os.path.basename(onnx_path)} marks external tensor data without a location."
+                    )
+                refs.add(loc)
+    return sorted(refs)
 
 
 def _discover_external_data_refs(onnx_path: str) -> list[str]:
-    """Extract unique external `.onnx.data` shard references embedded in an ONNX graph.
-
-    Uses the `onnx` parser when installed, otherwise falls back to deterministic
-    byte-pattern scanning (torch-free production runtime). Rejects any absolute
-    path or parent-directory traversal component (`..`) immediately.
-    """
-    refs: set[str] = set()
-    try:
-        import onnx as onnx_pkg  # optional in torch-free production images
-    except ImportError:
-        onnx_pkg = None
-
-    if onnx_pkg is not None:
-        model = onnx_pkg.load(onnx_path, load_external_data=False)
-        for init in model.graph.initializer:
-            for entry in init.external_data:
-                if entry.key == "location" and entry.value:
-                    refs.add(entry.value)
-    else:
-        with open(onnx_path, "rb") as f:
-            raw = f.read()
-        for match in _EXTERNAL_DATA_REF_RE.findall(raw):
-            refs.add(match.decode("ascii"))
-
-    for ref in sorted(refs):
+    """Extract and safety-validate unique external tensor data shard references."""
+    refs = _discover_external_data_refs_proto(onnx_path)
+    for ref in refs:
         norm = ref.replace("\\", "/")
         if norm.startswith("/") or ":" in norm or ".." in norm.split("/"):
             raise OnnxLoadError(
                 f"ONNX model {os.path.basename(onnx_path)} references unsafe external data path '{ref}' - refusing to load."
             )
-    return sorted(refs)
+    return refs
 
 
 def verify_onnx_artifacts(
     checkpoint_dir: str,
     onnx_filename: str,
     manifest_entry: dict,
-) -> tuple[str, dict[str, str]]:
+    *,
+    require_onnx_sha256: bool = True,
+) -> tuple[str, dict[str, str], dict[str, tuple[int, int, int, int]]]:
     """Fail-closed SHA-256 verification for an ONNX graph and every external weight shard.
 
-    Returns `(onnx_sha256, {shard_filename: shard_sha256})`. Raises `OnnxLoadError`
-    if any referenced or declared shard is missing, unsafe, unexpected, or modified.
+    NOTE (threat model): `onnx_export_manifest.json` is unsigned JSON; this protects
+    against accidental corruption, stale deploys, missing/tampered shards, and symlinks,
+    not an attacker who has write access to rewrite both the weights and the manifest.
     """
+    base_real = os.path.realpath(checkpoint_dir)
     onnx_path = os.path.join(checkpoint_dir, onnx_filename)
-    if not os.path.exists(onnx_path):
+    if os.path.islink(onnx_path):
+        raise OnnxLoadError(f"{onnx_filename} is a symlink - refusing to load.")
+    if not os.path.isfile(onnx_path):
         raise OnnxLoadError(f"{onnx_filename} not found in checkpoint directory")
+    if os.path.commonpath([base_real, os.path.realpath(onnx_path)]) != base_real:
+        raise OnnxLoadError(f"{onnx_filename} escapes checkpoint directory - refusing to load.")
 
+    fingerprints: dict[str, tuple[int, int, int, int]] = {
+        onnx_path: _file_stat_fingerprint(onnx_path),
+    }
     actual_onnx_sha = _sha256_of_file(onnx_path)
     recorded_onnx_sha = manifest_entry.get("onnx_sha256")
-    if recorded_onnx_sha is not None:
-        if not isinstance(recorded_onnx_sha, str) or actual_onnx_sha != recorded_onnx_sha:
-            raise OnnxLoadError(
-                f"{onnx_filename} SHA-256 mismatch against {MANIFEST_FILENAME} - "
-                "refusing to load modified or unverified ONNX graph."
-            )
+    if require_onnx_sha256 and (not isinstance(recorded_onnx_sha, str) or not _SHA256_DIGEST_RE.fullmatch(recorded_onnx_sha)):
+        raise OnnxLoadError(
+            f"{MANIFEST_FILENAME} is missing a valid onnx_sha256 digest for {onnx_filename} - refusing to load."
+        )
+    if recorded_onnx_sha is not None and actual_onnx_sha != recorded_onnx_sha:
+        raise OnnxLoadError(
+            f"{onnx_filename} SHA-256 mismatch against {MANIFEST_FILENAME} - "
+            "refusing to load modified or unverified ONNX graph."
+        )
 
     declared_raw = manifest_entry.get("external_data_shards")
     if declared_raw is None:
@@ -169,7 +259,6 @@ def verify_onnx_artifacts(
                 f"listed with a SHA-256 hash in {MANIFEST_FILENAME} - refusing to load."
             )
 
-    base_real = os.path.realpath(checkpoint_dir)
     verified_shards: dict[str, str] = {}
     for shard_name, expected_sha in sorted(declared.items()):
         norm = shard_name.replace("\\", "/")
@@ -177,16 +266,26 @@ def verify_onnx_artifacts(
             raise OnnxLoadError(
                 f"Manifest declares unsafe external weight shard path '{shard_name}' for {onnx_filename}."
             )
-        shard_path = os.path.realpath(os.path.join(checkpoint_dir, shard_name))
+        raw_shard_path = os.path.join(checkpoint_dir, shard_name)
+        if os.path.islink(raw_shard_path):
+            raise OnnxLoadError(
+                f"External weight shard '{shard_name}' is a symlink - refusing to load."
+            )
+        shard_path = os.path.realpath(raw_shard_path)
         if os.path.commonpath([base_real, shard_path]) != base_real:
             raise OnnxLoadError(
                 f"External weight shard '{shard_name}' escapes checkpoint directory - refusing to load."
             )
-        if not os.path.isfile(shard_path):
+        if not os.path.isfile(raw_shard_path):
             raise OnnxLoadError(
                 f"External weight shard '{shard_name}' required by {onnx_filename} is missing - refusing to load."
             )
-        actual_shard_sha = _sha256_of_file(shard_path)
+        if not _SHA256_DIGEST_RE.fullmatch(expected_sha):
+            raise OnnxLoadError(
+                f"Manifest declares invalid SHA-256 digest format for external weight shard '{shard_name}'."
+            )
+        fingerprints[raw_shard_path] = _file_stat_fingerprint(raw_shard_path)
+        actual_shard_sha = _sha256_of_file(raw_shard_path)
         if actual_shard_sha != expected_sha:
             raise OnnxLoadError(
                 f"External weight shard '{shard_name}' SHA-256 mismatch against {MANIFEST_FILENAME} - "
@@ -194,7 +293,7 @@ def verify_onnx_artifacts(
             )
         verified_shards[shard_name] = actual_shard_sha
 
-    return actual_onnx_sha, verified_shards
+    return actual_onnx_sha, verified_shards, fingerprints
 
 
 def _make_session_options():
@@ -296,13 +395,21 @@ class OnnxBackend:
                 )
 
             provenance = self._verify_provenance(filename, entry)
-            onnx_sha256, verified_shards = verify_onnx_artifacts(self.checkpoint_dir, filename, entry)
+            onnx_sha256, verified_shards, pre_fingerprints = verify_onnx_artifacts(
+                self.checkpoint_dir, filename, entry, require_onnx_sha256=True
+            )
 
             session = ort.InferenceSession(
                 onnx_path,
                 sess_options=_make_session_options(),
                 providers=["CPUExecutionProvider"],
             )
+            # Re-verify file identity after InferenceSession opens files (mitigates TOCTOU swaps).
+            for fpath, expected_fp in pre_fingerprints.items():
+                if os.path.islink(fpath) or not os.path.isfile(fpath) or _file_stat_fingerprint(fpath) != expected_fp:
+                    raise OnnxLoadError(
+                        f"Artifact '{os.path.basename(fpath)}' changed on disk during ONNX session load - discarding session."
+                    )
             input_name = self._validate_io(role, filename, session)
 
             if role == "classifier":
