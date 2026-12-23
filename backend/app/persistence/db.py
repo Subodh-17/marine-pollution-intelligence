@@ -1599,7 +1599,8 @@ def _connect_postgres() -> Iterator[_DictRowCursor]:
         ) from e
     url = get_settings().database_url
     try:
-        conn = psycopg2.connect(url, connect_timeout=10)
+        # Keepalives notice a dead network within about a minute; the system default is two hours.
+        conn = psycopg2.connect(url, connect_timeout=10, keepalives_idle=30, keepalives_interval=10, keepalives_count=3)
     except Exception as e:
         safe_err = _redact_credentials(str(e))
         safe_url = _redact_credentials(url or "")

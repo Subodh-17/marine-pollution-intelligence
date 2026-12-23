@@ -10,6 +10,16 @@ jobs:
   backend-test:
     name: Backend Pytest Suite
     runs-on: ubuntu-latest
+    services:
+      postgres:  # production uses PostgreSQL
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mpi_test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/mpi_test
     steps:
       - uses: actions/checkout@v4
 
@@ -22,7 +32,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r backend/requirements-dev.txt
+          pip install -r backend/requirements-dev.txt -r backend/requirements-postgres.txt
 
       - name: Verify ONNX artifacts
         run: |

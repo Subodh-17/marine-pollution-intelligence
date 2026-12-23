@@ -924,6 +924,9 @@ def _run(job: Job, fn: Callable[[], Any], *, holds_exec_slot: bool = False) -> N
                 slot_held = True
             with execution_guard(control=ctrl):
                 res = fn()
+        if getattr(res, "persisted", None) is False and get_settings().database_enabled:
+            # Only the id reaches the caller, and nothing can be loaded with it.
+            raise _db.PersistenceError("The analysis finished, but its result could not be saved. Please run it again.")
         with _JOBS_LOCK:
             committed_id = getattr(res, "id", None) or ctrl.committed_investigation_id or job.result_investigation_id
             deadline_hit = bool(ctrl.deadline_exceeded or job.deadline_exceeded or job.timed_out)

@@ -2,6 +2,7 @@
 import csv
 import io
 import re
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -178,3 +179,24 @@ def test_exports_never_start_a_cell_with_a_formula(monkeypatch):
         assert "HYPERLINK" in text
         cells = [cell for row in csv.reader(io.StringIO(text)) for cell in row]
         assert not [cell for cell in cells if cell[:1] in ("=", "+", "-", "@")]
+
+
+# --- database outage ---------------------------------------------------------
+def test_a_database_outage_is_reported_and_the_server_recovers(monkeypatch):
+    client = TestClient(app)
+
+    def unreachable(*args, **kwargs):
+        raise OSError("could not connect to host db.internal.example user=marine")
+
+    with monkeypatch.context() as outage:
+        outage.setattr(pdb, "_connect", unreachable)
+        result = client.post("/api/spill/detect").json()
+        assert result["persisted"] is False  # the page then shows "not persisted"
+        job = client.post("/api/jobs/investigation").json()
+        deadline = time.monotonic() + 30
+        while job["status"] in ("queued", "running", "committing") and time.monotonic() < deadline:
+            time.sleep(0.2)
+            job = client.get(f"/api/jobs/{job['id']}").json()
+        assert job["status"] == "failed" and "could not be saved" in job["error"]
+        assert "db.internal" not in str(result) + str(job)
+    assert client.post("/api/spill/detect").json()["persisted"] is True  # connected again, and no slot left taken
