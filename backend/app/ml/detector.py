@@ -111,6 +111,7 @@ from app.ml.tiling import (
     stitch_tiled_segmentation,
     stitch_multiscale_segmentation,
     downsample_mean,
+    resize_bilinear,
 )
 from app.ml.calibration import ClassifierCalibrator
 
@@ -272,6 +273,16 @@ def _resolve_tiling_enabled() -> bool:
     return raw not in ("0", "false", "no", "off")
 
 
+# Every training image, 20 km across, was shown to the models at this many pixels (app/ml/train.py).
+TRAINED_IMAGE_SIZE = 256
+
+
+def _resolve_trained_scale() -> bool:
+    """false brings back the earlier sizing: tiles for the segmenter, a 512 px view for the classifier."""
+    raw = (os.environ.get("ML_TRAINED_SCALE") or "true").strip().lower()
+    return raw not in ("0", "false", "no", "off")
+
+
 def _resolve_multiscale_enabled() -> bool:
     raw = (os.environ.get("ML_MULTISCALE_SEGMENTATION") or "false").strip().lower()
     return raw in ("1", "true", "yes", "on")
@@ -377,6 +388,7 @@ class MLDetectorEngine:
         self._onnx: Any = None
         self.max_inference_pixels: int = _resolve_max_inference_pixels()
         self.tiling_enabled: bool = _resolve_tiling_enabled()
+        self.trained_scale: bool = _resolve_trained_scale()
         self.multiscale_enabled: bool = _resolve_multiscale_enabled()
         self.multiscale_fusion_strategy: str = _resolve_multiscale_fusion_strategy()
         self.tile_size: int = _resolve_tile_size()
@@ -1239,6 +1251,7 @@ class MLDetectorEngine:
             "onnxruntime_version": None,
             "providers": None,
             "max_inference_pixels": self.max_inference_pixels,
+            "trained_scale": self.trained_scale,
             "multiscale_enabled": self.multiscale_enabled,
             "multiscale_fusion_strategy": self.multiscale_fusion_strategy,
             "onnx_load_errors": list(getattr(self, "_onnx_load_errors", [])),
@@ -1377,6 +1390,9 @@ class MLDetectorEngine:
             # _resolve_max_tiled_inference_pixels for the outer ceiling).
             # Nothing here is "not an ML result" - it decides HOW the same
             # genuine forward passes run, not whether they run.
+            at_trained_scale = (
+                max(vv.shape) > TRAINED_IMAGE_SIZE and self.trained_scale and not self.multiscale_enabled
+            )
             direct_budget = self.max_inference_pixels
             fits_direct = not (direct_budget and direct_budget > 0 and vv.size > direct_budget)
             use_tiling = (
@@ -1384,7 +1400,7 @@ class MLDetectorEngine:
                 and not (self.max_tiled_inference_pixels and self.max_tiled_inference_pixels > 0
                           and vv.size > self.max_tiled_inference_pixels)
             )
-            if not fits_direct and not use_tiling:
+            if not fits_direct and not use_tiling and not at_trained_scale:
                 ceiling = self.max_tiled_inference_pixels if self.tiling_enabled else direct_budget
                 return _invalid_result(
                     f"Scene is {vv.shape[0]}x{vv.shape[1]} ({vv.size} px), above the "
@@ -1399,13 +1415,22 @@ class MLDetectorEngine:
 
             # VH first: the training files (Zenodo, SNAP exports) store VH, VV.
             stacked = np.stack([vh, vv], axis=0).astype(np.float32)
+            if at_trained_scale:
+                scale = TRAINED_IMAGE_SIZE / max(vv.shape)
+                small = resize_bilinear(stacked, *(max(16, round(side * scale)) for side in vv.shape))
+                notes.append(
+                    f"The models analysed the whole scene at {small.shape[1]}x{small.shape[2]} pixels, "
+                    "the size they were trained on."
+                )
 
             label = None
             confidence = 0.0
             probabilities = {}
             scene_classification = None
             if self.classifier_loaded:
-                if fits_direct:
+                if at_trained_scale:
+                    clf_input = small
+                elif fits_direct:
                     clf_input = stacked
                 else:
                     # Whole-scene view, not a fabricated aggregation - see
@@ -1523,7 +1548,9 @@ class MLDetectorEngine:
 
             mask = np.zeros_like(vv, dtype=bool)
             if self.segmenter_loaded:
-                if self.multiscale_enabled:
+                if at_trained_scale:
+                    seg_prob = resize_bilinear(self._forward_segmenter(small), *vv.shape)
+                elif self.multiscale_enabled:
                     seg_prob, ms_applied = stitch_multiscale_segmentation(
                         self._forward_segmenter,
                         stacked,

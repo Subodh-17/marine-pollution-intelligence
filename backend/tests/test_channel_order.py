@@ -70,7 +70,7 @@ def test_real_oil_scene_is_oil_in_either_order(write, order):
     entered = _upload(write(order), detector="ml", channel_order=order)["satellite"]
     for sat in (named, entered):
         assert sat["canonical_verdict"] == "Oil"
-        assert sat["confidence"] == pytest.approx(0.9281, abs=0.002)
+        assert sat["confidence"] == pytest.approx(0.9983, abs=0.002)
     assert "read from the file" in named["dataset_reference"]
     assert "entered by the user" in entered["dataset_reference"]
 
