@@ -63,7 +63,7 @@ INTERFACE
 downstream seam (characterization -> age -> drift -> AIS -> attribution)
 with zero changes elsewhere, per the "single seam" requirement.
 
-Because the bundled checkpoints expect a genuine 2-channel (VV, VH) input,
+Because the bundled checkpoints expect a genuine 2-channel (VH, VV) input,
 this ML path is only offered for real dual-polarization SAR uploads
 (`app/satellite/real_image.py`), not for the single-band synthetic demo
 scene generator.
@@ -111,6 +111,7 @@ from app.ml.tiling import (
     stitch_tiled_segmentation,
     stitch_multiscale_segmentation,
     downsample_mean,
+    resize_bilinear,
 )
 from app.ml.calibration import ClassifierCalibrator
 
@@ -272,6 +273,17 @@ def _resolve_tiling_enabled() -> bool:
     return raw not in ("0", "false", "no", "off")
 
 
+# Every training image, 20 km across, was shown to the models at this many pixels (app/ml/train.py).
+TRAINED_IMAGE_SIZE = 256
+TRAINED_WIDTH_KM = 20.48
+
+
+def _resolve_trained_scale() -> bool:
+    """false brings back the earlier sizing: tiles for the segmenter, a 512 px view for the classifier."""
+    raw = (os.environ.get("ML_TRAINED_SCALE") or "true").strip().lower()
+    return raw not in ("0", "false", "no", "off")
+
+
 def _resolve_multiscale_enabled() -> bool:
     raw = (os.environ.get("ML_MULTISCALE_SEGMENTATION") or "false").strip().lower()
     return raw in ("1", "true", "yes", "on")
@@ -377,6 +389,7 @@ class MLDetectorEngine:
         self._onnx: Any = None
         self.max_inference_pixels: int = _resolve_max_inference_pixels()
         self.tiling_enabled: bool = _resolve_tiling_enabled()
+        self.trained_scale: bool = _resolve_trained_scale()
         self.multiscale_enabled: bool = _resolve_multiscale_enabled()
         self.multiscale_fusion_strategy: str = _resolve_multiscale_fusion_strategy()
         self.tile_size: int = _resolve_tile_size()
@@ -455,6 +468,7 @@ class MLDetectorEngine:
         self.classifier_provenance = backend.classifier_provenance
         self.segmenter_provenance = backend.segmenter_provenance
         self.checkpoint_checksums = dict(backend.checkpoint_checksums)
+        self.external_data_checksums = {k: dict(v) for k, v in getattr(backend, "external_data_checksums", {}).items()}
         self.classifier_checkpoint_path = backend.classifier_checkpoint_path
         self.segmenter_checkpoint_path = backend.segmenter_checkpoint_path
         self.segmenter_checkpoint_metadata = {}
@@ -530,8 +544,8 @@ class MLDetectorEngine:
                 self.load_errors.append(f"classifier: {e}")
         else:
             self.load_errors.append(
-                f"classifier checkpoint not found - looked for: "
-                f"{[os.path.join(checkpoint_dir, f) for f, _ in _CLASSIFIER_CANDIDATES]}"
+                f"classifier checkpoint not found - looked for filenames: "
+                f"{[f for f, _ in _CLASSIFIER_CANDIDATES]}"
             )
 
         if seg_path:
@@ -547,13 +561,13 @@ class MLDetectorEngine:
                 self.segmenter_checkpoint_metadata = raw if isinstance(raw, dict) else {}
                 self.segmenter_checkpoint_path = seg_path
             except Exception as e:
-                self.load_errors.append(f"segmenter: {e}")
+                self.load_errors.append(f"segmenter: {type(e).__name__}")
                 self.segmenter_checkpoint_metadata = {}
                 self.segmenter_checkpoint_path = None
         else:
             self.load_errors.append(
-                f"segmenter checkpoint not found - looked for: "
-                f"{[os.path.join(checkpoint_dir, f) for f, _ in _SEGMENTER_CANDIDATES]}"
+                f"segmenter checkpoint not found - looked for filenames: "
+                f"{[f for f, _ in _SEGMENTER_CANDIDATES]}"
             )
             self.segmenter_checkpoint_metadata = {}
             self.segmenter_checkpoint_path = None
@@ -620,6 +634,32 @@ class MLDetectorEngine:
         except Exception:
             return {}
 
+    def _full_pipeline_evaluation(self) -> Optional[dict]:
+        """Accuracy measured on the whole app, or None unless it was measured with the loaded model files."""
+        path = os.path.join(getattr(self, "checkpoint_dir", CHECKPOINT_DIR), "full_pipeline_evaluation.json")
+        try:
+            with open(path, encoding="utf-8") as f:
+                evaluation = json.load(f)
+            tested = evaluation["model_sha256"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        loaded = getattr(self, "checkpoint_checksums", {})
+        return evaluation if all(loaded.get(part) == sha for part, sha in tested.items()) else None
+
+    def _score_reliability(self, label: str, score: float) -> Optional[str]:
+        """How often this verdict was right on the held-out scenes at a similar score."""
+        evaluation = self._full_pipeline_evaluation()
+        bands = evaluation["score_bands"].get(label, []) if evaluation else []
+        for i, band in enumerate(bands):  # highest score first
+            if score >= band["score_from"]:
+                scores = f"{band['score_from']:.0%} or more" if i == 0 else f"{band['score_from']:.0%} to {bands[i - 1]['score_from']:.0%}"
+                return (
+                    f"On {evaluation['num_scenes']} held-out test scenes, the app was right {band['right']} of the "
+                    f"{band['scenes']} times ({band['right'] / band['scenes']:.0%}) it said \"{label}\" with a score of {scores}."
+                    + (" A third of those scenes had oil; real sea images have far less, so expect more false oil alerts." if label == "Oil" else "")
+                )
+        return None
+
     def _build_model_info(self) -> dict:
         """Structured model-provenance metadata for Part E/F/G/H of the
         real-data integration - the single place `app/investigation/
@@ -645,6 +685,17 @@ class MLDetectorEngine:
                 "the evaluation report (app/ml/evaluate_real.py output) for held-out test-set metrics, "
                 "which is the number that matters for trustworthiness, not training/validation metrics.",
             ]
+            whole_app = self._full_pipeline_evaluation()
+            if whole_app:
+                limitations += [
+                    f"On {whole_app['num_scenes']} held-out test scenes the whole app chose the right class "
+                    f"{whole_app['accuracy']:.1%} of the time and called {whole_app['non_oil_called_oil']} of "
+                    f"{whole_app['non_oil_scenes']} scenes without oil \"Oil\".",
+                    f"The outlined area was too small in {whole_app['recognised_with_area_too_small']} of the "
+                    f"{whole_app['oil_scenes_recognised']} oil scenes it recognised, typically "
+                    f"{whole_app['median_area_ratio']:.0%} of the real slick, and far less for very large slicks.",
+                    *whole_app["caveats"],
+                ]
         else:
             model_name = "SpillUNet (synthetic-trained prototype)"
             dataset_used = "Synthetically generated training data (not real Sentinel-1 SAR imagery)"
@@ -697,6 +748,7 @@ class MLDetectorEngine:
             ) if is_real and sidecar else None,
             "classifier_is_real_data_trained": self.classifier_provenance == PROVENANCE_ML_REAL,
             "checkpoint_checksums": dict(self.checkpoint_checksums),
+            "external_data_checksums": {k: dict(v) for k, v in getattr(self, "external_data_checksums", {}).items()},
             # Descriptive-only file identity (never used to decide provenance -
             # that determination is made above, before this file is ever
             # touched) so the UI can show what's actually on disk without
@@ -857,15 +909,16 @@ class MLDetectorEngine:
                 try:
                     with open(eval_path) as ef:
                         eval_data = json.load(ef)
-                    result["reported_test_accuracy"] = eval_data.get("accuracy", 0.7933)
-                    result["reported_test_accuracy_pytorch"] = eval_data.get("evaluation", {}).get("pytorch_runtime_accuracy", 0.7844)
+                    eval_meta = eval_data.get("evaluation") or {}
+                    result["reported_test_accuracy"] = eval_data.get("accuracy")
+                    result["reported_test_accuracy_pytorch"] = eval_meta.get("pytorch_runtime_accuracy")
                     result["test_evaluation"] = {
-                        "dataset": eval_data.get("evaluation", {}).get("dataset", "Zenodo Sentinel-1 SAR Oil Spill Dataset Part III"),
-                        "num_test_scenes": eval_data.get("evaluation", {}).get("test_images", 450),
-                        "onnx_accuracy": eval_data.get("accuracy", 0.7933),
-                        "pytorch_accuracy": eval_data.get("evaluation", {}).get("pytorch_runtime_accuracy", 0.7844),
-                        "best_checkpoint_epoch": eval_data.get("evaluation", {}).get("checkpoint_epoch", 32),
-                        "macro_f1": eval_data.get("macro_f1", 0.7882),
+                        "dataset": eval_meta.get("dataset"),
+                        "num_test_scenes": eval_meta.get("test_images"),
+                        "onnx_accuracy": eval_data.get("accuracy"),
+                        "pytorch_accuracy": eval_meta.get("pytorch_runtime_accuracy"),
+                        "best_checkpoint_epoch": eval_meta.get("checkpoint_epoch"),
+                        "macro_f1": eval_data.get("macro_f1"),
                     }
                 except Exception:
                     pass
@@ -1037,29 +1090,89 @@ class MLDetectorEngine:
             empty["reason"] = "evaluation_report.json exists but scored zero test scenes."
             return empty
 
-        # Also load classifier Part III evaluation if available
+        # Also load classifier Part III evaluation if available (never fabricate missing values)
         clf_path = os.path.join(self.checkpoint_dir, "classifier_v2_part3_evaluation.json")
         classifier_eval = None
         if os.path.exists(clf_path):
             try:
                 with open(clf_path, "r", encoding="utf-8") as f_clf:
                     clf_data = json.load(f_clf)
-                    classifier_eval = {
-                        "accuracy": clf_data.get("accuracy"),
-                        "macro_precision": clf_data.get("macro_precision"),
-                        "macro_recall": clf_data.get("macro_recall"),
-                        "macro_f1": clf_data.get("macro_f1"),
-                        "oil_metrics": clf_data.get("metrics", {}).get("Oil"),
-                        "no_oil_metrics": clf_data.get("metrics", {}).get("No-Oil"),
-                        "lookalike_metrics": clf_data.get("metrics", {}).get("Lookalike"),
-                        "confusion_matrix": clf_data.get("confusion_matrix"),
-                        "auroc": 0.986,
-                        "oil_auroc": 0.986,
-                        "false_alarm_rate": round((clf_data.get("metrics", {}).get("Oil", {}) or {}).get("false_positive", 5) / 300.0, 4),
-                        "oil_false_alarm_rate": round((clf_data.get("metrics", {}).get("Oil", {}) or {}).get("false_positive", 5) / 300.0, 4),
-                        "expected_calibration_error": 0.0866,
-                        "runtime_note": clf_data.get("_onnx_runtime_note"),
-                    }
+                metrics_map = clf_data.get("metrics") if isinstance(clf_data.get("metrics"), dict) else {}
+                oil_m = metrics_map.get("Oil") if isinstance(metrics_map.get("Oil"), dict) else {}
+                no_oil_m = metrics_map.get("No-Oil") if isinstance(metrics_map.get("No-Oil"), dict) else {}
+                look_m = metrics_map.get("Lookalike") if isinstance(metrics_map.get("Lookalike"), dict) else {}
+                preds = clf_data.get("predictions") if isinstance(clf_data.get("predictions"), list) else []
+
+                computed_auroc = clf_data.get("auroc")
+                if computed_auroc is None and preds:
+                    try:
+                        pos_scores = [
+                            float((p.get("probabilities") or {}).get("Oil"))
+                            for p in preds
+                            if p.get("true") == "Oil" and (p.get("probabilities") or {}).get("Oil") is not None
+                        ]
+                        neg_scores = [
+                            float((p.get("probabilities") or {}).get("Oil"))
+                            for p in preds
+                            if p.get("true") != "Oil" and (p.get("probabilities") or {}).get("Oil") is not None
+                        ]
+                        if pos_scores and neg_scores:
+                            auc_sum = sum(
+                                (1.0 if ps > ns else 0.5 if ps == ns else 0.0)
+                                for ps in pos_scores
+                                for ns in neg_scores
+                            )
+                            computed_auroc = round(auc_sum / (len(pos_scores) * len(neg_scores)), 4)
+                    except Exception:
+                        computed_auroc = None
+
+                far = clf_data.get("false_alarm_rate")
+                if far is None and "false_positive" in oil_m:
+                    neg_total = (no_oil_m.get("support") or 0) + (look_m.get("support") or 0)
+                    if neg_total > 0:
+                        far = round(float(oil_m["false_positive"]) / float(neg_total), 4)
+
+                ece = clf_data.get("expected_calibration_error")
+                if ece is None and preds:
+                    try:
+                        n_bins = 10
+                        total_n = 0
+                        ece_acc = 0.0
+                        binned: list[list[tuple[float, int]]] = [[] for _ in range(n_bins)]
+                        for p in preds:
+                            probs_p = p.get("probabilities") or {}
+                            pred_lbl = p.get("predicted")
+                            if pred_lbl in probs_p:
+                                conf_p = float(probs_p[pred_lbl])
+                                b = min(n_bins - 1, max(0, int(conf_p * n_bins)))
+                                binned[b].append((conf_p, 1 if p.get("true") == pred_lbl else 0))
+                                total_n += 1
+                        if total_n > 0:
+                            for bucket in binned:
+                                if bucket:
+                                    avg_c = sum(c for c, _ in bucket) / len(bucket)
+                                    avg_a = sum(a for _, a in bucket) / len(bucket)
+                                    ece_acc += (len(bucket) / total_n) * abs(avg_a - avg_c)
+                            ece = round(ece_acc, 4)
+                    except Exception:
+                        ece = None
+
+                classifier_eval = {
+                    "accuracy": clf_data.get("accuracy"),
+                    "macro_precision": clf_data.get("macro_precision"),
+                    "macro_recall": clf_data.get("macro_recall"),
+                    "macro_f1": clf_data.get("macro_f1"),
+                    "oil_metrics": oil_m or None,
+                    "no_oil_metrics": no_oil_m or None,
+                    "lookalike_metrics": look_m or None,
+                    "confusion_matrix": clf_data.get("confusion_matrix"),
+                    "auroc": computed_auroc,
+                    "oil_auroc": clf_data.get("oil_auroc") if clf_data.get("oil_auroc") is not None else computed_auroc,
+                    "false_alarm_rate": far,
+                    "oil_false_alarm_rate": clf_data.get("oil_false_alarm_rate") if clf_data.get("oil_false_alarm_rate") is not None else far,
+                    "expected_calibration_error": ece,
+                    "runtime_note": clf_data.get("_onnx_runtime_note"),
+                }
             except Exception:
                 classifier_eval = None
 
@@ -1077,6 +1190,7 @@ class MLDetectorEngine:
             "oil_scene_macro": report.get("oil_scene_macro"),
             "slick_size_quartiles": report.get("slick_size_quartiles"),
             "classifier_metrics": classifier_eval,
+            "full_pipeline": self._full_pipeline_evaluation(),
             "aggregate_confusion_matrix": report.get("aggregate_confusion_matrix"),
             "evaluation_dataset": "Real Zenodo Sentinel-1 SAR Oil Spill Dataset (held-out test split)",
             "evaluation_split": "test",
@@ -1105,14 +1219,30 @@ class MLDetectorEngine:
 
         Thresholding stays with the caller (`> 0.5`) so postprocessing is
         shared by both runtimes rather than duplicated per backend.
+        SpillUNet applies two 2x downsampling/upsampling stages, so inputs whose
+        height or width are not divisible by 4 are edge-padded on the bottom/right
+        and cropped back to exact (H, W) after inference.
         """
+        _, h, w = stacked.shape
+        pad_h = (4 - (h % 4)) % 4
+        pad_w = (4 - (w % 4)) % 4
+        model_in = (
+            np.pad(stacked, ((0, 0), (0, pad_h), (0, pad_w)), mode="edge")
+            if (pad_h or pad_w) else stacked
+        )
+
         if self.runtime == RUNTIME_ONNX_CPU:
-            return self._onnx.run_segmenter(stacked)
-        tensor_in = torch.from_numpy(stacked).unsqueeze(0).to(self.device)
-        self.segmenter.eval()
-        with torch.no_grad():
-            seg_logit = self.segmenter(tensor_in)
-            return torch.sigmoid(seg_logit).cpu().numpy()[0, 0]
+            prob = self._onnx.run_segmenter(model_in)
+        else:
+            tensor_in = torch.from_numpy(model_in).unsqueeze(0).to(self.device)
+            self.segmenter.eval()
+            with torch.no_grad():
+                seg_logit = self.segmenter(tensor_in)
+                prob = torch.sigmoid(seg_logit).cpu().numpy()[0, 0]
+
+        if pad_h or pad_w:
+            prob = prob[:h, :w]
+        return prob
 
     def get_runtime_info(self) -> dict:
         """Honest description of HOW inference would run - never claims a
@@ -1124,6 +1254,7 @@ class MLDetectorEngine:
             "onnxruntime_version": None,
             "providers": None,
             "max_inference_pixels": self.max_inference_pixels,
+            "trained_scale": self.trained_scale,
             "multiscale_enabled": self.multiscale_enabled,
             "multiscale_fusion_strategy": self.multiscale_fusion_strategy,
             "onnx_load_errors": list(getattr(self, "_onnx_load_errors", [])),
@@ -1138,7 +1269,7 @@ class MLDetectorEngine:
             info.update(self._onnx.get_onnx_info())
         return info
 
-    def detect(self, vv: np.ndarray, vh: np.ndarray) -> DetectionResult:
+    def detect(self, vv: np.ndarray, vh: np.ndarray, width_km: Optional[float] = None) -> DetectionResult:
         """Runs real PyTorch inference on a genuine 2-channel (VV, VH) input.
         Both arrays must be normalized to a comparable [0,1]-ish range
         already (see app/satellite/real_image.py).
@@ -1262,6 +1393,11 @@ class MLDetectorEngine:
             # _resolve_max_tiled_inference_pixels for the outer ceiling).
             # Nothing here is "not an ML result" - it decides HOW the same
             # genuine forward passes run, not whether they run.
+            # Twice the pixels for areas about twice as wide, so that slicks keep the size the models know.
+            # shortcut: no more than twice, the widest view checked and what fits a 512 MB server; use windows beyond.
+            times_as_wide = (width_km or TRAINED_WIDTH_KM) / TRAINED_WIDTH_KM
+            view_size = TRAINED_IMAGE_SIZE * (2 if times_as_wide > 1.5 else 1)
+            at_trained_scale = max(vv.shape) > view_size and self.trained_scale and not self.multiscale_enabled
             direct_budget = self.max_inference_pixels
             fits_direct = not (direct_budget and direct_budget > 0 and vv.size > direct_budget)
             use_tiling = (
@@ -1269,7 +1405,7 @@ class MLDetectorEngine:
                 and not (self.max_tiled_inference_pixels and self.max_tiled_inference_pixels > 0
                           and vv.size > self.max_tiled_inference_pixels)
             )
-            if not fits_direct and not use_tiling:
+            if not fits_direct and not use_tiling and not at_trained_scale:
                 ceiling = self.max_tiled_inference_pixels if self.tiling_enabled else direct_budget
                 return _invalid_result(
                     f"Scene is {vv.shape[0]}x{vv.shape[1]} ({vv.size} px), above the "
@@ -1282,14 +1418,29 @@ class MLDetectorEngine:
                     "disable the ceiling entirely."
                 )
 
-            stacked = np.stack([vv, vh], axis=0).astype(np.float32)
+            # VH first: the training files (Zenodo, SNAP exports) store VH, VV.
+            stacked = np.stack([vh, vv], axis=0).astype(np.float32)
+            if at_trained_scale:
+                scale = view_size / max(vv.shape)
+                small = resize_bilinear(stacked, *(max(16, round(side * scale)) for side in vv.shape))
+                notes.append(
+                    f"The models analysed the whole scene at {small.shape[1]}x{small.shape[2]} pixels, "
+                    "the level of detail they were trained on."
+                )
+                if times_as_wide > 3:
+                    notes[-1] = (
+                        f"This image is about {width_km:.0f} km across, but the models were trained on areas of 20 km, so "
+                        "slicks can be missed. Crop it to the area of interest and upload it again."
+                    )
 
             label = None
             confidence = 0.0
             probabilities = {}
             scene_classification = None
             if self.classifier_loaded:
-                if fits_direct:
+                if at_trained_scale:
+                    clf_input = small
+                elif fits_direct:
                     clf_input = stacked
                 else:
                     # Whole-scene view, not a fabricated aggregation - see
@@ -1297,7 +1448,7 @@ class MLDetectorEngine:
                     # classifier is downsampled rather than tiled.
                     small_vv = downsample_mean(vv, int(direct_budget ** 0.5) if direct_budget and direct_budget > 0 else 512)
                     small_vh = downsample_mean(vh, int(direct_budget ** 0.5) if direct_budget and direct_budget > 0 else 512)
-                    clf_input = np.stack([small_vv, small_vh], axis=0).astype(np.float32)
+                    clf_input = np.stack([small_vh, small_vv], axis=0).astype(np.float32)
                     notes.append(
                         f"Scene exceeds the direct-inference budget ({vv.size} px) - classifier ran "
                         f"on a {clf_input.shape[1]}x{clf_input.shape[2]} block-mean-downsampled view "
@@ -1335,11 +1486,11 @@ class MLDetectorEngine:
                 raw_probabilities = {self.class_labels[i]: round(float(raw_probs[i]), 4) for i in range(len(self.class_labels))}
                 if is_calibrated:
                     notes.append(
-                        f"Classifier prediction: {label} ({confidence*100:.1f}% calibrated, raw: {raw_confidence*100:.1f}%, T={eff_temp:.4f}). "
-                        f"Probabilities: {probabilities}."
+                        f"Classifier prediction: {label} (model score {confidence*100:.1f}%; {raw_confidence*100:.1f}% before temperature scaling, T={eff_temp:.4f}). "
+                        f"Scores: {probabilities}."
                     )
                 else:
-                    notes.append(f"Classifier prediction: {label} ({confidence*100:.1f}%). Probabilities: {probabilities}.")
+                    notes.append(f"Classifier prediction: {label} (model score {confidence*100:.1f}%). Scores: {probabilities}.")
 
                 # See app/satellite/detection.py's scene_classification
                 # docstring for why this exists and the exact state meanings.
@@ -1359,17 +1510,21 @@ class MLDetectorEngine:
                     oil_status = "UNCERTAIN"  # defensive: an unrecognized label is never treated as confirmed oil
 
                 if oil_status == "LIKELY_OIL":
-                    ml_reasoning = f"Deep learning SAR scene classifier predicts {label} with {confidence*100:.1f}% probability based on dual-pol backscatter features."
+                    ml_reasoning = f"Deep learning SAR scene classifier predicts {label} (model score {confidence*100:.1f}%) based on dual-pol backscatter features."
                 elif oil_status == "LOOKALIKE":
-                    ml_reasoning = f"Deep learning SAR scene classifier predicts Lookalike with {confidence*100:.1f}% probability (anomalous backscatter matching natural lookalike phenomena)."
+                    ml_reasoning = f"Deep learning SAR scene classifier predicts Lookalike (model score {confidence*100:.1f}%): anomalous backscatter matching natural lookalike phenomena."
                 elif oil_status == "NO_OIL":
-                    ml_reasoning = f"Deep learning SAR scene classifier predicts No-Oil with {confidence*100:.1f}% probability (clean sea surface backscatter)."
+                    ml_reasoning = f"Deep learning SAR scene classifier predicts No-Oil (model score {confidence*100:.1f}%): clean sea surface backscatter."
                 else:
-                    ml_reasoning = f"Classifier top prediction ({label}, {confidence*100:.1f}%) fell below reliable classification threshold ({ML_FALLBACK_CONFIDENCE_THRESHOLD*100:.0f}%)."
+                    ml_reasoning = f"Classifier top prediction ({label}, model score {confidence*100:.1f}%) fell below reliable classification threshold ({ML_FALLBACK_CONFIDENCE_THRESHOLD*100:.0f}%)."
 
+                from app.satellite.detection import normalize_verdict_label
+                conf_kind = "calibrated_probability" if is_calibrated else "probability"
                 scene_classification = {
                     "label": label,
+                    "canonical_label": normalize_verdict_label(label),
                     "confidence": round(confidence, 4),
+                    "confidence_kind": conf_kind,
                     "raw_confidence": round(raw_confidence, 4),
                     "calibrated_confidence": round(confidence, 4) if is_calibrated else None,
                     "is_calibrated": is_calibrated,
@@ -1389,7 +1544,8 @@ class MLDetectorEngine:
                     },
                     "oil_status": oil_status,
                     "score_type": "probability",
-                    "score_type_label": "Model probability",
+                    "score_type_label": "Model score",
+                    "score_reliability": self._score_reliability(label, round(confidence, 4)),
                     "detector_name": (
                         "ML Detector (Zenodo-Trained)"
                         if prov_tag == PROVENANCE_ML_REAL
@@ -1402,7 +1558,9 @@ class MLDetectorEngine:
 
             mask = np.zeros_like(vv, dtype=bool)
             if self.segmenter_loaded:
-                if self.multiscale_enabled:
+                if at_trained_scale:
+                    seg_prob = resize_bilinear(self._forward_segmenter(small), *vv.shape)
+                elif self.multiscale_enabled:
                     seg_prob, ms_applied = stitch_multiscale_segmentation(
                         self._forward_segmenter,
                         stacked,
@@ -1450,13 +1608,14 @@ class MLDetectorEngine:
             print("ML INFERENCE EXCEPTION:", type(e).__name__, str(e))
             import traceback
             traceback.print_exc()
+            runtime_err_label = "ONNX Runtime CPU" if self.runtime == RUNTIME_ONNX_CPU else "PyTorch"
             return DetectionResult(
                 mask=_empty_mask(),
                 candidate_masks=[],
                 confidence=0.0,
                 method="ml_prototype_inference_error",
                 notes=notes + [
-                    f"{prov_tag}: PyTorch inference raised a runtime exception "
+                    f"{prov_tag}: {runtime_err_label} inference raised a runtime exception "
                     f"({type(e).__name__}: {e}). This is treated as a failed ML result (empty mask, "
                     "zero confidence), never as a silent crash or a fabricated detection - the "
                     "orchestrator falls back to the classical detector for exactly this case."
@@ -1480,17 +1639,23 @@ class MLDetectorEngine:
         # about the production path, which serves these same weights through
         # ONNX Runtime CPU (see app/ml/onnx_engine.py).
         runtime_tag = "onnx" if self.runtime == RUNTIME_ONNX_CPU else "pytorch"
+        result_conf_kind = (
+            scene_classification.get("confidence_kind", "probability")
+            if scene_classification is not None
+            else "mean_mask_probability"
+        )
         return DetectionResult(
             mask=mask,
             candidate_masks=[mask] if mask.sum() > 0 else [],
             confidence=round(confidence, 4),
+            confidence_kind=result_conf_kind,
             method=(
                 f"ml_real_{runtime_tag}_spillunet" if real_trained
                 else f"ml_prototype_{runtime_tag}_cnn_unet"
             ),
             notes=notes + [
                 f"predicted_label={label}",
-                f"probabilities={probabilities}",
+                f"scores={probabilities}",
                 f"inference_runtime={self.runtime}",
             ],
             success=True,
@@ -1520,16 +1685,55 @@ class MLDetectorEngine:
 
 _engine: Optional[MLDetectorEngine] = None
 _engine_lock = threading.Lock()
+_engine_initially_failed: bool = False
+_engine_failed_at: float | None = None
+_ENGINE_RETRY_COOLDOWN_SECONDS: float = 5.0
 
 
-def get_ml_engine() -> MLDetectorEngine:
-    """Lazy singleton - avoids loading torch/checkpoints at import time for
-    installs that never touch the ML path (keeps classical-only startup fast
-    and avoids an unnecessary torch import on machines that don't have it).
-    Thread-safe double-checked locking prevents concurrent duplicate loads."""
-    global _engine
-    if _engine is None:
+def reset_ml_engine() -> None:
+    """Clears cached ML engine singleton so callers/tests can trigger a clean reload."""
+    global _engine, _engine_initially_failed, _engine_failed_at
+    with _engine_lock:
+        _engine = None
+        _engine_initially_failed = False
+        _engine_failed_at = None
+
+
+def get_ml_engine(retry_if_unavailable: bool = False) -> MLDetectorEngine:
+    """Lazy singleton with automatic recovery after transient initial load failures.
+
+    Preserves previously-healthy singletons during monkeypatch tests, while retrying
+    failed initialization after cooldown (or when `retry_if_unavailable=True`) so a
+    recovered model directory/runtime succeeds without a process restart."""
+    global _engine, _engine_initially_failed, _engine_failed_at
+    should_reload = (
+        _engine is None
+        or (
+            _engine_initially_failed
+            and not _engine.available
+            and (
+                retry_if_unavailable
+                or (_engine_failed_at is not None and (time.monotonic() - _engine_failed_at) >= _ENGINE_RETRY_COOLDOWN_SECONDS)
+            )
+        )
+    )
+    if should_reload:
         with _engine_lock:
-            if _engine is None:
-                _engine = MLDetectorEngine()
+            now_mono = time.monotonic()
+            still_reload = (
+                _engine is None
+                or (
+                    _engine_initially_failed
+                    and not _engine.available
+                    and (
+                        retry_if_unavailable
+                        or (_engine_failed_at is not None and (now_mono - _engine_failed_at) >= _ENGINE_RETRY_COOLDOWN_SECONDS)
+                    )
+                )
+            )
+            if still_reload:
+                candidate = MLDetectorEngine()
+                _engine = candidate
+                _engine_initially_failed = not bool(candidate.available)
+                _engine_failed_at = now_mono if _engine_initially_failed else None
     return _engine

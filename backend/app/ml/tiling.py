@@ -169,6 +169,22 @@ def downsample_mean(arr: np.ndarray, max_dim: int) -> np.ndarray:
     return out
 
 
+def resize_bilinear(arr: np.ndarray, h: int, w: int) -> np.ndarray:
+    """Bilinear resize of the last two axes, sampling as `F.interpolate(align_corners=False)` does.
+
+    The training images were reduced to 256x256 that way (app/ml/train.py), without smoothing first,
+    so inference has to do the same."""
+    def axis(size: int, new: int):
+        at = np.clip((np.arange(new) + 0.5) * size / new - 0.5, 0, size - 1)
+        low = at.astype(int)
+        return low, np.minimum(low + 1, size - 1), (at - low).astype(np.float32)
+
+    y0, y1, fy = axis(arr.shape[-2], h)
+    x0, x1, fx = axis(arr.shape[-1], w)
+    rows = arr[..., y0, :] * (1 - fy)[:, None] + arr[..., y1, :] * fy[:, None]
+    return (rows[..., x0] * (1 - fx) + rows[..., x1] * fx).astype(np.float32)
+
+
 def stitch_multiscale_segmentation(
     run_fn: Callable[[np.ndarray], np.ndarray],
     stacked: np.ndarray,

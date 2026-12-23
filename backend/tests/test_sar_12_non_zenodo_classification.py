@@ -155,15 +155,15 @@ class TestConfidenceIntegrityAndDiversity:
 
 
 class TestOilSpillClassificationIntegrity:
-    def test_sample_oil_scene_is_classified_as_oil(self):
+    def test_classical_detector_sends_the_sample_oil_scene_to_review(self):
         sample_path = os.path.join(os.path.dirname(__file__), "..", "data", "sample_sar", "demo_oil_scene_01.tif")
         if not os.path.exists(sample_path):
             pytest.skip("Sample oil scene not found")
         inv = run_investigation(mode="real_satellite", image_path=sample_path, detector="classical")
         d = inv.to_dict()
         sc = d["satellite"]["scene_classification"]
-        assert sc["oil_status"] == "LIKELY_OIL"
-        assert sc["label"] == "Oil"
+        assert sc["oil_status"] == "UNCERTAIN"  # found, but only the trained model can confirm oil
+        assert sc["label"] == "Uncertain"
         assert sc["confidence"] >= 0.70
         assert sc["scores"]["Oil"] > sc["scores"]["Lookalike"]
         assert sc["scores"]["Oil"] > sc["scores"]["No Oil"]

@@ -1,4 +1,6 @@
 import './TimelineTab.css'
+import { isTimeUnknown, TIME_UNKNOWN_TEXT } from '../../lib/imageTime'
+import { isLocationUnknown, LOCATION_UNKNOWN_TEXT } from '../../lib/location'
 
 const RANK_COLORS = ['var(--signal-coral)', 'var(--signal-amber)', 'var(--signal-cyan)', 'var(--layer-neutral)', 'var(--layer-neutral)']
 
@@ -12,12 +14,12 @@ export default function TimelineTab({ investigation, onSelectVessel }) {
         <div className="section-head">
           <div>
             <span className="eyebrow">Investigation timeline</span>
-            <h2>Drift reconstruction & vessel correlation</h2>
+            <h1 className="page-title">Drift reconstruction & vessel correlation</h1>
           </div>
         </div>
         <div className="panel">
           <p style={{ color: 'var(--text-secondary)', fontSize: 13.5 }}>
-            {isMetoceanUnavailable
+            {isLocationUnknown(investigation) ? LOCATION_UNKNOWN_TEXT : isTimeUnknown(investigation) ? TIME_UNKNOWN_TEXT : isMetoceanUnavailable
               ? 'Drift reconstruction unavailable: real metocean data (wind and ocean currents) could not be retrieved. To maintain scientific validity, synthetic trajectories are refused for satellite observations.'
               : 'No slick was detected in this scene, so there is no drift trajectory or probable origin to build a timeline from.'}
           </p>
@@ -65,12 +67,12 @@ export default function TimelineTab({ investigation, onSelectVessel }) {
       <div className="section-head">
         <div>
           <span className="eyebrow">Investigation timeline</span>
-          <h2>Drift reconstruction & vessel correlation</h2>
+          <h1 className="page-title">Drift reconstruction & vessel correlation</h1>
         </div>
       </div>
 
       <div className="panel">
-        <h3 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 14 }}>Slick drift stages</h3>
+        <h2 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 14 }}>Slick drift stages</h2>
         <div className="timeline-track">
           {cleanNodes.map((n, i) => (
             <div className="timeline-node" key={i}>
@@ -84,9 +86,9 @@ export default function TimelineTab({ investigation, onSelectVessel }) {
       </div>
 
       <div className="panel" style={{ marginTop: 'var(--sp-4)' }}>
-        <h3 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 14 }}>
+        <h2 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 14 }}>
           Vessel closest-approach vs. estimated origin time
-        </h3>
+        </h2>
         <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 0 }}>
           Position along the axis shows how many hours each candidate's closest approach fell from
           the estimated spill origin time (0h, dashed line).

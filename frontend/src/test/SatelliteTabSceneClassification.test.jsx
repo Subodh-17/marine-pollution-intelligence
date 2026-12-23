@@ -41,7 +41,7 @@ describe('SatelliteTab scene classification banner (Part 6, Lookalike safety)', 
   it('shows a distinct "Oil" badge for LIKELY_OIL, with its confidence and per-class probabilities', () => {
     render(<SatelliteTab investigation={withSceneClassification('LIKELY_OIL')} />)
     expect(screen.getByText('Oil')).toBeInTheDocument()
-    expect(screen.getByText('87.0% confidence')).toBeInTheDocument()
+    expect(screen.getByText('Model score 87.0%')).toBeInTheDocument()
     expect(screen.getByText(/Oil: 87\.0%/)).toBeInTheDocument()
     expect(screen.getByText(/No-Oil: 8\.0%/)).toBeInTheDocument()
     expect(screen.getByText(/Lookalike: 5\.0%/)).toBeInTheDocument()
@@ -73,6 +73,15 @@ describe('SatelliteTab scene classification banner (Part 6, Lookalike safety)', 
     // that confidence gates the badge shown, independent of which raw
     // label scored highest.
     expect(screen.queryByText('Oil')).not.toBeInTheDocument()
+  })
+
+  it('falls back to model_provenance_info.inference_runtime when detector_used is absent (91b92a4 backend parity)', () => {
+    const inv = withSceneClassification('LIKELY_OIL')
+    delete inv.satellite.detector_used
+    inv.satellite.detector_provenance = 'ML_REAL_ZENODO_TRAINED'
+    inv.satellite.model_provenance_info = { inference_runtime: 'onnxruntime_cpu' }
+    render(<SatelliteTab investigation={inv} />)
+    expect(screen.getByText(/ONNX Runtime CPU inference produced this result/i)).toBeInTheDocument()
   })
 
   it('applies a visually distinct CSS modifier class per state, so Lookalike/Uncertain are never styled identically to a confirmed Oil call', () => {

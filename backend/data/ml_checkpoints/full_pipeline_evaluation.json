@@ -1,0 +1,131 @@
+{
+ "what": "Accuracy of the whole app (upload image size, preprocessing, model, detector choice) on the 450 held-out scenes, not of the model alone.",
+ "measured_on": "2026-12-23",
+ "code_revision": "c3cc66faf40651b1d9353b58853cf139ade5e1dc",
+ "tool": "scripts/benchmarks/zenodo_classical_vs_ml.py",
+ "model_sha256": {
+  "classifier": "sha256:dc68400ca1b54116e75dc900afb63ac5f0cb48db452892c0ac8e401c44fdf6b7",
+  "segmenter": "sha256:da94d5af9b68155a883365b8a2eb615cc296f12df1926c4f612ea1bcb7656d8c"
+ },
+ "dataset": "Zenodo Sentinel-1 SAR Oil Spill Dataset, Part III test split (150 Oil, 150 No-Oil, 150 Lookalike)",
+ "image_size": [
+  1024,
+  1024
+ ],
+ "num_scenes": 450,
+ "scenes_not_readable": 32,
+ "accuracy": 0.7556,
+ "accuracy_95ci": [
+  0.7138,
+  0.793
+ ],
+ "oil_precision": 0.9161,
+ "oil_precision_95ci": [
+  0.8591,
+  0.9513
+ ],
+ "oil_recall": 0.8733,
+ "oil_recall_95ci": [
+  0.8106,
+  0.9174
+ ],
+ "non_oil_scenes": 300,
+ "non_oil_called_oil": 12,
+ "false_alarm_rate": 0.04,
+ "false_alarm_rate_95ci": [
+  0.023,
+  0.0686
+ ],
+ "oil_pixel_recall": 0.4235,
+ "oil_pixel_precision": 0.9457,
+ "oil_pixel_iou": 0.4135,
+ "oil_scenes_recognised": 131,
+ "recognised_with_area_too_small": 92,
+ "median_area_ratio": 0.8723,
+ "large_slick_scenes": 39,
+ "large_slick_pixel_recall": 0.3031,
+ "outline_by_slick_size": {
+  "all": {
+   "scenes": 147,
+   "recall": 0.4235,
+   "precision": 0.9457,
+   "iou": 0.4135,
+   "dice": 0.585,
+   "mean_scene_iou": 0.6147
+  },
+  "under_1_percent": {
+   "scenes": 17,
+   "recall": 0.7996,
+   "precision": 0.7081,
+   "iou": 0.6014,
+   "dice": 0.7511,
+   "mean_scene_iou": 0.5807
+  },
+  "1_to_11_percent": {
+   "scenes": 91,
+   "recall": 0.7561,
+   "precision": 0.9092,
+   "iou": 0.703,
+   "dice": 0.8256,
+   "mean_scene_iou": 0.7261
+  },
+  "over_11_percent": {
+   "scenes": 39,
+   "recall": 0.3031,
+   "precision": 0.9884,
+   "iou": 0.3021,
+   "dice": 0.464,
+   "mean_scene_iou": 0.3696
+  }
+ },
+ "expected_calibration_error": 0.0714,
+ "ml_seconds_per_scene_median": 0.459,
+ "classical_detector": {
+  "accuracy": 0.4511,
+  "oil_precision": 0.5128
+ },
+ "score_bands": {
+  "Oil": [
+   {
+    "score_from": 0.9,
+    "scenes": 114,
+    "right": 111
+   },
+   {
+    "score_from": 0.5,
+    "scenes": 27,
+    "right": 19
+   }
+  ],
+  "No-Oil": [
+   {
+    "score_from": 0.9,
+    "scenes": 106,
+    "right": 89
+   },
+   {
+    "score_from": 0.5,
+    "scenes": 59,
+    "right": 33
+   }
+  ],
+  "Lookalike": [
+   {
+    "score_from": 0.9,
+    "scenes": 39,
+    "right": 36
+   },
+   {
+    "score_from": 0.5,
+    "scenes": 67,
+    "right": 49
+   }
+  ]
+ },
+ "caveats": [
+  "The app refuses images that are more than half no-data. 32 of the 450 scenes are, and they count as wrong here. Of the 418 it did judge, 340 (81.3%) were right.",
+  "These scenes were also looked at during development, so this is not independent validation.",
+  "A third of the test scenes contain oil. Real sea images contain far less, so a larger share of oil alerts will be false.",
+  "The analysis size was chosen on the validation scenes, before these scenes were measured."
+ ]
+}

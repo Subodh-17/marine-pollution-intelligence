@@ -1,7 +1,7 @@
 {
   "generated_by": "app/ml/export_onnx.py",
   "generated_at": "2026-10-05T09:00:24.594413+00:00",
-  "note": "Records which real checkpoint each .onnx was exported from, and that checkpoint's sha256 at export time. app/ml/onnx_engine.py re-verifies this before it will report ML_REAL_ZENODO_TRAINED.",
+  "note": "Records which real checkpoint each .onnx was exported from, plus SHA-256 digests for the .onnx graph and every external weight shard (.onnx.data). app/ml/onnx_engine.py verifies all digests before creating an InferenceSession.",
   "models": {
     "classifier_real_best.onnx": {
       "role": "classifier",
@@ -13,7 +13,7 @@
       "opset": 18,
       "opset_requested": 13,
       "input_name": "input",
-      "input_layout": "NCHW (N, 2=[VV,VH], H, W); H and W dynamic, each divisible by 4",
+      "input_layout": "NCHW (N, 2=[VH,VV], H, W); H and W dynamic, each divisible by 4",
       "output_names": [
         "logits"
       ],
@@ -24,7 +24,11 @@
         "Lookalike"
       ],
       "exported_at": "2026-10-05T09:00:21.772860+00:00",
-      "torch_version": "2.14.0+cu130"
+      "torch_version": "2.14.0+cu130",
+      "onnx_sha256": "sha256:dc68400ca1b54116e75dc900afb63ac5f0cb48db452892c0ac8e401c44fdf6b7",
+      "external_data_shards": {
+        "classifier_real_best.onnx.data": "sha256:bcfe3b2e67228570ec78b526b7606512d48a73df7b261748e0de713fe63a4b59"
+      }
     },
     "spill_unet_real_best.onnx": {
       "role": "segmenter",
@@ -36,14 +40,18 @@
       "opset": 18,
       "opset_requested": 13,
       "input_name": "input",
-      "input_layout": "NCHW (N, 2=[VV,VH], H, W); H and W dynamic, each divisible by 4",
+      "input_layout": "NCHW (N, 2=[VH,VV], H, W); H and W dynamic, each divisible by 4",
       "output_names": [
         "logits"
       ],
       "output_is_logits": true,
       "class_labels": null,
       "exported_at": "2026-10-05T09:00:24.593377+00:00",
-      "torch_version": "2.14.0+cu130"
+      "torch_version": "2.14.0+cu130",
+      "onnx_sha256": "sha256:da94d5af9b68155a883365b8a2eb615cc296f12df1926c4f612ea1bcb7656d8c",
+      "external_data_shards": {
+        "spill_unet_real_best.onnx.data": "sha256:fbf610f067831828b42ae460c82664a0bf51e7ad4372b32b22b50ee4c2f14192"
+      }
     }
   }
 }

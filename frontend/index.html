@@ -11,22 +11,7 @@
       Mirrors the resolve() logic in src/lib/theme.jsx - kept intentionally
       tiny and dependency-free since it must run synchronously in <head>.
     -->
-    <script>
-      (function () {
-        var KEY = 'mpi-theme-preference';
-        var resolved = 'dark';
-        try {
-          var stored = localStorage.getItem(KEY);
-          var pref = (stored === 'light' || stored === 'dark' || stored === 'system') ? stored : 'system';
-          var systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-          resolved = pref === 'system' ? (systemDark ? 'dark' : 'light') : pref;
-        } catch (e) {
-          resolved = 'dark';
-        }
-        document.documentElement.setAttribute('data-theme', resolved);
-        document.documentElement.style.colorScheme = resolved;
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />

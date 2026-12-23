@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { useDialogA11y } from '../lib/useDialogA11y'
 
 export default function UploadSatelliteModal({ onClose, onSubmit }) {
   const fileRef = useRef(null)
+  const timeRef = useRef(null)
+  const orderRef = useRef(null)
+  const dialogRef = useRef(null)
   const [fileName, setFileName] = useState(null)
   const [detector, setDetector] = useState('auto')
-  const [centerLat, setCenterLat] = useState(19.05)
-  const [centerLon, setCenterLon] = useState(71.20)
+  const [isSentinel1, setIsSentinel1] = useState(false)
   const [busy, setBusy] = useState(false)
   // A synchronous, render-independent guard against a second submit firing
   // before React has re-rendered the button as `disabled` - `busy` (state)
@@ -19,17 +22,17 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
   // change for the user.
   const submittingRef = useRef(false)
 
-  useEffect(() => {
-    const onKeyDown = e => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  useDialogA11y(dialogRef, () => {
+    if (!busy) onClose()
+  })
 
   return (
     <>
-      <div className="drawer-backdrop" onClick={onClose} />
+      <div className="drawer-backdrop" onClick={() => { if (!busy) onClose() }} />
       <div
-        className="panel"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="panel modal-dialog-panel"
         role="dialog"
         aria-modal="true"
         aria-labelledby="upload-satellite-title"
@@ -39,24 +42,69 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
         }}>
         <h3 id="upload-satellite-title" style={{ marginTop: 0, fontFamily: 'var(--font-display)' }}>Use a real satellite image</h3>
         <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-          Upload a GeoTIFF or PNG SAR-like image. This runs the same detection → geometry → drift
-          → AIS → attribution pipeline as the demo, on your actual image instead of the synthetic
-          scene. This file format carries no embedded geolocation, so the approximate scene-center
-          coordinates below anchor the geometry — they are not read from the file.
+          Upload a Sentinel-1 radar (SAR) image. A single-band image never gets more than “needs human review”: only a
+          two-band (VV and VH) image can get an oil verdict. This runs the same detection → geometry → drift
+          pipeline as the demo, on your actual image instead of the synthetic scene. No vessels are
+          ranked, because no real AIS data is connected for uploaded scenes. Embedded geographic
+          GeoTIFF metadata is used when available. Without a latitude/longitude (EPSG:4326) or UTM (WGS 84) position in the file,
+          as in the samples below, you get the oil check but no area in km², coordinates or drift.
         </p>
 
         <input
           ref={fileRef}
           type="file"
+          aria-label="Upload SAR GeoTIFF or PNG image"
           accept=".tif,.tiff,.geotiff,.png,.jpg,.jpeg,.webp"
           disabled={busy}
-          onChange={e => setFileName(e.target.files[0]?.name || null)}
+          onChange={e => {
+            setFileName(e.target.files[0]?.name || null)
+            setIsSentinel1(false)
+            orderRef.current.value = '' // the order belongs to one file
+          }}
           style={{ margin: '10px 0', fontSize: 12.5, color: 'var(--text-secondary)' }}
         />
 
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 28, fontSize: 12.5, margin: '0 0 10px', cursor: 'pointer' }}>
+          <input type="checkbox" style={{ width: 16, height: 16, flexShrink: 0 }} checked={isSentinel1} disabled={busy || !fileName} onChange={e => setIsSentinel1(e.target.checked)} />
+          This is a Sentinel-1 radar image, not a photo, map or other picture
+        </label>
+
+        <label htmlFor="image-taken-at" style={{ display: 'block', fontSize: 12.5, fontWeight: 600 }}>Image taken at (UTC)</label>
+        <input
+          ref={timeRef}
+          id="image-taken-at"
+          type="datetime-local"
+          aria-describedby="image-taken-at-help"
+          min="1978-01-01T00:00"
+          max={new Date().toISOString().slice(0, 16)}
+          disabled={busy}
+          style={{ margin: '4px 0', fontSize: 12.5 }}
+        />
+        <p id="image-taken-at-help" style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 10px' }}>
+          Leave this empty if the file still has its original Sentinel-1 name, which holds the time. If the time
+          is unknown, you get no weather, drift or age.
+        </p>
+
+        <label htmlFor="channel-order" style={{ display: 'block', fontSize: 12.5, fontWeight: 600 }}>Channel order (two-channel files)</label>
+        <select
+          ref={orderRef}
+          id="channel-order"
+          aria-describedby="channel-order-help"
+          disabled={busy}
+          style={{ margin: '4px 0', fontSize: 12.5 }}
+        >
+          <option value="">Read it from the file</option>
+          <option value="VV,VH">VV first, then VH</option>
+          <option value="VH,VV">VH first, then VV</option>
+        </select>
+        <p id="channel-order-help" style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 10px' }}>
+          If the file does not name its channels, choose the order here. Only choose it if you know it: with the wrong
+          order, a real spill can be missed.
+        </p>
+
         <div style={{ margin: '10px 0 14px', padding: '10px 12px', background: 'var(--bg-inset)', borderRadius: 6, border: '1px solid var(--border-hairline)' }}>
           <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            Or analyze a bundled benchmark SAR scene:
+            Or analyze a bundled sample SAR scene:
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
             <button
@@ -68,14 +116,18 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
                 if (submittingRef.current) return
                 submittingRef.current = true
                 setBusy(true)
-                onSubmit(null, { detector, centerLat, centerLon, sampleName: 'demo_oil_scene_03.tif' })
+                onSubmit(null, {
+                  detector,
+                  sampleName: 'demo_oil_scene_03.tif',
+                  allowFallback: detector === 'ml' ? false : undefined,
+                })
                   .finally(() => {
                     submittingRef.current = false
                     setBusy(false)
                   })
               }}
             >
-              🛢️ Oil Spill (Zenodo SAR)
+              Oil Spill (Zenodo SAR · Real)
             </button>
             <button
               type="button"
@@ -86,14 +138,18 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
                 if (submittingRef.current) return
                 submittingRef.current = true
                 setBusy(true)
-                onSubmit(null, { detector, centerLat, centerLon, sampleName: 'demo_oil_scene_01.tif' })
+                onSubmit(null, {
+                  detector,
+                  sampleName: 'demo_oil_scene_01.tif',
+                  allowFallback: detector === 'ml' ? false : undefined,
+                })
                   .finally(() => {
                     submittingRef.current = false
                     setBusy(false)
                   })
               }}
             >
-              🛢️ Oil Benchmark Scene
+              Oil Scene (Synthetic)
             </button>
             <button
               type="button"
@@ -104,14 +160,18 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
                 if (submittingRef.current) return
                 submittingRef.current = true
                 setBusy(true)
-                onSubmit(null, { detector, centerLat, centerLon, sampleName: 'demo_lookalike_scene_01.tif' })
+                onSubmit(null, {
+                  detector,
+                  sampleName: 'demo_lookalike_scene_01.tif',
+                  allowFallback: detector === 'ml' ? false : undefined,
+                })
                   .finally(() => {
                     submittingRef.current = false
                     setBusy(false)
                   })
               }}
             >
-              🌊 Lookalike Anomaly
+              Lookalike (Synthetic)
             </button>
             <button
               type="button"
@@ -122,14 +182,18 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
                 if (submittingRef.current) return
                 submittingRef.current = true
                 setBusy(true)
-                onSubmit(null, { detector, centerLat, centerLon, sampleName: 'demo_no_oil_scene_01.tif' })
+                onSubmit(null, {
+                  detector,
+                  sampleName: 'demo_no_oil_scene_01.tif',
+                  allowFallback: detector === 'ml' ? false : undefined,
+                })
                   .finally(() => {
                     submittingRef.current = false
                     setBusy(false)
                   })
               }}
             >
-              ✅ Clean Sea (No Oil)
+              Clean Water (No-Oil · Synthetic)
             </button>
           </div>
         </div>
@@ -164,42 +228,11 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
           </p>
         )}
 
-        <div style={{ display: 'flex', gap: 10, fontSize: 12.5, marginBottom: 4 }}>
-          <label style={{ flex: 1 }}>
-            Center lat
-            <input
-              type="number"
-              step="0.01"
-              value={centerLat}
-              disabled={busy}
-              onChange={e => {
-                const val = e.target.value === '' ? '' : parseFloat(e.target.value)
-                setCenterLat(val)
-              }}
-              style={{ width: '100%', marginTop: 4 }}
-            />
-          </label>
-          <label style={{ flex: 1 }}>
-            Center lon
-            <input
-              type="number"
-              step="0.01"
-              value={centerLon}
-              disabled={busy}
-              onChange={e => {
-                const val = e.target.value === '' ? '' : parseFloat(e.target.value)
-                setCenterLon(val)
-              }}
-              style={{ width: '100%', marginTop: 4 }}
-            />
-          </label>
-        </div>
-
         <div style={{ display: 'flex', gap: 10, marginTop: 16, justifyContent: 'flex-end' }}>
           <button className="btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
           <button
             className="btn-run-demo"
-            disabled={!fileName || busy}
+            disabled={!fileName || !isSentinel1 || busy}
             onClick={async () => {
               // Synchronous re-entrancy guard (see submittingRef comment
               // above): reject a second call outright, before doing
@@ -207,12 +240,16 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
               // attribute which can lag one render behind a fast repeat
               // click.
               if (submittingRef.current) return
+              if (!timeRef.current.reportValidity()) return // half-filled reads as empty, so the time would be lost
               submittingRef.current = true
               setBusy(true)
               try {
-                const safeLat = centerLat !== '' && Number.isFinite(parseFloat(centerLat)) ? parseFloat(centerLat) : 19.05
-                const safeLon = centerLon !== '' && Number.isFinite(parseFloat(centerLon)) ? parseFloat(centerLon) : 71.20
-                await onSubmit(fileRef.current.files[0], { detector, centerLat: safeLat, centerLon: safeLon })
+                await onSubmit(fileRef.current.files[0], {
+                  detector,
+                  observedTime: timeRef.current.value || undefined,
+                  channelOrder: orderRef.current.value || undefined,
+                  allowFallback: detector === 'ml' ? false : undefined,
+                })
               } finally {
                 // The modal is typically closed by the parent (via onClose,
                 // triggered from onSubmit's own success/failure handling)

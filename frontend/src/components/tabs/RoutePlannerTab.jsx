@@ -5,6 +5,8 @@ import 'leaflet/dist/leaflet.css'
 import './RoutePlannerTab.css'
 import FuelIndicationMeter from '../FuelIndicationMeter'
 import api from '../../api'
+import { navigationHazardBasis, HAZARD_DEMO, HAZARD_PRECAUTIONARY } from '../../lib/navigationHazard'
+import { isLocationUnknown } from '../../lib/location'
 
 const TILE_PROVIDERS = [
   {
@@ -123,16 +125,22 @@ export default function RoutePlannerTab({ investigation }) {
     return () => { mounted = false }
   }, [investigation?.id])
 
-  // If active investigation has a detected slick geometry, inject it cleanly
+  // If the active investigation has a slick geometry that qualifies as a
+  // navigation hazard, inject it cleanly. Lookalike / no-oil / unknown scenes
+  // are never drawn as oil (same allow-list as the backend).
   const effectiveSpillZones = useMemo(() => {
     const list = [...spillZones]
     const geo = investigation?.satellite?.geometry
-    if (geo?.polygon_latlon && geo.polygon_latlon.length >= 3) {
+    const hazardBasis = navigationHazardBasis(investigation)
+    if (hazardBasis && geo?.polygon_latlon && geo.polygon_latlon.length >= 3) {
       const id = `inv_${investigation.id}`
       if (!list.some(sz => sz.id === id)) {
         list.unshift({
           id,
-          name: `Active SAR Slick (${investigation.id.slice(0, 8)})`,
+          name: hazardBasis === HAZARD_DEMO
+            ? `Demo slick, not real (${investigation.id.slice(0, 8)})`
+            : `Active SAR Slick (${investigation.id.slice(0, 8)})${hazardBasis === HAZARD_PRECAUTIONARY ? ' - precautionary, oil not confirmed' : ''}`,
+          hazard_basis: hazardBasis,
           polygon_latlon: geo.polygon_latlon,
           buffer_nm: spillBufferNm,
           centroid_lat: geo.centroid_lat,
@@ -243,7 +251,7 @@ export default function RoutePlannerTab({ investigation }) {
       <div className="route-planner-banner">
         <div className="banner-title-group">
           <span className="banner-eyebrow">MARITIME NAVIGATION & EMISSION CONTROL</span>
-          <h2>Spill-Aware Route Optimization & Fuel Intelligence</h2>
+          <h1 className="page-title">Spill-Aware Route Optimization & Fuel Intelligence</h1>
           <p>
             Dynamic shortest-path maritime navigation avoiding detected Sentinel-1 SAR oil slick zones
             with hydrodynamic Specific Fuel Oil Consumption (SFOC) physics and SOLAS advisory compliance.
@@ -254,6 +262,12 @@ export default function RoutePlannerTab({ investigation }) {
           <span className="badge badge--advisory">SOLAS CH. V ADVISORY</span>
         </div>
       </div>
+
+      {isLocationUnknown(investigation) && (
+        <p role="status" style={{ color: 'var(--signal-amber)', fontSize: 13 }}>
+          The slick in the current investigation is not on this map and routes do not avoid it: its location is unknown.
+        </p>
+      )}
 
       {/* Main Two-Column Layout */}
       <div className="route-planner-grid">
@@ -312,6 +326,8 @@ export default function RoutePlannerTab({ investigation }) {
               {/* Origin Marker */}
               <Marker
                 position={originCoord}
+                alt={`Departure port: ${originName}`}
+                title={`Departure point: ${originName}`}
                 icon={createPinIcon('#3fd8c4', `ORIGIN: ${originName}`)}
               >
                 <Popup>
@@ -323,6 +339,8 @@ export default function RoutePlannerTab({ investigation }) {
               {/* Destination Marker */}
               <Marker
                 position={destCoord}
+                alt={`Destination port: ${destName}`}
+                title={`Destination point: ${destName}`}
                 icon={createPinIcon('#2ecc71', `DEST: ${destName}`)}
               >
                 <Popup>
@@ -413,12 +431,13 @@ export default function RoutePlannerTab({ investigation }) {
         <div className="controls-panel">
           {/* Passage Planning Parameters Form */}
           <div className="planning-form-card">
-            <h3 className="section-title">Voyage & Vessel Parameters</h3>
+            <h2 className="section-title">Voyage & Vessel Parameters</h2>
 
             <div className="form-row form-row--ports">
               <div className="form-group">
-                <label>Origin Port / Waypoint</label>
+                <label htmlFor="route-origin-port">Origin Port / Waypoint</label>
                 <select
+                  id="route-origin-port"
                   value={originPortId}
                   onChange={(e) => handleOriginSelect(e.target.value)}
                 >
@@ -433,8 +452,9 @@ export default function RoutePlannerTab({ investigation }) {
               </div>
 
               <div className="form-group">
-                <label>Destination Port / Waypoint</label>
+                <label htmlFor="route-dest-port">Destination Port / Waypoint</label>
                 <select
+                  id="route-dest-port"
                   value={destPortId}
                   onChange={(e) => handleDestSelect(e.target.value)}
                 >
@@ -451,8 +471,9 @@ export default function RoutePlannerTab({ investigation }) {
 
             <div className="form-row form-row--vessel">
               <div className="form-group">
-                <label>Vessel Category</label>
+                <label htmlFor="route-vessel-category">Vessel Category</label>
                 <select
+                  id="route-vessel-category"
                   value={vesselType}
                   onChange={(e) => setVesselType(e.target.value)}
                 >
@@ -465,21 +486,23 @@ export default function RoutePlannerTab({ investigation }) {
               </div>
 
               <div className="form-group">
-                <label>Speed (Knots)</label>
+                <label htmlFor="route-speed-knots">Speed (Knots)</label>
                 <input
+                  id="route-speed-knots"
                   type="number"
                   step="0.5"
                   min="2"
                   max="35"
-                  placeholder={selectedVessel ? `${selectedVessel.service_speed_knots} kt (Default)` : '14.5'}
+                  placeholder={selectedVessel ? `${selectedVessel.service_speed_knots} kt` : '14.5'}
                   value={customSpeed}
                   onChange={(e) => setCustomSpeed(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label>Fuel on Board (MT)</label>
+                <label htmlFor="route-fuel-mt">Fuel on Board (MT)</label>
                 <input
+                  id="route-fuel-mt"
                   type="number"
                   step="10"
                   min="1"
@@ -493,10 +516,11 @@ export default function RoutePlannerTab({ investigation }) {
             <div className="form-row form-row--sliders">
               <div className="form-group">
                 <div className="slider-label-row">
-                  <label>Environmental Safety Buffer</label>
+                  <label htmlFor="route-spill-buffer">Environmental Safety Buffer</label>
                   <span className="mono bold">{spillBufferNm} NM</span>
                 </div>
                 <input
+                  id="route-spill-buffer"
                   type="range"
                   min="0.5"
                   max="10.0"
@@ -507,8 +531,9 @@ export default function RoutePlannerTab({ investigation }) {
               </div>
 
               <div className="form-group form-group--toggle">
-                <label className="checkbox-label">
+                <label className="checkbox-label" htmlFor="route-avoid-spills">
                   <input
+                    id="route-avoid-spills"
                     type="checkbox"
                     checked={avoidSpills}
                     onChange={(e) => setAvoidSpills(e.target.checked)}
@@ -534,7 +559,7 @@ export default function RoutePlannerTab({ investigation }) {
           {/* Side-by-Side Comparison Card */}
           {routePlan && (
             <div className="route-comparison-card">
-              <h3 className="section-title">Voyage Trade-Off & Safety Comparison</h3>
+              <h2 className="section-title">Voyage Trade-Off & Safety Comparison</h2>
 
               {routePlan.recommended_route_type === 'baseline_safe' && (
                 <div className="route-recommendation-banner route-recommendation-banner--safe">

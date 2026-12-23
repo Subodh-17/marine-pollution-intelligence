@@ -74,27 +74,46 @@ Production inference runs via **ONNX Runtime CPU** (`CPUExecutionProvider`) with
 - **Spill Segmenter:** `backend/data/ml_checkpoints/spill_unet_real_best.onnx` (4-level SpillUNet with skip connections, epoch 18).
 - **Preprocessing:** `sar_percentile_1_99_minmax_v1` (1st to 99th percentile backscatter normalization).
 
-### Independent Evaluation on Held-Out Test Set (450 Zenodo Test Scenes)
-The models were evaluated against the published, held-out test split (Part III) of the Zenodo Sentinel-1 SAR Oil Spill Dataset (150 Oil, 150 Lookalike, 150 No-Oil scenes):
+### Accuracy on the 450 Held-Out Zenodo Test Scenes
+Measured on the published test split (Part III) of the Zenodo Sentinel-1 SAR Oil Spill Dataset (150 Oil, 150 Lookalike, 150 No-Oil scenes).
+
+**What users get: the whole app** (default detector setting):
+
+| Question | Result |
+| :--- | :--- |
+| How often is the verdict right (Oil / No-Oil / Lookalike)? | **75.6%** (340 of 450); **81.3%** of the 418 images it accepted |
+| When it says "Oil", how often is it oil? | **91.6%** (131 of 143) |
+| How many oil scenes does it recognise? | **87.3%** (131 of 150) |
+| How many scenes without oil does it call "Oil"? | **4.0%** (12 of 300) |
+| How much of the oil area does it outline? | **42.4%** of all oil pixels; 75.6% where the slick covers 1 to 11% of the image, but only 30.3% where it covers more |
+
+Please read these with their limits:
+- They were measured on 2026-12-23 at revision `c3cc66f`. The app refuses images that are more than half no-data; 32 of the 450 are, and they count as wrong unless stated otherwise.
+- The same scenes were looked at during development, so this is **not independent validation**. No independent dataset has been available. The analysis size was chosen on the validation scenes only.
+- A third of the test scenes contain oil. Real sea images contain far less, so a larger share of "Oil" results will be false alarms.
+- Source: `backend/data/ml_checkpoints/full_pipeline_evaluation.json`.
+
+**The models on their own** (each fed its training-size input, without the app around it) score higher. Do not quote these as the accuracy of the app:
 
 | Model / Detector | Task | Evaluation Metric | Measured Value | Sample Size | Dataset Provenance |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **SceneClassifierV2** | Scene Classification | Overall Accuracy | **78.44%** | 450 scenes | Zenodo Part III Test Split |
-| **SceneClassifierV2** | Scene Classification | Macro Precision / Recall / F1 | **80.3% / 78.4% / 77.8%** | 450 scenes | Zenodo Part III Test Split |
-| **SceneClassifierV2** | Oil Scene Detection | Oil Precision / Recall / F1 | **95.6% / 86.7% / 90.9%** | 150 oil scenes | Zenodo Part III Test Split |
-| **SceneClassifierV2** | False Alarm Control | False Positive Rate on Non-Oil | **2.0%** (6/300) | 300 non-oil scenes | Zenodo Part III Test Split |
+| **SceneClassifierV2** | Scene Classification | Overall Accuracy | **79.33%** | 450 scenes | Zenodo Part III Test Split |
+| **SceneClassifierV2** | Scene Classification | Macro Precision / Recall / F1 | **81.1% / 79.3% / 78.8%** | 450 scenes | Zenodo Part III Test Split |
+| **SceneClassifierV2** | Oil Scene Detection | Oil Precision / Recall / F1 | **96.3% / 86.7% / 91.2%** | 150 oil scenes | Zenodo Part III Test Split |
+| **SceneClassifierV2** | False Alarm Control | False Positive Rate on Non-Oil | **1.7%** (5/300) | 300 non-oil scenes | Zenodo Part III Test Split |
 | **SpillUNet (Real)** | Slick Segmentation | Macro Oil-Scene Precision / Recall | **93.22% / 68.86%** | 150 oil scenes | Zenodo Part III Test Split |
 | **SpillUNet (Real)** | Slick Segmentation | Macro F1 (Dice) / Mean IoU | **73.82% / 63.24%** | 150 oil scenes | Zenodo Part III Test Split |
 | **SpillUNet (Real)** | Slick Segmentation | Pixel-Pooled IoU / Dice | **35.77% / 52.69%** | 29.5M pixels | Zenodo Part III Test Split |
+| **Classical SAR** | Scene Classification (single-band images and fallback) | Accuracy / Oil Precision | **45.1% / 51.3%** (guessing would give 33.3%) | 450 scenes | Zenodo Part III Test Split |
 | **Classical SAR** | Dark-Spot Detection | Synthetic Benchmark IoU / F1 | **99.39% / 99.69%** | 2 oil scenes | Bundled Benchmark Samples |
 
 > [!IMPORTANT]
-> **Scientific Clarity on Confidence vs Accuracy:**
-> A headline score of 94.2% on an individual slick is an **uncalibrated model softmax probability** for that single scene, **not** a calibrated statistical probability and **not** overall system accuracy. In the UI and API, model probabilities are explicitly distinguished from heuristic scores.
+> **A model score is not the chance of being right.**
+> On the held-out scenes, the app was right 111 of the 114 times it said "Oil" with a score of 90% or more (97%), but only 89 of the 106 times it said "No-Oil" that strongly (84%). The app shows the matching figure next to each result. The score also changes with image size. The API value `calibrated_probability` only means the score was temperature-scaled on validation scenes.
 
 ### Known Scientific Limitations
-1. **Quartile Q4 Under-Segmentation:** On very large slicks covering >11% of the scene frame (Q4 quartile), mean recall is ~33.5% with predicted area capturing ~26% of true spill extent due to receptive field limits. High precision (~99%) confirms the model under-segments rather than hallucinates.
-2. **Dual-Polarization Requirement:** The deep learning model strictly requires dual-polarization (VV+VH) inputs. Single-band rasters are routed to classical heuristics and are never converted into fake dual-pol data.
+1. **Quartile Q4 Under-Segmentation:** On very large slicks covering >11% of the scene frame (Q4 quartile), the segmenter alone has a mean recall of ~33.5% and captures ~26% of the true spill extent due to receptive field limits; through the whole app about 30% of the oil pixels in such scenes were outlined. High precision (~99%) confirms the model under-segments rather than hallucinates.
+2. **Dual-Polarization Requirement:** The deep learning model strictly requires dual-polarization (VV+VH) inputs. The two channels can be in either order: the app reads their names from the file, asks for the order when there are none, and refuses the file rather than guess. Single-band rasters are routed to classical heuristics and are never converted into fake dual-pol data.
 
 ---
 

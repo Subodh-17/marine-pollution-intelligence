@@ -58,8 +58,10 @@ shared filesystem, no server-side rendering, no WebSocket dependency.
 | Setting | Value |
 |---|---|
 | Root directory | `backend` |
-| Build command | `pip install -r requirements.txt` (add `-r requirements-postgres.txt` too if using `DATABASE_URL`). **Do not add `-r requirements-ml.txt`** - that installs PyTorch, which production does not need and Render Free cannot fit; ML inference runs on ONNX Runtime CPU from the base requirements - see §5 |
-| Start command | `uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
+| Python runtime | `3.11` (`PYTHON_VERSION=3.11.11` in `render.yaml`, matching `.github/workflows/ci.yml`) |
+| Build command | `pip install -r requirements.txt -r requirements-postgres.txt` (`requirements-dev.txt` separates `pytest` for dev/CI only). **Do not add `-r requirements-ml.txt`** - that installs PyTorch, which production does not need and Render Free cannot fit; ML inference runs on ONNX Runtime CPU from the base requirements - see §5 |
+| Start command | `uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1` (**single-worker / single-instance only** while using SQLite; see §2 durability notes below) |
+| Persistent disk (SQLite interim) | Mount `/var/data` (`2 GB`, `render.yaml` `disk:`) with `DATABASE_PATH=/var/data/app.db`, `ARTIFACTS_DIR=/var/data/artifacts`, `DATABASE_MANDATORY=true` |
 | Health check path | `/health` |
 
 `$PORT` is injected by Render (and most PaaS providers) at runtime - do
@@ -75,26 +77,135 @@ for a working deployment:
 
 | Variable | Example / recommended production value | Why |
 |---|---|---|
-| `APP_ENV` | `production` | Informational (`GET /health`'s `env` field); does not itself change behavior. |
-| `CORS_ALLOWED_ORIGINS` | `https://your-frontend.vercel.app` | **Do not leave this as `*` in production** - see §4. Comma-separate multiple origins (e.g. a Vercel preview-deployment domain too). |
+| `APP_ENV` | `production` | Enforces fail-fast auth checks (`AUTH_ENABLED=true`, real `AUTH_SECRET_KEY`), disables demo-user auto-seeding, disables public self-registration by default, and strips `localhost` from CORS allowlists. |
+| `PYTHON_VERSION` | `3.11.11` | Matches tested CI Python 3.11 toolchain. |
+| `CORS_ALLOWED_ORIGINS` | `https://marine-pollution-intelligence-sih.vercel.app` | **Never include `*` or `localhost`/`127.0.0.1` in production** - see §4. Comma-separate explicit HTTPS origins only. |
 | `DATABASE_ENABLED` | `true` | Keeps investigations across restarts/redeploys. |
-| `DATABASE_URL` | `postgresql://user:pass@host:5432/dbname` | Only if using Postgres (§3). Omit entirely to fall back to a SQLite file on Render's own disk - see the caveat below. |
-| `AUTH_ENABLED` | `false` for a public demo, `true` if you want the login gate | See §6. |
-| `AUTH_SECRET_KEY` | a real random secret, generated once | **Required** if `AUTH_ENABLED=true` - see §6 for how to generate one. Never commit this; set it only in Render's dashboard. |
+| `DATABASE_MANDATORY` | `true` (in `render.yaml`) | Refuses silent ephemeral in-memory fallback in production if the DB volume is missing/unhealthy. |
+| `DATABASE_PATH` | `/var/data/app.db` | Points SQLite at the Render persistent disk mount (`/var/data`), surviving redeploys. |
+| `ARTIFACTS_DIR` | `/var/data/artifacts` | Stores decoupled PNG artifacts & lease state on the same local durable disk as SQLite. |
+| `DATABASE_URL` | `postgresql://user:pass@host:5432/dbname` | Only if using separately validated PostgreSQL (§3) instead of single-instance SQLite on `/var/data`. |
+| `AUTH_ENABLED` | `true` (default in `APP_ENV=production`) | Fails closed on private API, investigation, upload, imagery, and report routes. |
+| `AUTH_SECRET_KEY` | Platform secret (`sync: false` in `render.yaml`) | **Mandatory** when `AUTH_ENABLED=true` in production; startup fails fast (`RuntimeError`) if missing, too short (<16 chars), or equal to the insecure default. |
+| `AUTH_ALLOW_REGISTRATION` | `false` (default in `APP_ENV=production`) | Disables unapproved self-registration in production. |
 | `MAX_UPLOAD_SIZE_MB` | `50` (default) or lower for a memory-constrained instance | See §7. |
 
 Everything else in `.env.example` has a working default and does not need
 to be set for a basic deployment.
 
-**SQLite-on-Render caveat:** Render's free/starter web service plans use
-an **ephemeral filesystem** - anything written to disk (including a
-SQLite file at the default `DATABASE_PATH`) is wiped on every redeploy
-and on some restarts. If you don't set `DATABASE_URL`, the app will still
-run correctly (investigations just won't survive a redeploy - the
-in-memory store, and thus the live demo, is completely unaffected either
-way). For persistence across redeploys, either set `DATABASE_URL` (§3) or
-attach a [Render persistent disk](https://render.com/docs/disks) and
-point `DATABASE_PATH` at a path inside it.
+**Production durability, SQLite single-instance constraint, bootstrap, off-instance backup, proxy trust, migration, and rollback:**
+- **Persistent disk & off-instance backup blocker:** `render.yaml` attaches a Render persistent disk mounted at `/var/data` (`DATABASE_PATH=/var/data/app.db`, `ARTIFACTS_DIR=/var/data/artifacts`, `DATABASE_MANDATORY=true`). Render persistent disks do NOT support horizontal autoscaling (>1 instance) and a single attached disk does NOT protect against host/volume loss. **No external off-instance backup bucket/target is preconfigured in `render.yaml`**, so production off-instance backups remain **blocked/unconfigured** until an operator wires an off-instance destination (object storage + `/var/data/artifacts` sync).
+- **Single-worker / single-instance rule:** Keep `--workers 1` and instance count `= 1` when running SQLite, local artifact file locks, and process-local login throttling (`render.yaml` sets `--workers 1`). Never mount `/var/data` over multi-host NFS/SMB.
+- **Trusted proxy headers (fail closed by default):** `render.yaml` sets `TRUST_PROXY_HEADERS=false`. Only enable `TRUST_PROXY_HEADERS=true` together with an explicit `TRUSTED_PROXY_IPS` CIDR/IP allowlist verified for your Render/CDN edge and matching `TRUSTED_PROXY_HOPS`; an empty `TRUSTED_PROXY_IPS` fails closed and ignores forwarded headers.
+- **First-time SQLite bootstrap (operator shell only):** Normal `APP_ENV=production` startup **never** creates a missing mandatory database even if `DATABASE_CREATE_IF_MISSING` lingers in the environment. On first deployment with an empty `/var/data` mount, open a one-off Render shell and run:
+  `python -m app.persistence.bootstrap --confirm-path /var/data/app.db`
+  This atomically creates `/var/data/app.db`, writes `/var/data/.app.db.bootstrap.json` plus internal `persistence_meta['bootstrap_state']`, and fails closed if run against an already-marked wiped disk or mismatched path.
+- **Consistent backups, local staging vs off-instance durable backup & restore drill:** Use `python -m app.persistence.backup --dest <OFF_INSTANCE_DIR> --keep 7` (uses `sqlite3.Connection.backup()`, runs `PRAGMA integrity_check`, promotes atomically, and prunes old snapshots only after the new backup verifies). Writing backups onto the same disk/filesystem is **local staging only** and is refused by default unless `--allow-local-staging` is passed while staging before upload to external object storage (paired with `/var/data/artifacts`). Before upgrades or during periodic restore drills: verify restored copies with `PRAGMA integrity_check`, restore both database + matching `/var/data/artifacts` tree to a clean directory, and validate with `python -m app.persistence.bootstrap --confirm-path /var/data/app.db --adopt-existing` + `python -m app.persistence.audit --deep`.
+- **Restart / rollback:** On redeploy/restart, `init_db()` validates schema + indexes + bootstrap metadata and `recover_interrupted_jobs()` reconciles any incomplete operations against committed investigations without losing completed results.
+- **PostgreSQL option:** Kept as a separately validated migration target via `DATABASE_URL` + `requirements-postgres.txt` (do NOT add placeholder Postgres URLs to `render.yaml`; see `N6` note below regarding artifact retention under Postgres).
+- **Legacy `anonymous` ownership release blocker:** Existing investigations created while `AUTH_ENABLED=false` carry `owner='anonymous'` and are intentionally blocked (`404`) once `AUTH_ENABLED=true` (`app/auth.py::check_ownership`). Do NOT enable production auth over pre-existing legacy rows without an approved operator ownership-assignment migration plan.
+
+**SAR Imagery Artifacts on Render (`CP-01` / `CP-01.1`):** When `DATABASE_URL`
+(PostgreSQL) is configured **without** an explicit durable `ARTIFACTS_DIR`
+(note: the included `render.yaml` attaches no persistent disk), decoupling to
+container-local disk is automatically disabled (`EPHEMERAL_INLINE_FALLBACK`) so
+persisted Postgres investigations retain inline PNG imagery across Render
+redeploys rather than hitting dangling 404s. Only set `ARTIFACTS_DIR` alongside
+`DATABASE_URL` when pointing at a mounted durable volume (or a future external
+object-storage phase).
+
+**Artifact Lease & Owner-Liveness Lock Scope (`CP-01.6C` / `CP-01.6D` / `CP-01.6E`):** The artifact
+store uses same-host local OS file locks (`<ARTIFACTS_DIR>/.retention.lock`, `.leases.lock`, and
+per-lease `.leases/<lease_id>.owner.lock` via `msvcrt.locking` on Windows and `fcntl.flock`
+plus fork-safe child fd cleanup via `os.register_at_fork` on POSIX) to protect in-flight and
+suspended lease owners across local worker processes. Multi-host nodes or network filesystems
+(NFS/SMB) are **not** supported by file locking and are not claimed safe. During upgrades, all
+worker processes sharing `ARTIFACTS_DIR` must be restarted together so every process runs a
+compatible owner-liveness locking and `persistence_meta` write-sequence protocol. Mixed-version
+rolling deployments where older workers commit without incrementing `persistence_meta['write_seq']`
+must not overlap with pruning: whenever `persistence_meta` is missing, `get_persisted_db_write_seq()`
+reports an explicit unavailable/degraded state `(None, False)` rather than a healthy `0`, and
+`prune_artifacts()` defers deletion safely until explicit writable schema initialization runs and all
+active workers support compatible sequence tracking. While an active owner process stays alive (even if
+paused longer than TTL), its owner-liveness lock keeps committed/in-flight blobs protected;
+`expires_at` governs abandoned cleanup after owner exit/crash and fail-closed `renew`/`extend`
+expiry checks (`renew` preserves any higher existing expiry floor monotonically). Unowned
+`.owner.lock` orphan cleanup unlinks a lock file only after an authoritative OS lock acquisition
+succeeds (`OWNER_STATE_FREE`).
+
+* **`OWNER_STATE_UNKNOWN` & `OWNER_STATE_MISSING` Semantics:** Permission errors (`EACCES`),
+  unexpected I/O failures, non-regular/corrupt lock files (`OWNER_STATE_UNKNOWN`), **and** a missing
+  `<lease_id>.owner.lock` while `<lease_id>.json` still exists (`OWNER_STATE_MISSING`) all **fail
+  closed**: both the lease JSON and referenced images remain protected, `owner_lock_probe_errors`
+  increments, and cleanup reports `DEGRADED_CLEANUP_ERRORS` rather than deleting potentially live
+  data. PID fields are never trusted alone for liveness because OS PIDs can be recycled.
+* **Windows vs. POSIX Filesystem Differences:** On Windows, Python opens `.owner.lock` without
+  `FILE_SHARE_DELETE`, so external deletion fails while held (`WinError 32`), and `msvcrt.locking`
+  contention raises CRT `PermissionError(13)` (`winerror=None`). On POSIX, another process can
+  unlink `<lease_id>.owner.lock` while the live owner still holds its open fd + `fcntl.flock` on
+  the unlinked inode — hence why `OWNER_STATE_MISSING` fails closed and requires explicit operator
+  confirmation once the owner is known dead.
+
+**Required Writer Ordering Protocol (`N5`):** Any code path introducing or updating
+`imagery_artifacts` references MUST follow the 4-step order (never relying on filesystem
+timestamps alone):
+1. Acquire or extend an in-flight lease (`acquire_artifact_lease()` / `extend_artifact_lease()`).
+2. Store verified PNG blobs via `store_png_bytes()` — or for already-decoupled refs inside
+   `db.save_investigation()`, verify every existing SHA-256 digest and on-disk PNG content under
+   the active lease (`verify_existing=True`).
+3. Persist and commit the database reference (`investigations.data_json`), aborting cleanly
+   without committing if referenced blobs are unavailable or corrupt.
+4. Release the lease strictly after DB commit/rollback (`release_artifact_lease()`), removing
+   `<lease_id>.json` before closing/unlinking `<lease_id>.owner.lock`. Post-`COMMIT` housekeeping
+   failures log/warn without rolling back committed data.
+
+**Long-Lived Owner Pin Observability, Rate Limiting & Recovery (`N4`):** The store deliberately
+**never** auto-unlocks or force-expires a live owner's OS lock on age alone — data safety takes
+precedence over disk retention caps while an owner process remains alive. Expired-but-live
+pins past `ARTIFACT_LONG_LIVED_LEASE_WARNING_SECONDS` (default `1800` s) increment
+`long_lived_owner_pins`, update `max_expired_live_pin_seconds`, and appear in operator diagnostics.
+To avoid log floods on repeated `/ready` or prune scans, `artifact_long_lived_owner_lease_pin`
+log warnings are rate-limited per lease (300 s cooldown) and re-emit immediately when a higher
+escalation threshold (`2^k` multiples) or tightened config threshold is crossed, resetting on
+lease release/cleanup.
+
+**Public `/ready` vs. Authenticated Operator Diagnostics:** Public `GET /ready` never exposes
+lease IDs, worker PIDs, filesystem paths, `offending_lease_file`, or raw warning text (with
+`AUTH_ENABLED=true` or `false`); it surfaces only generic static status/warning indicators
+(marking `"status": "not_ready"` when `DATABASE_MANDATORY=true` and persistence is unavailable).
+Full operator diagnostics (lease filenames, internal warnings, `warnings` details) require
+authenticated `GET /api/artifacts/audit`.
+
+**Explicit Cleanup & Missing-Lock / Missing-Image Recovery (`CP-01.6E`):**
+> **Important:** `python -m app.persistence.audit --deep` is **strictly read-only** — it verifies
+> integrity and reports warnings, and **never** removes leases, `.owner.lock` files, or PNG blobs.
+1. Inspect operator diagnostics via `GET /api/artifacts/audit` (or `python -m app.persistence.audit --deep`)
+   and inspect `.leases/<pid>-<uuid>.json` (`"pid"` field) to determine the owning worker PID.
+2. Verify via OS tools (`ps`/`top` or Task Manager) whether the worker PID is still active. If a
+   worker is genuinely wedged/deadlocked, terminate it so the OS releases `.owner.lock`.
+3. Run explicit pruning/cleanup **only** via `prune_artifacts()` or:
+   `python -m app.persistence.audit --prune`
+4. If an abandoned `<lease_id>.json` is stuck in `OWNER_STATE_MISSING` (for example after an
+   external unlink on POSIX) and you have **verified the owning process is dead**, run explicit
+   recovery:
+   `python -m app.persistence.audit --recover-lease <lease_id> --confirm-owner-dead`
+   (refuses while the OS lock is live or UNKNOWN), then re-run `python -m app.persistence.audit --prune --deep`.
+5. If missing committed imagery (`missing_referenced_count > 0`) is reported, restore blobs from backup
+   or re-ingest/re-save from verified inline source bytes (`save_investigation()` refuses committing
+   references to missing/corrupt blobs).
+
+**PostgreSQL Artifact Retention Limitations (`N6`):** PostgreSQL multi-worker artifact
+decoupling (`DATABASE_URL` + shared durable `ARTIFACTS_DIR`) is **not** claimed production-ready.
+The current `_db_change_signature()` fallback queries
+`SELECT COUNT(*), MAX(created_at), SUM(LENGTH(data_json)) FROM investigations`:
+1. **Same-length update blind spot:** A concurrent update across worker processes that swaps
+   equal-length SHA-256 references without changing `COUNT(*)`, `MAX(created_at)`, or total
+   JSON length leaves the signature unchanged (`seq` is process-local).
+2. **Full-table scan under global lock:** Running that aggregate inside Phase 2 holds
+   `.retention.lock`, stalling concurrent `store_png_bytes()` writers.
+Full PostgreSQL multi-worker readiness requires an indexed 1-row monotonic transactional
+version-counter table incremented on every `investigations` write, verified with live
+PostgreSQL integration tests.
 
 ### Health & readiness
 
@@ -326,7 +437,19 @@ editing source - set the matching env var and it's tried first:
 All four are unset by default, which reproduces the exact original
 `*_real_promoted*` / `*_real_best.onnx` precedence.
 
-### Large-scene inference (tiling)
+### Image size used for analysis
+
+Both models were trained on whole 20 km scenes reduced to 256 pixels, so
+uploads are reduced to the same level of detail (`ML_TRAINED_SCALE`, default
+`true`): 256 pixels, or 512 for areas wider than about 30 km. Wider than about
+60 km, the result asks for a smaller crop, because slicks can be missed.
+A 1024x1024 scene took 0.5 s instead of 8.4 s with tiling, and a 2048x2048
+scene peaked at 391 MB instead of 478 MB (whole process, development PC).
+
+Set `ML_TRAINED_SCALE=false` to go back to tiling, described next. It was less
+accurate on the validation scenes: 82.0% against 90.6% right verdicts.
+
+### Large-scene inference (tiling, only with `ML_TRAINED_SCALE=false`)
 
 Scenes above the direct-inference budget are tiled rather than refused -
 see `app/ml/tiling.py`.
@@ -348,31 +471,84 @@ the result's `notes` say so explicitly.
 
 ## 6. Authentication in production
 
-Disabled by default (`AUTH_ENABLED=false`) so the demo runs with zero
-configuration. To enable it for a real deployment:
+In `APP_ENV=production`, `AUTH_ENABLED` **defaults to `true`**, `AUTH_ALLOW_REGISTRATION`
+**defaults to `false`**, and demo account auto-seeding is **disabled** (`app/auth.py`).
+Startup fails fast (`RuntimeError`) if `AUTH_SECRET_KEY` is missing, blank, shorter than
+16 characters, or equal to the development placeholder.
+
+### 6.1 Enable authentication securely
 
 1. Generate a real random secret - do not use the `.env.example`
    placeholder value:
    ```bash
    python -c "import secrets; print(secrets.token_urlsafe(32))"
    ```
-2. Set `AUTH_ENABLED=true` and `AUTH_SECRET_KEY=<that value>` on the
-   Render backend. Never commit this value or put it in
-   `VITE_API_BASE_URL`-style frontend env vars (it must never reach the
-   browser).
-3. Leave `AUTH_ALLOW_REGISTRATION` as documented in `.env.example` and
-   change `DEMO_USERNAME`/`DEMO_PASSWORD` away from their defaults if
-   registration is disabled and you're relying on the seeded demo
-   account for the SIH presentation itself.
-4. The existing frontend login flow (see `DEMO_GUIDE.md` and
-   `app/auth.py`) already handles the token-based flow this needs; no
-   frontend code changes are required to turn auth on or off, only the
-   backend environment variables above.
+2. Set `AUTH_ENABLED=true`, `AUTH_ALLOW_REGISTRATION=false`, and
+   `AUTH_SECRET_KEY=<that value>` on the Render backend. Never commit this
+   value or put it in `VITE_API_BASE_URL`-style frontend env vars (it must
+   never reach the browser).
+3. **First-user bootstrap (`M14` — `python -m app.auth_bootstrap`):**
+   Because self-registration and demo auto-seeding are disabled in production,
+   provision the first account once inside an authorized operator shell (e.g.,
+   Render Shell):
+   ```bash
+   python -m app.auth_bootstrap \
+     --username <lowercase_username> \
+     --confirm-production \
+     --expect-backend postgresql
+   ```
+   (Replace `postgresql` with `sqlite` when running on a persistent SQLite disk.
+   For non-interactive piping from a password manager, add `--password-stdin` —
+   there is deliberately no `--password` CLI flag.)
 
-For the SIH demo presentation itself, running with `AUTH_ENABLED=false`
-(the default) is the recommended configuration - one less thing to go
-wrong in front of judges, and it's an intentional, documented "local demo
-mode never requires authentication" design goal of this project.
+   **Prerequisites enforced (fail closed):**
+   - `DATABASE_ENABLED=true` and `--expect-backend` matches the resolved DB backend.
+   - `--confirm-production` is required when `APP_ENV=production` and rejected otherwise.
+   - `AUTH_ENABLED=true`, strong non-default `AUTH_SECRET_KEY` (`>=16` chars), and
+     `AUTH_ALLOW_REGISTRATION=false` in production.
+   - Canonical lowercase ASCII username (`^[a-z][a-z0-9._-]{2,63}$`), rejecting
+     reserved `"anonymous"`.
+   - Password collected only via `getpass.getpass()` (double-confirmed, TTY required)
+     or `--password-stdin`, minimum `16` chars (max `256`), rejecting whitespace-only,
+     single-character repeats, username substrings, and deny-listed defaults.
+   - Pure transactional `INSERT` only (never `UPDATE`/`UPSERT`): refuses non-empty
+     `users` unless `--allow-additional-user` is explicitly passed, checks
+     case-insensitive duplicates, handles PK races safely, and rolls back on error.
+   - Emits secret-free structured audit logs only (never logs passwords, hashes,
+     salts, DSNs, tokens, or `AUTH_SECRET_KEY`).
+
+   **Exit codes:** `0` created, `1` config/input/policy error, `2` `users` table
+   already populated, `3` duplicate username (exact or case-insensitive), `4` DB error.
+4. **Least-privilege role assignment:** The `users` table has no `role` column,
+   and `auth_bootstrap` never modifies environment variables. A newly bootstrapped
+   account receives role `user` by default (sufficient for `/api/auth/me`,
+   `/api/routes/spills`, `/api/command-center`, and `/api/investigations`). Only
+   to allow store-wide deep artifact audits (`GET /api/artifacts/audit`),
+   separately set `AUTH_OPERATOR_USERNAMES=<comma-separated-exact-usernames>` in
+   the server environment.
+5. **Rollback & recovery:**
+   - If the wrong account was created, delete only that exact row inside a
+     PostgreSQL/SQLite transaction (verifying `rowcount == 1`) after explicit
+     operator confirmation.
+   - If a bearer token is suspected leaked (tokens are stateless HMAC-SHA256,
+     default TTL `120` minutes), rotate `AUTH_SECRET_KEY` and restart/redeploy
+     to invalidate all active tokens globally.
+   - No built-in password-reset or MFA flow exists yet; handle resets via a
+     separate operator-approved procedure.
+6. **Offline Artifact Compaction Runbook (`app.persistence.compact_artifacts`):** When migrating
+   legacy inline PNGs out of SQLite `investigations.data_json`, **stop the API server / background workers first**
+   to maintain a clean maintenance window, ensure a pre-compaction backup is created (the default), and verify
+   health afterwards via `python -m app.persistence.audit --deep`. Active compaction also holds an auto-renewed
+   pre-commit lease covering every stored SHA across `COMMIT`.
+7. The frontend (`auth.js`, `useAuthenticatedMedia.js`, `AuthLoginModal.jsx`,
+   `ReportTab.jsx`, `Header.jsx`) automatically prompts via `AuthLoginModal` on HTTP 401,
+   ignores stale 401 responses from older tokens (`F-07`), stores the session token strictly in
+   `sessionStorage` (`mpi_auth_token`, `mpi_auth_username`) + Bearer headers (never URLs or `localStorage`),
+   renders protected SAR images and map overlays via authenticated blob fetches, supports authenticated
+   PDF/CSV report downloads, and provides a header `Sign out` control.
+
+For local development/demo convenience only, explicitly set `APP_ENV=development`
+and `AUTH_ENABLED=false` (never in public production deployments).
 
 ---
 

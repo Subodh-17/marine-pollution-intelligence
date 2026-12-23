@@ -1,4 +1,6 @@
-import { useEffect } from 'react'
+import { useRef } from 'react'
+import { useDialogA11y } from '../lib/useDialogA11y'
+import AisSourceNotice from './AisSourceNotice'
 import './VesselDetailDrawer.css'
 
 function formatTimeSafe(ts) {
@@ -13,12 +15,8 @@ function formatTimeSafe(ts) {
 }
 
 export default function VesselDetailDrawer({ investigation, mmsi, rank, onClose }) {
-  useEffect(() => {
-    if (!mmsi) return undefined
-    const onKeyDown = e => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [mmsi, onClose])
+  const drawerRef = useRef(null)
+  useDialogA11y(drawerRef, onClose)
 
   if (!mmsi) return null
   const c = investigation?.candidates?.find(v => v.mmsi === mmsi)
@@ -27,7 +25,7 @@ export default function VesselDetailDrawer({ investigation, mmsi, rank, onClose 
   return (
     <>
       <div className="drawer-backdrop" onClick={onClose} />
-      <aside className="drawer" role="dialog" aria-modal="true" aria-label={`Vessel detail: ${c.vessel_name || c.mmsi}`}>
+      <aside ref={drawerRef} tabIndex={-1} className="drawer" role="dialog" aria-modal="true" aria-label={`Vessel detail: ${c.vessel_name || c.mmsi}`}>
         <button className="drawer__close" onClick={onClose} aria-label="Close">×</button>
 
         <div className="drawer__header">
@@ -35,6 +33,8 @@ export default function VesselDetailDrawer({ investigation, mmsi, rank, onClose 
           <h2>{c.vessel_name || 'Unnamed vessel'}</h2>
           <div className="mmsi">MMSI {c.mmsi} {c.imo && `· IMO ${c.imo}`} {c.vessel_type && `· ${c.vessel_type}`}</div>
         </div>
+
+        <AisSourceNotice investigation={investigation} />
 
         <div className="drawer__score">
           <span className="big">{c.final_score}</span>

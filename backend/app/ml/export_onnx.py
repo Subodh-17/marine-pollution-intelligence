@@ -219,8 +219,16 @@ def main(argv=None) -> int:
             print(f"WARNING {role}: could not read back opset from {out_name} ({e}); "
                   f"recording the requested opset {OPSET} as a best effort.", file=sys.stderr)
 
+        from app.ml.onnx_engine import _discover_external_data_refs
+        external_shards = {}
+        for ref in _discover_external_data_refs(out_path):
+            ref_path = os.path.join(ckpt_dir, ref)
+            if os.path.isfile(ref_path):
+                external_shards[ref] = _sha256_of_file(ref_path)
         manifest_models[out_name] = {
             "role": role,
+            "onnx_sha256": _sha256_of_file(out_path),
+            "external_data_shards": external_shards,
             "source_checkpoint": src_name,
             "source_sha256": _sha256_of_file(src_path),
             "source_trained_on": trained_on,
@@ -229,7 +237,7 @@ def main(argv=None) -> int:
             "opset": actual_opset,
             "opset_requested": OPSET,
             "input_name": "input",
-            "input_layout": "NCHW (N, 2=[VV,VH], H, W); H and W dynamic, each divisible by 4",
+            "input_layout": "NCHW (N, 2=[VH,VV], H, W); H and W dynamic, each divisible by 4",
             "output_names": output_names,
             "output_is_logits": True,
             "class_labels": class_labels,

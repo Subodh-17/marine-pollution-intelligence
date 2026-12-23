@@ -7,7 +7,7 @@ import os
 import numpy as np
 import pytest
 
-from app.ml.tiling import compute_tile_bounds, stitch_tiled_segmentation, downsample_mean
+from app.ml.tiling import compute_tile_bounds, stitch_tiled_segmentation, downsample_mean, resize_bilinear
 from app.ml import detector as detector_mod
 from app.ml.detector import MLDetectorEngine, RUNTIME_ONNX_CPU
 from app.ml.onnx_engine import ONNX_AVAILABLE, MANIFEST_FILENAME
@@ -105,7 +105,72 @@ class TestDownsampleMean:
 
 
 @requires_onnx
+class TestTrainedScale:
+    """Large scenes are shown to the models at the size they were trained on."""
+
+    def test_resize_samples_like_the_training_code(self):
+        arr = np.random.default_rng(0).random((2, 64, 48)).astype(np.float32)
+        torch = pytest.importorskip("torch")
+        for h, w in ((16, 12), (23, 31), (128, 96)):
+            expected = torch.nn.functional.interpolate(
+                torch.from_numpy(arr)[None], size=(h, w), mode="bilinear", align_corners=False)[0].numpy()
+            assert np.allclose(resize_bilinear(arr, h, w), expected, atol=1e-5)
+
+    def test_reducing_four_times_averages_the_two_middle_samples(self):
+        arr = np.arange(8, dtype=np.float32)[None, None, :].repeat(8, axis=1)
+        assert np.allclose(resize_bilinear(arr, 2, 2), [[[1.5, 5.5], [1.5, 5.5]]])
+
+    def test_both_models_see_the_whole_scene_at_256_pixels(self):
+        engine = MLDetectorEngine()
+        seen = {}
+
+        def classify(x):
+            seen["classifier"] = x.copy()
+            return np.array([0.9, 0.05, 0.05], dtype=np.float32)
+
+        def segment(x):
+            seen["segmenter"] = x.copy()
+            return (x[0] > 0.5).astype(np.float32)
+
+        engine._forward_classifier, engine._forward_segmenter = classify, segment
+        vv = np.zeros((1024, 512), dtype=np.float32)
+        vh = vv.copy()
+        vh[400:600, 100:300] = 1.0
+        result = engine.detect(vv, vh)
+        assert result.success
+        assert seen["classifier"].shape == seen["segmenter"].shape == (2, 256, 128)
+        assert result.mask.shape == vv.shape
+        # The outline lands where the slick is, to within one model pixel (4 scene pixels).
+        rows, cols = np.nonzero(result.mask)
+        assert np.allclose([rows.min(), rows.max(), cols.min(), cols.max()], [400, 599, 100, 299], atol=4)
+        assert any("256x128" in note or "128x256" in note for note in result.notes)
+
+    @pytest.mark.parametrize("width_km, pixels, warned", [
+        (None, 256, False), (5, 256, False), (20.5, 256, False), (30, 256, False),
+        (41, 512, False), (60, 512, False), (100, 512, True),
+    ])
+    def test_wider_areas_keep_the_detail_of_the_training_images(self, width_km, pixels, warned):
+        engine = MLDetectorEngine()
+        seen = []
+        forward = engine._forward_classifier
+        engine._forward_classifier = lambda x: seen.append(x.shape) or forward(x)
+        result = engine.detect(*np.random.default_rng(1).random((2, 1024, 1024)).astype(np.float32), width_km=width_km)
+        assert result.success and seen == [(2, pixels, pixels)]
+        assert any("Crop it" in n for n in result.notes) is warned
+
+    def test_the_earlier_sizing_can_be_brought_back(self, monkeypatch):
+        monkeypatch.setenv("ML_TRAINED_SCALE", "false")
+        rng = np.random.default_rng(1)
+        result = MLDetectorEngine().detect(*rng.random((2, 1024, 1024)).astype(np.float32))
+        assert result.success and any("tiled" in n for n in result.notes)
+
+
+@requires_onnx
 class TestEndToEndLargeScene:
+    @pytest.fixture(autouse=True)
+    def _earlier_sizing(self, monkeypatch):
+        monkeypatch.setenv("ML_TRAINED_SCALE", "false")
+
     def test_scene_above_direct_budget_within_tiled_ceiling_runs_genuine_ml(self, monkeypatch):
         monkeypatch.setenv("ML_MAX_INFERENCE_PIXELS", str(256 * 256))
         monkeypatch.setenv("ML_MAX_TILED_INFERENCE_PIXELS", str(2048 * 2048))

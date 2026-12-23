@@ -42,6 +42,7 @@
   color: var(--signal-cyan);
 }
 
+.fuel-meter-header h3,
 .fuel-meter-header h4 {
   margin: 0;
   font-size: 15px;

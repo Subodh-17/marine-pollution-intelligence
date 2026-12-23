@@ -61,7 +61,7 @@ def test_regression_valid_dual_pol_geotiff(tmp_path, client):
     arr = np.random.uniform(0.1, 0.9, (128, 128, 2)).astype(np.float32)
     tifffile.imwrite(str(path), arr)
 
-    scene = load_real_scene(str(path), center_lat=19.05, center_lon=71.20)
+    scene = load_real_scene(str(path), center_lat=19.05, center_lon=71.20, channel_order="VV,VH")
     assert scene.is_dual_pol is True
     assert scene.vv is not None
     assert scene.vh is not None
@@ -154,7 +154,7 @@ def test_regression_ml_detector_single_band_honest_fallback(tmp_path, client):
 
     with open(path, "rb") as f:
         res = client.post(
-            "/api/satellite/upload?detector=ml",
+            "/api/satellite/upload?detector=ml&allow_fallback=true",
             files={"file": ("single_band_for_ml.png", f, "image/png")}
         )
     assert res.status_code == 200

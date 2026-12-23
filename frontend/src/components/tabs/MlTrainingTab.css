@@ -287,7 +287,7 @@
   text-transform: uppercase;
   padding: 1px 6px;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--signal-cyan) 15%, transparent);
+  background: var(--bg-panel);
   color: var(--signal-cyan);
   margin-right: 6px;
 }

@@ -24,17 +24,40 @@ def _float_to_uint8(arr: np.ndarray) -> np.ndarray:
     return (np.clip(arr, 0.0, 1.0) * 255).astype(np.uint8)
 
 
-def _png_to_base64(img: Image.Image) -> str:
-    """Encode a PIL Image as a data-URI PNG string."""
+def _image_to_png_bytes(img: Image.Image) -> bytes:
+    """Encode a PIL Image as raw PNG bytes."""
     buf = io.BytesIO()
     img.save(buf, format="PNG")
-    buf.seek(0)
-    return "data:image/png;base64," + base64.b64encode(buf.read()).decode("ascii")
+    return buf.getvalue()
+
+
+def _png_to_base64(img: Image.Image) -> str:
+    """Encode a PIL Image as a data-URI PNG string."""
+    return "data:image/png;base64," + base64.b64encode(_image_to_png_bytes(img)).decode("ascii")
+
+
+def _build_detection_overlay_image(image: np.ndarray, mask: np.ndarray) -> Image.Image:
+    base_rgba = Image.fromarray(_float_to_uint8(image), mode="L").convert("RGBA")
+    overlay_arr = np.zeros((*mask.shape, 4), dtype=np.uint8)
+    overlay_arr[mask] = [255, 0, 0, 115]  # R, G, B, A
+    overlay = Image.fromarray(overlay_arr, mode="RGBA")
+    return Image.alpha_composite(base_rgba, overlay)
 
 
 # ---------------------------------------------------------------------------
-# Public API (signatures and return values unchanged)
+# Public API (existing base64 signatures preserved + raw PNG byte helpers)
 # ---------------------------------------------------------------------------
+
+def render_grayscale_bytes(image: np.ndarray) -> bytes:
+    """Render a float [0,1] 2-D SAR array as raw PNG bytes."""
+    img = Image.fromarray(_float_to_uint8(image), mode="L")
+    return _image_to_png_bytes(img)
+
+
+def render_detection_overlay_bytes(image: np.ndarray, mask: np.ndarray) -> bytes:
+    """Render a grayscale base image with a semi-transparent red overlay as raw PNG bytes."""
+    return _image_to_png_bytes(_build_detection_overlay_image(image, mask))
+
 
 def render_grayscale(image: np.ndarray) -> str:
     """Render a float [0,1] 2-D SAR array as a grayscale PNG data-URI."""
@@ -47,17 +70,7 @@ def render_detection_overlay(image: np.ndarray, mask: np.ndarray) -> str:
     where *mask* is True.  Equivalent to matplotlib's 0.45-alpha red imshow
     overlay used in the previous implementation.
     """
-    # Base: grayscale → RGBA so we can composite the coloured overlay on top.
-    base_rgba = Image.fromarray(_float_to_uint8(image), mode="L").convert("RGBA")
-
-    # Overlay: transparent everywhere, semi-transparent red over the mask.
-    # Alpha 0.45 * 255 ≈ 115.
-    overlay_arr = np.zeros((*mask.shape, 4), dtype=np.uint8)
-    overlay_arr[mask] = [255, 0, 0, 115]  # R, G, B, A
-    overlay = Image.fromarray(overlay_arr, mode="RGBA")
-
-    composited = Image.alpha_composite(base_rgba, overlay)
-    return _png_to_base64(composited)
+    return _png_to_base64(_build_detection_overlay_image(image, mask))
 
 
 def render_mask(mask: np.ndarray) -> str:

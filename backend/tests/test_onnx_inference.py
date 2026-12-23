@@ -482,3 +482,21 @@ class TestProvenanceCompleteness:
         info = engine.get_model_info()
         assert info["preprocessing_version"] == "sar_percentile_1_99_minmax_v1"
         assert info["dataset_dois"]
+
+    def test_onnx_inference_exception_labels_onnx_runtime_not_pytorch(self, monkeypatch):
+        engine = MLDetectorEngine()
+        if engine.runtime != RUNTIME_ONNX_CPU or engine.provenance != PROVENANCE_ML_REAL:
+            pytest.skip("requires the ONNX path serving the real checkpoint")
+        import numpy as np
+
+        def _boom(*_args, **_kwargs):
+            raise RuntimeError("synthetic onnx failure")
+
+        monkeypatch.setattr(engine, "_forward_classifier", _boom)
+        arr = np.zeros((32, 32), dtype=np.float32)
+        res = engine.detect(arr, arr)
+        assert res.success is False
+        assert res.method == "ml_prototype_inference_error"
+        joined = " ".join(res.notes)
+        assert "ONNX Runtime CPU inference raised a runtime exception" in joined
+        assert "PyTorch inference raised a runtime exception" not in joined
