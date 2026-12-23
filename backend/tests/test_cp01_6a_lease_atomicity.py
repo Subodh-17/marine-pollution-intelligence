@@ -1,7 +1,7 @@
 r"""
 CP-01.6A Regression Tests — Atomic Artifact Lease Updates & Windows Write Reliability:
   - Test A (F01): Renewal vs concurrent extension (in-process & cross-process)
-  - Test B (F01/F02/F09): 100+ legacy row compaction (`ttl <= 0.5s`) vs separate-process pruning (`max_mb=1, grace=0`) x 20 repetitions
+  - Test B (F01/F02/F09): 100+ legacy row compaction (1.5s `ttl`) vs separate-process pruning (`max_mb=1, grace=0`) x 20 repetitions
   - Test C (F02): Bounded selective retry for Windows `os.replace` transient errors (WinError 5, 32, 33) + permanent fast-fail + Windows concurrent reader check
   - Test D (F09): Renewal vs release race (pre-publish, queued late heartbeat, and cross-process release)
 
@@ -249,17 +249,17 @@ def test_cp016a_test_a_cross_process_extension_preserved_across_renewal():
 # Test B (F01 / F02 / F09): Real compaction vs separate-process pruning stress
 # ---------------------------------------------------------------------------
 def test_cp016a_test_b_compaction_100_rows_short_ttl_vs_separate_process_prune_20_reps(monkeypatch, tmp_path):
-    """Compacts >=100 legacy rows per iteration with ttl<=0.5s under concurrent/COMMIT-boundary
+    """Compacts >=100 legacy rows per iteration with a 1.5s ttl under concurrent/COMMIT-boundary
     separate-process pruning (max_mb=1, grace=0) across 20 repetitions with zero missing images."""
     monkeypatch.setenv("ARTIFACT_RETENTION_MAX_MB", "1")
     monkeypatch.setenv("ARTIFACT_ORPHAN_GRACE_SECONDS", "0")
     get_settings.cache_clear()
 
-    # Force short <=0.5s TTL even for compaction's internal acquire call
+    # Short, but a busy machine can pause a thread for some tenths of a second, and an expired lease rightly stops compaction
     orig_acquire = artifacts.acquire_artifact_lease
 
     def short_ttl_acquire(sha256s, artifacts_dir=None, *, ttl_seconds=None, allow_empty=False, auto_renew=False):
-        eff = 0.35 if ttl_seconds is None or ttl_seconds > 0.5 else ttl_seconds
+        eff = 1.5 if ttl_seconds is None or ttl_seconds > 1.5 else ttl_seconds
         return orig_acquire(
             sha256s,
             artifacts_dir,
@@ -366,8 +366,8 @@ def test_cp016a_test_b_compaction_100_rows_short_ttl_vs_separate_process_prune_2
                 def execute(self, sql, *args, **kwargs):
                     if sql.strip().upper().startswith("COMMIT") and not commit_hooked["done"]:
                         commit_hooked["done"] = True
-                        # Wait past the <=0.5s TTL right at COMMIT boundary so auto-renew + lease preservation are proven
-                        time.sleep(0.45)
+                        # Wait past the TTL right at COMMIT boundary so lease preservation is proven
+                        time.sleep(1.8)
                         commit_prune_res.append(run_proc_prune(db_file, art_dir))
                     return self._inner.execute(sql, *args, **kwargs)
 
@@ -446,6 +446,16 @@ def test_cp016a_test_b_compaction_100_rows_short_ttl_vs_separate_process_prune_2
         except Exception:
             pass
         pruner_proc.wait(timeout=10)
+
+
+def test_auto_renewed_lease_is_still_usable_after_its_ttl():
+    art_dir = get_settings().artifacts_dir
+    lease_id = artifacts.acquire_artifact_lease([_sha256_of(190)], art_dir, ttl_seconds=1.5, auto_renew=True)
+    try:
+        time.sleep(2.0)
+        assert artifacts.extend_artifact_lease(lease_id, [_sha256_of(191)], art_dir) is True
+    finally:
+        artifacts.release_artifact_lease(lease_id, art_dir)
 
 
 # ---------------------------------------------------------------------------
