@@ -459,41 +459,84 @@ the result's `notes` say so explicitly.
 
 ## 6. Authentication in production
 
-Disabled by default (`AUTH_ENABLED=false`) so the demo runs with zero
-configuration. To enable it for a real deployment:
+In `APP_ENV=production`, `AUTH_ENABLED` **defaults to `true`**, `AUTH_ALLOW_REGISTRATION`
+**defaults to `false`**, and demo account auto-seeding is **disabled** (`app/auth.py`).
+Startup fails fast (`RuntimeError`) if `AUTH_SECRET_KEY` is missing, blank, shorter than
+16 characters, or equal to the development placeholder.
+
+### 6.1 Enable authentication securely
 
 1. Generate a real random secret - do not use the `.env.example`
    placeholder value:
    ```bash
    python -c "import secrets; print(secrets.token_urlsafe(32))"
    ```
-2. Set `AUTH_ENABLED=true` and `AUTH_SECRET_KEY=<that value>` on the
-   Render backend. Never commit this value or put it in
-   `VITE_API_BASE_URL`-style frontend env vars (it must never reach the
-   browser).
-3. Leave `AUTH_ALLOW_REGISTRATION` as documented in `.env.example` and
-   change `DEMO_USERNAME`/`DEMO_PASSWORD` away from their defaults if
-   registration is disabled and you're relying on the seeded demo
-   account for the SIH presentation itself.
-4. To allow an administrator to run store-wide deep artifact audits (`GET /api/artifacts/audit`),
-   explicitly set `AUTH_OPERATOR_USERNAMES=<comma-separated-usernames>`. Self-registered users receive
-   role `user` only and are rejected with `403`.
-5. **Offline Artifact Compaction Runbook (`app.persistence.compact_artifacts`):** When migrating
+2. Set `AUTH_ENABLED=true`, `AUTH_ALLOW_REGISTRATION=false`, and
+   `AUTH_SECRET_KEY=<that value>` on the Render backend. Never commit this
+   value or put it in `VITE_API_BASE_URL`-style frontend env vars (it must
+   never reach the browser).
+3. **First-user bootstrap (`M14` — `python -m app.auth_bootstrap`):**
+   Because self-registration and demo auto-seeding are disabled in production,
+   provision the first account once inside an authorized operator shell (e.g.,
+   Render Shell):
+   ```bash
+   python -m app.auth_bootstrap \
+     --username <lowercase_username> \
+     --confirm-production \
+     --expect-backend postgresql
+   ```
+   (Replace `postgresql` with `sqlite` when running on a persistent SQLite disk.
+   For non-interactive piping from a password manager, add `--password-stdin` —
+   there is deliberately no `--password` CLI flag.)
+
+   **Prerequisites enforced (fail closed):**
+   - `DATABASE_ENABLED=true` and `--expect-backend` matches the resolved DB backend.
+   - `--confirm-production` is required when `APP_ENV=production` and rejected otherwise.
+   - `AUTH_ENABLED=true`, strong non-default `AUTH_SECRET_KEY` (`>=16` chars), and
+     `AUTH_ALLOW_REGISTRATION=false` in production.
+   - Canonical lowercase ASCII username (`^[a-z][a-z0-9._-]{2,63}$`), rejecting
+     reserved `"anonymous"`.
+   - Password collected only via `getpass.getpass()` (double-confirmed, TTY required)
+     or `--password-stdin`, minimum `16` chars (max `256`), rejecting whitespace-only,
+     single-character repeats, username substrings, and deny-listed defaults.
+   - Pure transactional `INSERT` only (never `UPDATE`/`UPSERT`): refuses non-empty
+     `users` unless `--allow-additional-user` is explicitly passed, checks
+     case-insensitive duplicates, handles PK races safely, and rolls back on error.
+   - Emits secret-free structured audit logs only (never logs passwords, hashes,
+     salts, DSNs, tokens, or `AUTH_SECRET_KEY`).
+
+   **Exit codes:** `0` created, `1` config/input/policy error, `2` `users` table
+   already populated, `3` duplicate username (exact or case-insensitive), `4` DB error.
+4. **Least-privilege role assignment:** The `users` table has no `role` column,
+   and `auth_bootstrap` never modifies environment variables. A newly bootstrapped
+   account receives role `user` by default (sufficient for `/api/auth/me`,
+   `/api/routes/spills`, `/api/command-center`, and `/api/investigations`). Only
+   to allow store-wide deep artifact audits (`GET /api/artifacts/audit`),
+   separately set `AUTH_OPERATOR_USERNAMES=<comma-separated-exact-usernames>` in
+   the server environment.
+5. **Rollback & recovery:**
+   - If the wrong account was created, delete only that exact row inside a
+     PostgreSQL/SQLite transaction (verifying `rowcount == 1`) after explicit
+     operator confirmation.
+   - If a bearer token is suspected leaked (tokens are stateless HMAC-SHA256,
+     default TTL `120` minutes), rotate `AUTH_SECRET_KEY` and restart/redeploy
+     to invalidate all active tokens globally.
+   - No built-in password-reset or MFA flow exists yet; handle resets via a
+     separate operator-approved procedure.
+6. **Offline Artifact Compaction Runbook (`app.persistence.compact_artifacts`):** When migrating
    legacy inline PNGs out of SQLite `investigations.data_json`, **stop the API server / background workers first**
    to maintain a clean maintenance window, ensure a pre-compaction backup is created (the default), and verify
    health afterwards via `python -m app.persistence.audit --deep`. Active compaction also holds an auto-renewed
    pre-commit lease covering every stored SHA across `COMMIT`.
-6. The frontend (`auth.js`, `useAuthenticatedMedia.js`, `AuthLoginModal.jsx`,
+7. The frontend (`auth.js`, `useAuthenticatedMedia.js`, `AuthLoginModal.jsx`,
    `ReportTab.jsx`, `Header.jsx`) automatically prompts via `AuthLoginModal` on HTTP 401,
    ignores stale 401 responses from older tokens (`F-07`), stores the session token strictly in
-   `sessionStorage` + Bearer headers (never URLs or `localStorage`), renders protected SAR images
-   and map overlays via authenticated blob fetches, supports authenticated PDF/CSV report downloads,
-   and provides a header `Sign out` control.
+   `sessionStorage` (`mpi_auth_token`, `mpi_auth_username`) + Bearer headers (never URLs or `localStorage`),
+   renders protected SAR images and map overlays via authenticated blob fetches, supports authenticated
+   PDF/CSV report downloads, and provides a header `Sign out` control.
 
-For the SIH demo presentation itself, running with `AUTH_ENABLED=false`
-(the default) is the recommended configuration - one less thing to go
-wrong in front of judges, and it's an intentional, documented "local demo
-mode never requires authentication" design goal of this project.
+For local development/demo convenience only, explicitly set `APP_ENV=development`
+and `AUTH_ENABLED=false` (never in public production deployments).
 
 ---
 
