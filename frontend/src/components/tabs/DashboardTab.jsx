@@ -228,7 +228,7 @@ export default function DashboardTab({
             </h2>
             <div style={{ display: 'flex', gap: '6px' }}>
               {investigation ? (
-                <span className="bento-badge bento-badge--green">LIVE INCIDENT #{investigation.id}</span>
+                <span className={`bento-badge ${sarSource.label === 'DEMO SIM' ? 'bento-badge--amber' : 'bento-badge--green'}`}>{sarSource.label === 'DEMO SIM' ? 'DEMO SCENARIO' : 'INVESTIGATION'} #{investigation.id}</span>
               ) : (
                 <span className="bento-badge bento-badge--amber">AWAITING INVESTIGATION</span>
               )}

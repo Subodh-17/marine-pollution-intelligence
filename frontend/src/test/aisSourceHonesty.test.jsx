@@ -46,6 +46,17 @@ describe('the console always says where vessel data came from', () => {
     expect(screen.getByRole('note')).toHaveTextContent(NO_AIS)
   })
 
+  it.each([
+    ['SYNTHETIC_DEMO', 'DEMO SCENARIO'],
+    ['USER_UPLOADED_REAL_IMAGE', 'INVESTIGATION'],
+  ])('the dashboard map badge for a %s scene says %s, never a live incident', (source, label) => {
+    const copy = inv('SYNTHETIC_DEMO')
+    copy.satellite.source = source
+    render(<DashboardTab investigation={copy} />)
+    expect(screen.getByText(`${label} #${copy.id}`)).toBeInTheDocument()
+    expect(screen.queryByText(/live incident/i)).toBeNull()
+  })
+
   it('labels a simulated vessel inside its detail drawer', () => {
     const demo = inv('SYNTHETIC_DEMO')
     render(<VesselDetailDrawer investigation={demo} mmsi={demo.candidates[0].mmsi} rank={0} onClose={() => {}} />)
