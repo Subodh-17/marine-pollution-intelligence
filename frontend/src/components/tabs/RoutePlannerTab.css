@@ -290,13 +290,19 @@
 }
 
 .checkbox-label {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-height: 28px;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-primary);
   cursor: pointer;
+}
+.checkbox-label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
 }
 
 .toggle-help {
