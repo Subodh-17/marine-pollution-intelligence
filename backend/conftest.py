@@ -51,19 +51,21 @@ def _isolated_database(tmp_path, monkeypatch):
     (a test can save, "restart" by clearing the in-memory store, and reload
     from this exact file) without ever touching a hardcoded path or leaving
     generated database files behind for the packaged ZIP to pick up."""
+    from concurrent.futures import wait
+
     from app.config import get_settings
     from app.persistence import db as _db
+    from app.persistence import jobs as _jobs
 
     db_path = str(tmp_path / "test_app.db")
     monkeypatch.setenv("DATABASE_PATH", db_path)
     monkeypatch.setenv("DATASET_ROOT", str(tmp_path / "test_zenodo_sar"))
     get_settings.cache_clear()
     _db.reset_schema_cache()
+    earlier = set(_jobs._JOBS)
     yield
     # A job is visibly finished just before its last database write, which must not reach the real database.
-    from concurrent.futures import wait
-    from app.persistence import jobs as _jobs
-    wait([job._future for job in list(_jobs._JOBS.values()) if job._future is not None], timeout=30)
+    wait([job._future for key, job in list(_jobs._JOBS.items()) if key not in earlier and job._future], timeout=10)
     get_settings.cache_clear()
 
 
