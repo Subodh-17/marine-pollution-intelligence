@@ -57,7 +57,7 @@ also works.
 ## File format
 
 - **Images:** TIFF, Sentinel-1 Sigma0 SAR in decibels, 2048×2048 pixels,
-  **2 channels** (VV, VH — dual polarization). `app/ml/dataset.py` rejects
+  **2 channels** (VH first, then VV — dual polarization). `app/ml/dataset.py` rejects
   any image that isn't exactly 2 channels (`wrong_channels` issue) rather
   than silently guessing which band is which.
 - **Masks:** TIFF, single-band, same 2048×2048 spatial size as their

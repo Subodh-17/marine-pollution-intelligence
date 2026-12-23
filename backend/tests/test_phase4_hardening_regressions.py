@@ -114,11 +114,11 @@ def test_rehydration_preserves_ownership_and_tenant_filtering(monkeypatch):
 def test_empty_ml_mask_never_reports_misleading_ml_provenance(monkeypatch):
     """When the ML segmenter finds no region and the ML classifier answers "no slick", that
     answer stands, is labelled as ML, and is never presented as a detected slick."""
-    sample_path = os.path.join(os.path.dirname(__file__), "..", "data", "sample_sar", "demo_oil_scene_01.tif")
+    sample_path = os.path.join(os.path.dirname(__file__), "..", "data", "sample_sar", "demo_no_oil_scene_01.tif")
     if not os.path.exists(sample_path):
         pytest.skip("Sample scene not found")
 
-    # Run investigation with detector='ml' on procedural white noise scene
+    # Run investigation with detector='ml' on a scene in which the segmenter finds nothing
     inv = orchestrator.run_investigation(
         mode="real_satellite",
         image_path=sample_path,

@@ -58,7 +58,7 @@ def weather_times(monkeypatch):
 def _upload(path, name="scene.tif", status=200, headers=None, **params):
     client = TestClient(app)
     with open(path, "rb") as f:
-        r = client.post("/api/satellite/upload", files={"file": (name, f, "image/tiff")}, params=params, headers=headers)
+        r = client.post("/api/satellite/upload", files={"file": (name, f, "image/tiff")}, params={"channel_order": "VH,VV", **params}, headers=headers)
     assert r.status_code == status, r.text[:300]
     return client, r.json()
 
@@ -89,10 +89,10 @@ def test_only_a_full_plausible_time_counts(text, expected):
 
 
 def test_file_metadata_gives_the_time_but_not_the_date_the_file_was_written(scene):
-    assert load_real_scene(scene(_gdal("ACQUISITION_START_TIME", "2019-01-01T05:12:33"))).acquired_at == NAME_TIME
-    assert load_real_scene(scene(_gdal("ACQUISITIONDATETIME", "2019-01-01 05:12:33"))).acquired_at == NAME_TIME
-    assert load_real_scene(scene(_gdal("ACQUISITIONDATETIME", "2019-01-01"))).acquired_at is None
-    assert load_real_scene(scene(datetime="2019:01:01 05:12:33")).acquired_at is None
+    assert load_real_scene(scene(_gdal("ACQUISITION_START_TIME", "2019-01-01T05:12:33")), channel_order="VH,VV").acquired_at == NAME_TIME
+    assert load_real_scene(scene(_gdal("ACQUISITIONDATETIME", "2019-01-01 05:12:33")), channel_order="VH,VV").acquired_at == NAME_TIME
+    assert load_real_scene(scene(_gdal("ACQUISITIONDATETIME", "2019-01-01")), channel_order="VH,VV").acquired_at is None
+    assert load_real_scene(scene(datetime="2019:01:01 05:12:33"), channel_order="VH,VV").acquired_at is None
 
 
 def test_unknown_time_withholds_weather_and_drift_but_keeps_position(scene, weather_times):

@@ -63,7 +63,7 @@ INTERFACE
 downstream seam (characterization -> age -> drift -> AIS -> attribution)
 with zero changes elsewhere, per the "single seam" requirement.
 
-Because the bundled checkpoints expect a genuine 2-channel (VV, VH) input,
+Because the bundled checkpoints expect a genuine 2-channel (VH, VV) input,
 this ML path is only offered for real dual-polarization SAR uploads
 (`app/satellite/real_image.py`), not for the single-band synthetic demo
 scene generator.
@@ -1397,7 +1397,8 @@ class MLDetectorEngine:
                     "disable the ceiling entirely."
                 )
 
-            stacked = np.stack([vv, vh], axis=0).astype(np.float32)
+            # VH first: the training files (Zenodo, SNAP exports) store VH, VV.
+            stacked = np.stack([vh, vv], axis=0).astype(np.float32)
 
             label = None
             confidence = 0.0
@@ -1412,7 +1413,7 @@ class MLDetectorEngine:
                     # classifier is downsampled rather than tiled.
                     small_vv = downsample_mean(vv, int(direct_budget ** 0.5) if direct_budget and direct_budget > 0 else 512)
                     small_vh = downsample_mean(vh, int(direct_budget ** 0.5) if direct_budget and direct_budget > 0 else 512)
-                    clf_input = np.stack([small_vv, small_vh], axis=0).astype(np.float32)
+                    clf_input = np.stack([small_vh, small_vv], axis=0).astype(np.float32)
                     notes.append(
                         f"Scene exceeds the direct-inference budget ({vv.size} px) - classifier ran "
                         f"on a {clf_input.shape[1]}x{clf_input.shape[2]} block-mean-downsampled view "

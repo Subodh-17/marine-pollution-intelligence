@@ -243,7 +243,7 @@ python -m app.ml.promote --checkpoint-dir ./data/ml_checkpoints \
 **Model architecture:** `SpillUNet` (segmentation, binary oil-vs-background mask) and
 `SceneClassifier` (3-class Oil / No-Oil / Lookalike scene label) — the exact same
 `app/ml/architectures.py` classes §6 describes; only the training data and resulting weights
-differ. Input format: 2-channel (VV, VH), Sentinel-1 Sigma0 SAR, normalized identically to
+differ. Input format: 2-channel (VH first, then VV, as the training files store them), Sentinel-1 Sigma0 SAR, normalized identically to
 inference (`app/satellite/real_image.py::normalize_sar_band`, versioned as
 `PREPROCESSING_VERSION` — training and inference import the *same function*, not two
 independently-written implementations, specifically so they cannot silently drift apart).

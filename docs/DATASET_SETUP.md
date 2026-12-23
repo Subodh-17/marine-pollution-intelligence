@@ -24,7 +24,7 @@ DOI:
 
 **Total compressed download: ~96.5 GB.** Each part is distributed as one or
 more `.7z` archives. All images are Sentinel-1 Sigma0 SAR, in decibels,
-2048×2048 pixels, with 2 polarization channels (VV, VH), stored as TIFF.
+2048×2048 pixels, with 2 polarization channels (VH first, then VV), stored as TIFF.
 All masks are single-band TIFF at the same 2048×2048 size (foreground/oil
 = 1, background = 0), not georeferenced.
 

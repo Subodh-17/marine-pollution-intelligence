@@ -59,7 +59,7 @@ def test_channels_first_geotiff_normalization(tmp_path):
     arr = np.random.uniform(0.1, 0.9, (2, 64, 64)).astype(np.float32)
     tifffile.imwrite(str(path), arr)
 
-    scene = load_real_scene(str(path), center_lat=19.05, center_lon=71.20)
+    scene = load_real_scene(str(path), center_lat=19.05, center_lon=71.20, channel_order="VV,VH")
     assert scene.is_dual_pol is True
     assert scene.vv.shape == (64, 64)
     assert scene.vh.shape == (64, 64)

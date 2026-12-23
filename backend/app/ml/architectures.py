@@ -1,7 +1,7 @@
 """
 PyTorch Neural Network Architectures for SIH26143
-1. SceneClassifier: 2-channel (VV+VH) input -> 3 classes (Oil, No-Oil, Lookalike)
-2. SpillUNet: 2-channel (VV+VH) input -> 1 channel binary segmentation (Oil / Background)
+1. SceneClassifier: 2-channel (VH, VV) input -> 3 classes (Oil, No-Oil, Lookalike)
+2. SpillUNet: 2-channel (VH, VV) input -> 1 channel binary segmentation (Oil / Background)
 """
 
 import torch
@@ -24,7 +24,7 @@ class DoubleConv(nn.Module):
 
 class SceneClassifier(nn.Module):
     """
-    CNN architecture for 2-channel SAR input (VV, VH)
+    CNN architecture for 2-channel SAR input (VH, VV)
     Output logits: [Oil, No-Oil, Lookalike]
     """
     def __init__(self, in_channels: int = 2, num_classes: int = 3):
@@ -129,7 +129,7 @@ class SceneClassifierV2(nn.Module):
 
 class SpillUNet(nn.Module):
     """
-    U-Net architecture for 2-channel SAR input (VV, VH)
+    U-Net architecture for 2-channel SAR input (VH, VV)
     Output logit mask: (B, 1, H, W) for Oil vs Background segmentation
     """
     def __init__(self, in_channels: int = 2, out_channels: int = 1):
