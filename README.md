@@ -77,19 +77,19 @@ Production inference runs via **ONNX Runtime CPU** (`CPUExecutionProvider`) with
 ### Accuracy on the 450 Held-Out Zenodo Test Scenes
 Measured on the published test split (Part III) of the Zenodo Sentinel-1 SAR Oil Spill Dataset (150 Oil, 150 Lookalike, 150 No-Oil scenes).
 
-**What users get: the whole app** (default detector setting, scenes analysed at 1024×1024):
+**What users get: the whole app** (default detector setting):
 
 | Question | Result |
 | :--- | :--- |
-| How often is the verdict right (Oil / No-Oil / Lookalike)? | **72.2%** (325 of 450) |
-| When it says "Oil", how often is it oil? | **85.5%** (124 of 145) |
-| How many oil scenes does it recognise? | **82.7%** (124 of 150) |
-| How many scenes without oil does it call "Oil"? | **7.0%** (21 of 300) |
-| How much of the oil area does it outline? | **19.1%** of all oil pixels; the area was too small in 108 of the 124 oil scenes it recognised (typically about half) |
+| How often is the verdict right (Oil / No-Oil / Lookalike)? | **75.6%** (340 of 450); **81.3%** of the 418 images it accepted |
+| When it says "Oil", how often is it oil? | **91.6%** (131 of 143) |
+| How many oil scenes does it recognise? | **87.3%** (131 of 150) |
+| How many scenes without oil does it call "Oil"? | **4.0%** (12 of 300) |
+| How much of the oil area does it outline? | **42.4%** of all oil pixels; 75.6% where the slick covers 1 to 11% of the image, but only 30.3% where it covers more |
 
 Please read these with their limits:
-- They were measured on 2026-12-14 at revision `2638741`. Image loading has changed since, and the measurement has not been repeated.
-- The same scenes were looked at during development, so this is **not independent validation**. No independent dataset has been available.
+- They were measured on 2026-12-23 at revision `c3cc66f`. The app refuses images that are more than half no-data; 32 of the 450 are, and they count as wrong unless stated otherwise.
+- The same scenes were looked at during development, so this is **not independent validation**. No independent dataset has been available. The analysis size was chosen on the validation scenes only.
 - A third of the test scenes contain oil. Real sea images contain far less, so a larger share of "Oil" results will be false alarms.
 - Source: `backend/data/ml_checkpoints/full_pipeline_evaluation.json`.
 
@@ -104,15 +104,15 @@ Please read these with their limits:
 | **SpillUNet (Real)** | Slick Segmentation | Macro Oil-Scene Precision / Recall | **93.22% / 68.86%** | 150 oil scenes | Zenodo Part III Test Split |
 | **SpillUNet (Real)** | Slick Segmentation | Macro F1 (Dice) / Mean IoU | **73.82% / 63.24%** | 150 oil scenes | Zenodo Part III Test Split |
 | **SpillUNet (Real)** | Slick Segmentation | Pixel-Pooled IoU / Dice | **35.77% / 52.69%** | 29.5M pixels | Zenodo Part III Test Split |
-| **Classical SAR** | Scene Classification (single-band images and fallback) | Accuracy / Oil Precision | **27.3% / 22.4%** (guessing would give 33.3%) | 450 scenes | Zenodo Part III Test Split |
+| **Classical SAR** | Scene Classification (single-band images and fallback) | Accuracy / Oil Precision | **45.1% / 51.3%** (guessing would give 33.3%) | 450 scenes | Zenodo Part III Test Split |
 | **Classical SAR** | Dark-Spot Detection | Synthetic Benchmark IoU / F1 | **99.39% / 99.69%** | 2 oil scenes | Bundled Benchmark Samples |
 
 > [!IMPORTANT]
 > **A model score is not the chance of being right.**
-> On the held-out scenes, the app was right 93 of the 98 times it said "Oil" with a score of 90% or more (95%), but only 55 of the 73 times it said "Lookalike" that strongly (75%). The app shows the matching figure next to each result. The score also changes with image size. The API value `calibrated_probability` only means the score was temperature-scaled on validation scenes.
+> On the held-out scenes, the app was right 111 of the 114 times it said "Oil" with a score of 90% or more (97%), but only 89 of the 106 times it said "No-Oil" that strongly (84%). The app shows the matching figure next to each result. The score also changes with image size. The API value `calibrated_probability` only means the score was temperature-scaled on validation scenes.
 
 ### Known Scientific Limitations
-1. **Quartile Q4 Under-Segmentation:** On very large slicks covering >11% of the scene frame (Q4 quartile), the segmenter alone has a mean recall of ~33.5% and captures ~26% of the true spill extent due to receptive field limits; through the whole app only ~9% of the oil pixels in such scenes were outlined. High precision (~99%) confirms the model under-segments rather than hallucinates.
+1. **Quartile Q4 Under-Segmentation:** On very large slicks covering >11% of the scene frame (Q4 quartile), the segmenter alone has a mean recall of ~33.5% and captures ~26% of the true spill extent due to receptive field limits; through the whole app about 30% of the oil pixels in such scenes were outlined. High precision (~99%) confirms the model under-segments rather than hallucinates.
 2. **Dual-Polarization Requirement:** The deep learning model strictly requires dual-polarization (VV+VH) inputs. The two channels can be in either order: the app reads their names from the file, asks for the order when there are none, and refuses the file rather than guess. Single-band rasters are routed to classical heuristics and are never converted into fake dual-pol data.
 
 ---

@@ -688,7 +688,7 @@ class MLDetectorEngine:
                 limitations += [
                     f"On {whole_app['num_scenes']} held-out test scenes the whole app chose the right class "
                     f"{whole_app['accuracy']:.1%} of the time and called {whole_app['non_oil_called_oil']} of "
-                    f"{whole_app['non_oil_scenes']} scenes without oil \"Oil\". The model alone scores higher.",
+                    f"{whole_app['non_oil_scenes']} scenes without oil \"Oil\".",
                     f"The outlined area was too small in {whole_app['recognised_with_area_too_small']} of the "
                     f"{whole_app['oil_scenes_recognised']} oil scenes it recognised, typically "
                     f"{whole_app['median_area_ratio']:.0%} of the real slick, and far less for very large slicks.",
