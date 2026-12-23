@@ -111,7 +111,7 @@ None of the skipped tests affect core offline processing, ML inference, drift hi
 
 1. **Production PostgreSQL Unconfigured (Severity: HIGH for production durability)**:
    - *Impact*: In-memory cache and ephemeral SQLite work correctly during runtime, but process spin-downs or container redeployments reset stored investigations.
-   - *Fix*: Follow [reports/audit/PHASE4_CONFIGURATION_GUIDE.md](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/reports/audit/PHASE4_CONFIGURATION_GUIDE.md) to provision a managed PostgreSQL database on Render and set `DATABASE_URL`.
+   - *Fix*: Follow [reports/audit/PHASE4_CONFIGURATION_GUIDE.md](PHASE4_CONFIGURATION_GUIDE.md) to provision a managed PostgreSQL database on Render and set `DATABASE_URL`.
 2. **Real-World Live Coast Guard Enforcement Ground Truth (Severity: MEDIUM for scientific certification)**:
    - *Impact*: Headline metrics are verified for the Zenodo benchmark, but operational maritime field sampling remains uncertified.
    - *Fix*: Document that the system is currently certified for research and benchmark evaluation; operational maritime enforcement requires live boarding ground truth.

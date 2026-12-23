@@ -56,7 +56,7 @@ $ gh pr list --repo Subodh-17/Marine-Pollution-Intelligence-SIH --head fix/open-
 
 ## 3. GitHub Actions Workflow Configuration Audit
 
-Inspection of [`.github/workflows/ci.yml`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/.github/workflows/ci.yml):
+Inspection of [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml):
 
 ```yaml
 name: CI

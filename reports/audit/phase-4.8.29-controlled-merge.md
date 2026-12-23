@@ -94,7 +94,7 @@ dca04fe Merge pull request #2 from Subodh-17/fix/open-meteo-rate-limit-and-routi
 
 ## 5. Post-Merge CI Verification
 
-* **Workflow**: `CI` ([`.github/workflows/ci.yml`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/.github/workflows/ci.yml))
+* **Workflow**: `CI` ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml))
 * **Workflow Run**: [Run 40163554115](https://github.com/Subodh-17/Marine-Pollution-Intelligence-SIH/actions/runs/40163554115)
 * **Trigger**: `push` to `main` at `dca04fe`
 * **Overall Conclusion**: **`success`**

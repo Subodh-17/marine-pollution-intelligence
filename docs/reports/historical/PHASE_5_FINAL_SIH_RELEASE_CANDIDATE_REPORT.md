@@ -148,16 +148,16 @@ The platform provides a complete, operational end-to-end maritime intelligence s
 
 All Phase 5 reports and presentation collateral are compiled and preserved in the repository root:
 
-1. [PHASE_5_RELEASE_BASELINE_INVENTORY.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/PHASE_5_RELEASE_BASELINE_INVENTORY.md) — Comprehensive inventory of Git baseline, modified files, and untracked artifacts.
-2. [PHASE_5_PRODUCTION_SMOKE_TEST_REPORT.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/PHASE_5_PRODUCTION_SMOKE_TEST_REPORT.md) — Read-only verification of all live Vercel and Render production endpoints.
-3. [PHASE_5_LIVE_DEMO_REHEARSAL_REPORT.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/PHASE_5_LIVE_DEMO_REHEARSAL_REPORT.md) — Step-by-step rehearsal report covering all 24 demonstration runbook actions.
-4. [PHASE_5_FINAL_JUDGE_PRESENTATION_REVIEW.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/PHASE_5_FINAL_JUDGE_PRESENTATION_REVIEW.md) — Verification of presentation script, jury defense answers, and legal boundaries.
-5. [PHASE_5_VISUAL_QUALITY_AND_ACCESSIBILITY_REPORT.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/PHASE_5_VISUAL_QUALITY_AND_ACCESSIBILITY_REPORT.md) — Visual hierarchy, WCAG 2.1 AA compliance, and responsive layout audit.
-6. [PHASE_5_FINAL_SIH_RELEASE_CANDIDATE_REPORT.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/PHASE_5_FINAL_SIH_RELEASE_CANDIDATE_REPORT.md) — This master release candidate report and freeze decision.
-7. [SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md) — Minute-by-minute speaking cues and screen actions.
-8. [SIH_LIVE_DEMO_RUNBOOK.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_LIVE_DEMO_RUNBOOK.md) — Operational click-by-click live demonstration runbook.
-9. [SIH_JUDGE_QUESTIONS_AND_TECHNICAL_ANSWERS.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_JUDGE_QUESTIONS_AND_TECHNICAL_ANSWERS.md) — 10 rigorous, scientifically defensible answers for jury questions.
-10. [SIH_DEMO_DATA_MANIFEST.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_DEMO_DATA_MANIFEST.md) — Provenance manifest of SAR scenes, vessel profiles, ports, and data boundaries.
+1. [PHASE_5_RELEASE_BASELINE_INVENTORY.md](./PHASE_5_RELEASE_BASELINE_INVENTORY.md) — Comprehensive inventory of Git baseline, modified files, and untracked artifacts.
+2. [PHASE_5_PRODUCTION_SMOKE_TEST_REPORT.md](./PHASE_5_PRODUCTION_SMOKE_TEST_REPORT.md) — Read-only verification of all live Vercel and Render production endpoints.
+3. [PHASE_5_LIVE_DEMO_REHEARSAL_REPORT.md](./PHASE_5_LIVE_DEMO_REHEARSAL_REPORT.md) — Step-by-step rehearsal report covering all 24 demonstration runbook actions.
+4. [PHASE_5_FINAL_JUDGE_PRESENTATION_REVIEW.md](./PHASE_5_FINAL_JUDGE_PRESENTATION_REVIEW.md) — Verification of presentation script, jury defense answers, and legal boundaries.
+5. [PHASE_5_VISUAL_QUALITY_AND_ACCESSIBILITY_REPORT.md](./PHASE_5_VISUAL_QUALITY_AND_ACCESSIBILITY_REPORT.md) — Visual hierarchy, WCAG 2.1 AA compliance, and responsive layout audit.
+6. [PHASE_5_FINAL_SIH_RELEASE_CANDIDATE_REPORT.md](./PHASE_5_FINAL_SIH_RELEASE_CANDIDATE_REPORT.md) — This master release candidate report and freeze decision.
+7. [SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md](./SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md) — Minute-by-minute speaking cues and screen actions.
+8. [SIH_LIVE_DEMO_RUNBOOK.md](./SIH_LIVE_DEMO_RUNBOOK.md) — Operational click-by-click live demonstration runbook.
+9. [SIH_JUDGE_QUESTIONS_AND_TECHNICAL_ANSWERS.md](./SIH_JUDGE_QUESTIONS_AND_TECHNICAL_ANSWERS.md) — 10 rigorous, scientifically defensible answers for jury questions.
+10. [SIH_DEMO_DATA_MANIFEST.md](./SIH_DEMO_DATA_MANIFEST.md) — Provenance manifest of SAR scenes, vessel profiles, ports, and data boundaries.
 
 ---
 

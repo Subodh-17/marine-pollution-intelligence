@@ -110,8 +110,8 @@ Executed directly against live production services (`https://marine-pollution-in
 In strict compliance with Phase 6 instructions:
 
 1. **Production Baseline Model Unchanged:**
-   - [`classifier_real_promoted.pth`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/data/ml_checkpoints/classifier_real_promoted.pth) (SHA-256: `0f587cb760...`): **NOT modified, overwritten, or committed.**
-   - [`classifier_real_best.onnx`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/data/ml_checkpoints/classifier_real_best.onnx) (SHA-256: `dc68400ca1...`): **NOT modified, overwritten, or committed.**
+   - [`classifier_real_promoted.pth`](../../../backend/data/ml_checkpoints/classifier_real_promoted.pth) (SHA-256: `0f587cb760...`): **NOT modified, overwritten, or committed.**
+   - [`classifier_real_best.onnx`](../../../backend/data/ml_checkpoints/classifier_real_best.onnx) (SHA-256: `dc68400ca1...`): **NOT modified, overwritten, or committed.**
 2. **Candidate Model `EXP-06` Not Promoted:**
    - Candidate model remains strictly in `backend/data/ml_checkpoints/experiments/lookalike_improvement/EXP-06-Aug-Regularized/`.
    - Reason: While Candidate improved Lookalike Recall from $53.33\%$ to $62.00\%$ (+8.67%) and boosted Oil Precision to $99.15\%$, it dropped Oil Recall from $86.67\%$ to $78.00\%$ on the held-out test set, violating the operational release gate.

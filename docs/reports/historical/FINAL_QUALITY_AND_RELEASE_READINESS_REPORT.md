@@ -32,11 +32,11 @@ Zero commits, pushes, or production modifications were made during this audit ph
 
 | File | Nature of Modification | Specific Changes |
 | :--- | :--- | :--- |
-| [`backend/app/satellite/real_image.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/satellite/real_image.py) | Enhancement | Added `raw_dynamic_range` and `raw_cv` fields to `RealSceneLoadResult`; computes raw $P_{99} - P_{01}$ (DN) and $\sigma/\mu$ before normalization. |
-| [`backend/app/satellite/detection.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/satellite/detection.py) | Enhancement & Fix | Replaced hardcoded `0.9500` flat-scene confidence with continuous physical backscatter homogeneity derivation ($H = 1.0 - \Delta P / 20.0$); parameterized low-wind and wave-clutter score formulas. |
-| [`backend/app/investigation/orchestrator.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/investigation/orchestrator.py) | Enhancement | Plumbed `raw_dynamic_range` from real satellite scenes into all `detect_oil_slick(...)` invocations. |
-| [`backend/tests/test_sar_12_non_zenodo_classification.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/tests/test_sar_12_non_zenodo_classification.py) | New Tests | Added 3 automated unit tests (`TestConfidenceIntegrityAndDiversity`) verifying score diversity, non-repetition, and heuristic score labeling. |
-| [`frontend/src/components/tabs/DashboardTab.jsx`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/components/tabs/DashboardTab.jsx) | Defect Fix | Updated surveillance posture fallback counters to correctly recognize `ABSTAINED_EMPTY_MASK` and `NO_OIL`. |
+| [`backend/app/satellite/real_image.py`](../../../backend/app/satellite/real_image.py) | Enhancement | Added `raw_dynamic_range` and `raw_cv` fields to `RealSceneLoadResult`; computes raw $P_{99} - P_{01}$ (DN) and $\sigma/\mu$ before normalization. |
+| [`backend/app/satellite/detection.py`](../../../backend/app/satellite/detection.py) | Enhancement & Fix | Replaced hardcoded `0.9500` flat-scene confidence with continuous physical backscatter homogeneity derivation ($H = 1.0 - \Delta P / 20.0$); parameterized low-wind and wave-clutter score formulas. |
+| [`backend/app/investigation/orchestrator.py`](../../../backend/app/investigation/orchestrator.py) | Enhancement | Plumbed `raw_dynamic_range` from real satellite scenes into all `detect_oil_slick(...)` invocations. |
+| [`backend/tests/test_sar_12_non_zenodo_classification.py`](../../../backend/tests/test_sar_12_non_zenodo_classification.py) | New Tests | Added 3 automated unit tests (`TestConfidenceIntegrityAndDiversity`) verifying score diversity, non-repetition, and heuristic score labeling. |
+| [`frontend/src/components/tabs/DashboardTab.jsx`](../../../frontend/src/components/tabs/DashboardTab.jsx) | Defect Fix | Updated surveillance posture fallback counters to correctly recognize `ABSTAINED_EMPTY_MASK` and `NO_OIL`. |
 
 ---
 
@@ -68,10 +68,10 @@ To maintain scientific credibility during competition judging:
 ## 6. Audit Sign-Off
 
 All requested audit reports have been compiled and placed in the project root:
-- [`CONFIDENCE_CALIBRATION_AUDIT.md`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/CONFIDENCE_CALIBRATION_AUDIT.md)
-- [`WEBSITE_FULL_BUG_AUDIT.md`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/WEBSITE_FULL_BUG_AUDIT.md)
-- [`SAR_CLASSIFICATION_EVALUATION.md`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SAR_CLASSIFICATION_EVALUATION.md)
-- [`END_TO_END_REGRESSION_REPORT.md`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/END_TO_END_REGRESSION_REPORT.md)
-- [`FINAL_QUALITY_AND_RELEASE_READINESS_REPORT.md`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/FINAL_QUALITY_AND_RELEASE_READINESS_REPORT.md)
+- [`CONFIDENCE_CALIBRATION_AUDIT.md`](./CONFIDENCE_CALIBRATION_AUDIT.md)
+- [`WEBSITE_FULL_BUG_AUDIT.md`](./WEBSITE_FULL_BUG_AUDIT.md)
+- [`SAR_CLASSIFICATION_EVALUATION.md`](./SAR_CLASSIFICATION_EVALUATION.md)
+- [`END_TO_END_REGRESSION_REPORT.md`](./END_TO_END_REGRESSION_REPORT.md)
+- [`FINAL_QUALITY_AND_RELEASE_READINESS_REPORT.md`](./FINAL_QUALITY_AND_RELEASE_READINESS_REPORT.md)
 
 The system is stable, scientifically honest, and fully verified.

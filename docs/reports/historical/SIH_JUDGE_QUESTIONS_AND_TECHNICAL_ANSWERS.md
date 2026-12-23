@@ -23,7 +23,7 @@ This document provides rigorous, mathematically and scientifically defensible re
    - No global dataset mean, standard deviation, or population percentile is ever computed or shared across scenes.
 4. **Calibration Independence:**
    - The Platt temperature scaling parameter ($T = 1.0879$) was optimized using L-BFGS **strictly on the 386 validation split scenes**. The 450 test scenes were evaluated strictly post-hoc without altering model weights or calibration temperature.
-   - Full audit trail is available in [DATASET_LEAKAGE_AND_INDEPENDENCE_AUDIT.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/DATASET_LEAKAGE_AND_INDEPENDENCE_AUDIT.md).
+   - Full audit trail is available in [DATASET_LEAKAGE_AND_INDEPENDENCE_AUDIT.md](./DATASET_LEAKAGE_AND_INDEPENDENCE_AUDIT.md).
 
 ---
 

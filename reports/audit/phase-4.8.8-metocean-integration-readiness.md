@@ -16,7 +16,7 @@
 This readiness audit establishes the scientific, operational, and architectural requirements to transition the **Marine Pollution Intelligence** drift modeling pipeline from synthetic environmental fields (`SYNTHETIC_DEMO`) to **real, verified metocean data feeds** (winds and ocean surface currents).
 
 ### Core Takeaways
-1. **Existing Architecture is Adapter-Ready**: The backend already implements an abstraction layer ([`backend/app/environment/adapters.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/environment/adapters.py)) with schema validation, retry loops, and provenance tagging.
+1. **Existing Architecture is Adapter-Ready**: The backend already implements an abstraction layer ([`backend/app/environment/adapters.py`](../../backend/app/environment/adapters.py)) with schema validation, retry loops, and provenance tagging.
 2. **Current Production State**: In the default deployment, `ENV_LIVE_PROVIDER_URL` is unset, causing the system to fall through to `SyntheticEnvironmentAdapter` 100% of the time.
 3. **Recommended Primary Live Provider**: **Open-Meteo Marine & Weather API** (aggregating Copernicus CMEMS $1/12^\circ$ currents and NOAA GFS $0.25^\circ$ winds). It requires **zero credentials**, has **no API key requirement for non-commercial use**, natively supports Indian Ocean / Arabian Sea coordinates, and provides historical reanalysis (hindcasts) alongside hourly forecasts.
 4. **Safety Mandate**: Operational investigations (`mode="real_satellite"`) must **never silently substitute synthetic wind/currents** as if they were real operational forecasts. If live data is unavailable, the output must be explicitly stamped `DEGRADED_UNVERIFIED_ENVIRONMENT` with a prominent warning banner.
@@ -43,18 +43,18 @@ flowchart TD
 ```
 
 ### 2.1 Code Implementation Points
-- **Adapter Logic**: [`backend/app/environment/adapters.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/environment/adapters.py)
-  - `RealWeatherOceanAdapter.fetch()` ([`line 73`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/environment/adapters.py#L73)): Checks `settings.env_live_provider_url`. If unset, immediately raises `EnvironmentDataUnavailable("ENV_LIVE_PROVIDER_URL is not configured.")`.
-  - `resolve_environment_conditions()` ([`line 166`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/environment/adapters.py#L166)): Iterates through `RealWeatherOceanAdapter` $\to$ `CachedEnvironmentAdapter` $\to$ `SyntheticEnvironmentAdapter`.
-  - `SyntheticEnvironmentAdapter.fetch()` ([`line 146`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/environment/adapters.py#L146)): Evaluates deterministic trigonometric formulas:
+- **Adapter Logic**: [`backend/app/environment/adapters.py`](../../backend/app/environment/adapters.py)
+  - `RealWeatherOceanAdapter.fetch()` ([`line 73`](../../backend/app/environment/adapters.py#L73)): Checks `settings.env_live_provider_url`. If unset, immediately raises `EnvironmentDataUnavailable("ENV_LIVE_PROVIDER_URL is not configured.")`.
+  - `resolve_environment_conditions()` ([`line 166`](../../backend/app/environment/adapters.py#L166)): Iterates through `RealWeatherOceanAdapter` $\to$ `CachedEnvironmentAdapter` $\to$ `SyntheticEnvironmentAdapter`.
+  - `SyntheticEnvironmentAdapter.fetch()` ([`line 146`](../../backend/app/environment/adapters.py#L146)): Evaluates deterministic trigonometric formulas:
     $$\text{wind\_dir} = (250 + 15 \sin(t / 6.0) + (\text{lon} - 71.2) \times 8) \pmod{360}$$
     $$\text{current\_dir} = (200 + 20 \cos(t / 10.0) + (\text{lat} - 19.0) \times 10) \pmod{360}$$
-- **Drift Advection Integration**: [`backend/app/drift/model.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/drift/model.py)
-  - `_step_position()` ([`line 102`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/drift/model.py#L102)): Calls `resolve_environment_conditions(lat, lon, t)` at each 30-minute time step.
+- **Drift Advection Integration**: [`backend/app/drift/model.py`](../../backend/app/drift/model.py)
+  - `_step_position()` ([`line 102`](../../backend/app/drift/model.py#L102)): Calls `resolve_environment_conditions(lat, lon, t)` at each 30-minute time step.
   - Combines current vector with deflected wind vector:
     $$\vec{v}_{\text{drift}} = \vec{v}_{\text{current}} + 0.03 \cdot \mathbf{R}(+15^\circ) \cdot \vec{v}_{\text{wind}}$$
-- **Configuration Defaults**: [`backend/app/config.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/config.py)
-  - `env_live_provider_url: str | None = _env_str("ENV_LIVE_PROVIDER_URL", None)` ([`line 293`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/config.py#L293)).
+- **Configuration Defaults**: [`backend/app/config.py`](../../backend/app/config.py)
+  - `env_live_provider_url: str | None = _env_str("ENV_LIVE_PROVIDER_URL", None)` ([`line 293`](../../backend/app/config.py#L293)).
   - `env_live_api_key: str | None = _env_str("ENV_LIVE_API_KEY", None)`.
   - `env_live_timeout_seconds: float = 5.0`.
   - `env_live_max_retries: int = 2`.

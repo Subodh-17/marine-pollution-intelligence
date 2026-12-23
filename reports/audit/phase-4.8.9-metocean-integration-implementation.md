@@ -14,7 +14,7 @@
 In accordance with the Phase 4.8.8 readiness audit, Phase 4.8.9 implements an operational metocean integration layer connecting the Marine Pollution Intelligence pipeline to real-world meteorological (wind) and oceanographic (surface current) data.
 
 ### Core Achievements
-1. **Real Metocean Adapter (`OpenMeteoOceanAdapter`)**: Implemented in [`backend/app/environment/open_meteo.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/environment/open_meteo.py), integrating Open-Meteo Marine (Copernicus CMEMS $1/12^\circ \approx 8\text{ km}$ currents) and Weather (NOAA GFS / ECMWF IFS $0.25^\circ \approx 27\text{ km}$ 10m winds).
+1. **Real Metocean Adapter (`OpenMeteoOceanAdapter`)**: Implemented in [`backend/app/environment/open_meteo.py`](../../backend/app/environment/open_meteo.py), integrating Open-Meteo Marine (Copernicus CMEMS $1/12^\circ \approx 8\text{ km}$ currents) and Weather (NOAA GFS / ECMWF IFS $0.25^\circ \approx 27\text{ km}$ 10m winds).
 2. **Elimination of Silent Synthetic Fallback**: For operational satellite upload investigations (`mode="real_satellite"`), the pipeline **strictly refuses silent synthetic substitution**. When live metocean data is unreachable or missing, the system preserves the satellite detection and geometry while explicitly stamping `drift_status="UNAVAILABLE"`, preventing phantom trajectories from misleading operators.
 3. **Physical & Directional Convention Integrity**: Enforced meteorological convention for wind (blows **FROM**) with $+15^\circ$ Northern Hemisphere Ekman deflection, and oceanographic convention for surface currents (flows **TOWARD**).
 4. **Spatial-Temporal LRU Grid Caching**: Implemented thread-safe in-memory caching keyed by coordinate bins ($0.01^\circ \approx 1.1\text{ km}$) and observation date, compressing a 48-hour drift simulation from 96 external HTTP calls to $\le 2$ calls.
@@ -46,7 +46,7 @@ flowchart TD
 ```
 
 ### 2.2 Directional Conventions & Vector Kinematics
-The physical advection equation in [`backend/app/drift/model.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/drift/model.py):
+The physical advection equation in [`backend/app/drift/model.py`](../../backend/app/drift/model.py):
 $$\vec{v}_{\text{drift}} = \vec{v}_{\text{current}} + 0.03 \cdot \mathbf{R}(+15^\circ) \cdot \vec{v}_{\text{wind}}$$
 
 - **Wind Direction** ($D_{\text{wind}}$): Expressed in meteorological degrees ($0^\circ = \text{North}$, $90^\circ = \text{East}$, representing the direction the wind blows **FROM**). In `drift/model.py`:
@@ -71,16 +71,16 @@ In shallow estuaries, nearshore bays, or coordinates outside the Copernicus CMEM
 
 | File | Status | Description |
 | :--- | :---: | :--- |
-| [`backend/app/config.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/config.py) | Modified | Added `env_provider`, `env_cache_ttl_seconds`, `env_max_data_age_hours`, and Open-Meteo URL settings. |
-| [`backend/app/environment/open_meteo.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/environment/open_meteo.py) | **New** | `OpenMeteoOceanAdapter` implementation with thread-safe LRU caching, unit normalization, and error handling. |
-| [`backend/app/environment/adapters.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/environment/adapters.py) | Modified | Extended `EnvironmentConditions` with rich provenance fields; updated `resolve_environment_conditions()` with strict operational fallback refusal. |
-| [`backend/app/drift/model.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/drift/model.py) | Modified | Added `allow_synthetic` and `mode` propagation through `run_drift()` and Euler `_step_position()`; added `drift_status` tracking. |
-| [`backend/app/investigation/orchestrator.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/investigation/orchestrator.py) | Modified | Guarded stages 5-7 against silent fallback; updated `environment_payload` and `data_sources` to reflect honest operational status. |
-| [`backend/tests/test_metocean_integration.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/tests/test_metocean_integration.py) | **New** | 11 comprehensive automated tests verifying parsing, units, caching, directional physics, and mode safety guards. |
-| [`frontend/src/components/DataSourceIndicator.jsx`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/components/DataSourceIndicator.jsx) | Modified | Added visual styling and labels for `REAL_OPEN_METEO`, `PARTIAL_REAL`, `PARTIAL_WIND_ONLY`, and `UNAVAILABLE`. |
-| [`frontend/src/components/InteractiveMap.jsx`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/components/InteractiveMap.jsx) | Modified | Safely handled cases where slick is detected but drift is unavailable without crashing or failing map rendering. |
-| [`frontend/src/components/KpiCards.jsx`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/components/KpiCards.jsx) | Modified | Displayed `"Drift unavailable"` instead of `"No slick detected"` when slick exists but metocean data is unavailable. |
-| [`frontend/src/components/tabs/TimelineTab.jsx`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/components/tabs/TimelineTab.jsx) | Modified | Displayed prominent warning explaining drift unavailability when metocean inputs fail. |
+| [`backend/app/config.py`](../../backend/app/config.py) | Modified | Added `env_provider`, `env_cache_ttl_seconds`, `env_max_data_age_hours`, and Open-Meteo URL settings. |
+| [`backend/app/environment/open_meteo.py`](../../backend/app/environment/open_meteo.py) | **New** | `OpenMeteoOceanAdapter` implementation with thread-safe LRU caching, unit normalization, and error handling. |
+| [`backend/app/environment/adapters.py`](../../backend/app/environment/adapters.py) | Modified | Extended `EnvironmentConditions` with rich provenance fields; updated `resolve_environment_conditions()` with strict operational fallback refusal. |
+| [`backend/app/drift/model.py`](../../backend/app/drift/model.py) | Modified | Added `allow_synthetic` and `mode` propagation through `run_drift()` and Euler `_step_position()`; added `drift_status` tracking. |
+| [`backend/app/investigation/orchestrator.py`](../../backend/app/investigation/orchestrator.py) | Modified | Guarded stages 5-7 against silent fallback; updated `environment_payload` and `data_sources` to reflect honest operational status. |
+| [`backend/tests/test_metocean_integration.py`](../../backend/tests/test_metocean_integration.py) | **New** | 11 comprehensive automated tests verifying parsing, units, caching, directional physics, and mode safety guards. |
+| [`frontend/src/components/DataSourceIndicator.jsx`](../../frontend/src/components/DataSourceIndicator.jsx) | Modified | Added visual styling and labels for `REAL_OPEN_METEO`, `PARTIAL_REAL`, `PARTIAL_WIND_ONLY`, and `UNAVAILABLE`. |
+| [`frontend/src/components/InteractiveMap.jsx`](../../frontend/src/components/InteractiveMap.jsx) | Modified | Safely handled cases where slick is detected but drift is unavailable without crashing or failing map rendering. |
+| [`frontend/src/components/KpiCards.jsx`](../../frontend/src/components/KpiCards.jsx) | Modified | Displayed `"Drift unavailable"` instead of `"No slick detected"` when slick exists but metocean data is unavailable. |
+| [`frontend/src/components/tabs/TimelineTab.jsx`](../../frontend/src/components/tabs/TimelineTab.jsx) | Modified | Displayed prominent warning explaining drift unavailability when metocean inputs fail. |
 
 ---
 

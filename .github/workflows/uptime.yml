@@ -1,0 +1,33 @@
+name: Uptime
+
+# Four checks a day, not a keep-alive: free server hours are shared with other services.
+# A failed run makes GitHub notify the person who last changed the schedule.
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    name: Website and API
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Website
+        run: curl -fsS --retry 3 --max-time 30 https://marine-pollution-intelligence-sih.vercel.app/ | grep -q "Marine Pollution Intelligence"
+
+      - name: API
+        if: always()
+        run: |
+          code=$(curl -sS -D headers.txt -o body.txt -w '%{http_code}' --max-time 100 https://marine-pollution-intelligence-api.onrender.com/health || true)
+          if [ "$code" = 200 ] && grep -q '"ok"' body.txt; then
+            echo "API is up"
+          elif grep -qi '^cf-mitigated: challenge' headers.txt; then
+            # The host does not let automated requests wake a sleeping free server.
+            echo "::warning::API is asleep, or the host is holding back automated requests. Open /health in a browser to check."
+          else
+            echo "::error::API check failed (HTTP $code)"
+            exit 1
+          fi

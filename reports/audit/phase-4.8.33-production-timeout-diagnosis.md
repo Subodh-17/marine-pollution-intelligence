@@ -41,10 +41,10 @@ Clicking **Run Analysis** on the deployed application (including from the `/sate
 ### Confirmed Facts
 | # | Finding | Evidence / Source |
 |---|---|---|
-| **F1** | The error string is generated locally by the frontend error extractor. | [frontend/src/App.jsx:33, 165](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/App.jsx#L33) combines `e.code === 'ECONNABORTED'` with fallback `'Investigation failed to run. Check that the backend API is reachable.'`. |
-| **F2** | The button labeled "RUN ANALYSIS" calls `runDemo()`. | [frontend/src/components/Header.jsx:35](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/components/Header.jsx#L35) binds `onClick={onRunDemo}`, which executes `api.runInvestigation({ mode: 'demo' })`. |
-| **F3** | The frontend request is `POST /api/spill/detect?mode=demo&search_radius_km=50&time_window_hours=12`. | [frontend/src/api.js:83-86](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/api.js#L83-L86). |
-| **F4** | The frontend request timeout is hardcoded to 30,000 ms. | [frontend/src/api.js:41](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/api.js#L41) (`axios.create({ baseURL, timeout: 30000 })`). |
+| **F1** | The error string is generated locally by the frontend error extractor. | [frontend/src/App.jsx:33, 165](../../frontend/src/App.jsx#L33) combines `e.code === 'ECONNABORTED'` with fallback `'Investigation failed to run. Check that the backend API is reachable.'`. |
+| **F2** | The button labeled "RUN ANALYSIS" calls `runDemo()`. | [frontend/src/components/Header.jsx:35](../../frontend/src/components/Header.jsx#L35) binds `onClick={onRunDemo}`, which executes `api.runInvestigation({ mode: 'demo' })`. |
+| **F3** | The frontend request is `POST /api/spill/detect?mode=demo&search_radius_km=50&time_window_hours=12`. | [frontend/src/api.js:83-86](../../frontend/src/api.js#L83-L86). |
+| **F4** | The frontend request timeout is hardcoded to 30,000 ms. | [frontend/src/api.js:41](../../frontend/src/api.js#L41) (`axios.create({ baseURL, timeout: 30000 })`). |
 | **F5** | `POST /api/spill/detect` takes $> 60\text{s}$ on production with live metocean enabled. | Production probe against Render timed out at $60.203\text{s}$ (`task-3256`). |
 | **F6** | Local end-to-end execution of `run_investigation(mode='demo')` with `ENV_PROVIDER=open_meteo` reproduced an exact latency of **$165.710\text{ seconds}$**. | Timed profiling (`task-3284`) showed `Hindcast completed` took **$162,176.77\text{ ms}$**. |
 | **F7** | The 144 Euler steps of the synthetic slick produce **102 distinct grid bins** under $0.01^\circ$ discretization. | Measured via `scratch/count_drift_bins.py` with synthetic coordinates `(19.03876, 71.19603)`. |

@@ -31,7 +31,7 @@
 ## 2. Render Backend Deployment Behavior
 
 ### 2.1 Build & Runtime Configuration
-- **Configuration Source:** [render.yaml](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/render.yaml)
+- **Configuration Source:** [render.yaml](../../../render.yaml)
   - `rootDir: backend`
   - `buildCommand: pip install -r requirements.txt -r requirements-postgres.txt`
   - `startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT`
@@ -44,7 +44,7 @@
   - Paths resolve dynamically via `os.path.join(os.path.dirname(__file__), "..", "..", "data", "ml_checkpoints")`, guaranteeing correct resolution when Render executes from `backend/`.
 
 ### 2.2 Lifespan Hooks & Startup Sequence
-- In [backend/app/main.py](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/main.py#L38-L101), the `@asynccontextmanager` `_lifespan()` executes **before** the application yields to accept incoming traffic:
+- In [backend/app/main.py](../../../backend/app/main.py#L38-L101), the `@asynccontextmanager` `_lifespan()` executes **before** the application yields to accept incoming traffic:
   1. `_persistence_db.init_db()` runs schema migrations.
   2. `jobs_module.recover_interrupted_jobs()` scans for stale `queued` or `running` jobs.
   3. `yield` opens HTTP traffic to Uvicorn.
@@ -86,7 +86,7 @@
 ## 4. API & Frontend Compatibility
 
 ### 4.1 Schema Backwards Compatibility
-The `scene_classification` response payload in [backend/app/ml/detector.py](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/ml/detector.py#L1282-L1311) preserves all existing keys:
+The `scene_classification` response payload in [backend/app/ml/detector.py](../../../backend/app/ml/detector.py#L1282-L1311) preserves all existing keys:
 - `label`: `"Oil"`, `"Lookalike"`, `"No-Oil"`
 - `confidence`: `float` (calibrated probability)
 - `scores`: `{"Oil": float, "Lookalike": float, "No Oil": float}`
@@ -99,7 +99,7 @@ The `scene_classification` response payload in [backend/app/ml/detector.py](file
 
 ### 4.2 Additive Metadata & UI Contract
 - Additive fields (`is_calibrated`, `raw_confidence`, `calibrated_confidence`, `calibration_temperature`, `raw_scores`, `raw_probabilities`) are safely ignored by consumers that do not reference them.
-- [ClassificationScorecard.jsx](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/components/ClassificationScorecard.jsx) renders the scorecard using `"Model probability"` and `"LIKELY_OIL"`, explicitly avoiding claims of absolute certainty.
+- [ClassificationScorecard.jsx](../../../frontend/src/components/ClassificationScorecard.jsx) renders the scorecard using `"Model probability"` and `"LIKELY_OIL"`, explicitly avoiding claims of absolute certainty.
 - Vitest suite verified 79 passing tests across all frontend components.
 
 ---
@@ -145,7 +145,7 @@ Execute non-destructive read-only queries against production:
 
 ## 6. Experimental Feature Isolation
 
-- **Multiscale Segmentation:** Confirmed disabled by default in [backend/app/config.py](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/config.py) (`ml_multiscale_segmentation: bool = False`) and [backend/app/ml/detector.py](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/ml/detector.py).
+- **Multiscale Segmentation:** Confirmed disabled by default in [backend/app/config.py](../../../backend/app/config.py) (`ml_multiscale_segmentation: bool = False`) and [backend/app/ml/detector.py](../../../backend/app/ml/detector.py).
 - Multiscale segmentation logic remains uncommitted in local working files and is completely absent from the deployed commit.
 
 ---

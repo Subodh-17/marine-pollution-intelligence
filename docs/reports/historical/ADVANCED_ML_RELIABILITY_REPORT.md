@@ -50,7 +50,7 @@ The deployed 2-channel U-Net (`spill_unet_real_best.onnx`) uses a $256 \times 25
 - Baseline Q4 recall was limited to $33.54\%$ with an area ratio of $26.20\%$.
 
 ### Implemented Solution & Fusion Strategies
-Implemented multiscale segmentation in [`backend/app/ml/tiling.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/ml/tiling.py) via `stitch_multiscale_segmentation()`.
+Implemented multiscale segmentation in [`backend/app/ml/tiling.py`](../../../backend/app/ml/tiling.py) via `stitch_multiscale_segmentation()`.
 
 Three fusion strategies were formulated, evaluated, and gated:
 1. **`base_only` (Zero-Risk Rollback):** Bypasses coarse scale entirely, guaranteeing bitwise-identical outputs to the single-scale baseline.
@@ -95,7 +95,7 @@ Evaluated across the 450 held-out test scenes in `test_manifest.json`:
 Because REAL-06 (False Alarm Rate on unconfirmed negative scenes) increased by $+0.1631\%$ (exceeding the ultra-strict $+0.05\%$ safety threshold), the **Real-Data Accuracy Gate failed**. 
 
 In strict adherence to fail-safe engineering principles:
-- **Production Default:** `ml_multiscale_segmentation = False` in [`backend/app/config.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/config.py) and [`backend/app/ml/detector.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/ml/detector.py).
+- **Production Default:** `ml_multiscale_segmentation = False` in [`backend/app/config.py`](../../../backend/app/config.py) and [`backend/app/ml/detector.py`](../../../backend/app/ml/detector.py).
 - **Controlled Opt-In:** Operates as an experimental demonstration feature enabled only when `ML_MULTISCALE_SEGMENTATION=true` is explicitly set via environment or config.
 - **Automated Fallback:** Encapsulated in fail-closed `try...except` block falling back to base-scale segmentation upon any unexpected exception.
 
@@ -109,7 +109,7 @@ $$p_i = \frac{e^{z_i}}{\sum_j e^{z_j}}$$
 Modern deep neural networks are frequently overconfident: raw softmax confidence does not correspond to empirical predictive probability (e.g., predictions with 90% confidence may only be correct 75% of the time).
 
 ### Calibration Methodology: Temperature Scaling
-Implemented Platt-scaling generalization for multiclass neural networks (Temperature Scaling) in [`backend/app/ml/calibration.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/ml/calibration.py):
+Implemented Platt-scaling generalization for multiclass neural networks (Temperature Scaling) in [`backend/app/ml/calibration.py`](../../../backend/app/ml/calibration.py):
 $$p_i(T) = \frac{e^{z_i / T}}{\sum_j e^{z_j / T}}$$
 where $T > 0$ is a single learned scalar parameter.
 - **Strict Monotonicity:** Because $T$ scales all logits equally, the $\operatorname{argmax}$ class label is mathematically invariant. **Accuracy is 100% preserved.**
@@ -118,10 +118,10 @@ where $T > 0$ is a single learned scalar parameter.
 - **Zero Leakage:** The held-out test split (450 scenes) was never seen during parameter fitting and used exclusively for independent verification.
 
 ### Empirical Calibration Optimization
-Optimized using bounded scalar minimization in [`backend/app/ml/fit_classifier_calibration.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/ml/fit_classifier_calibration.py):
+Optimized using bounded scalar minimization in [`backend/app/ml/fit_classifier_calibration.py`](../../../backend/app/ml/fit_classifier_calibration.py):
 $$\mathbf{T^* = 1.0879}$$
 
-Saved artifact: [`backend/data/ml_checkpoints/classifier_calibration.json`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/data/ml_checkpoints/classifier_calibration.json).
+Saved artifact: [`backend/data/ml_checkpoints/classifier_calibration.json`](../../../backend/data/ml_checkpoints/classifier_calibration.json).
 
 ### Validation & Test Split Results
 
@@ -170,7 +170,7 @@ The platform supports asynchronous satellite investigation jobs (`POST /api/jobs
 - Users polling `GET /api/jobs/{id}` experienced indefinite hangs.
 
 ### Architecture & Implementation
-Engineered a persistent, restart-resilient job execution engine in [`backend/app/persistence/jobs.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/persistence/jobs.py) and [`backend/app/persistence/db.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/persistence/db.py):
+Engineered a persistent, restart-resilient job execution engine in [`backend/app/persistence/jobs.py`](../../../backend/app/persistence/jobs.py) and [`backend/app/persistence/db.py`](../../../backend/app/persistence/db.py):
 
 ```mermaid
 sequenceDiagram
@@ -265,11 +265,11 @@ Exit Code: 0
 ```
 
 ### Dedicated Test Suites Added
-1. [`backend/tests/test_classifier_calibration.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/tests/test_classifier_calibration.py):
+1. [`backend/tests/test_classifier_calibration.py`](../../../backend/tests/test_classifier_calibration.py):
    - 9/9 passed (temperature scaling math, invariance, scoring rules, ECE reduction, SHA mismatch fail-closed, label mismatch fail-closed, detector integration).
-2. [`backend/tests/test_jobs_restart_resilience.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/tests/test_jobs_restart_resilience.py):
+2. [`backend/tests/test_jobs_restart_resilience.py`](../../../backend/tests/test_jobs_restart_resilience.py):
    - 8/8 passed (clean restart interruption, retryable job re-queueing and execution, retry exhaustion, credential sanitization, payload privacy, duplicate submission bounds, cancellation, thread teardown).
-3. [`backend/tests/test_multiscale_segmentation_safety.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/tests/test_multiscale_segmentation_safety.py):
+3. [`backend/tests/test_multiscale_segmentation_safety.py`](../../../backend/tests/test_multiscale_segmentation_safety.py):
    - 6/6 passed (tile coverage, cosine edge feathering, clean sea zero false alarms, small slick blooming prevention, large slick hollow recovery, fail-closed coarse exception fallback).
 
 ---
@@ -277,24 +277,24 @@ Exit Code: 0
 ## 7. Modified Files & Untracked Artifacts
 
 ### Modified Files (Existing Repository)
-1. [`backend/app/config.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/config.py): Added `ml_multiscale_segmentation: bool = False` configuration flag.
-2. [`backend/app/main.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/main.py): Wired startup `recover_interrupted_jobs()` into `_lifespan()` and registered `"investigation"` job handler.
-3. [`backend/app/ml/onnx_engine.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/ml/onnx_engine.py): Integrated calibration parameter loading into `ONNXInferenceEngine`.
-4. [`backend/app/ml/detector.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/ml/detector.py): Applied temperature calibration in `detect()`, preserved backward-compatible `score_type="probability"`, added multiscale configuration.
-5. [`backend/app/ml/tiling.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/ml/tiling.py): Implemented `size_gated_closure` fusion strategy and coarse-scale fail-closed protection.
-6. [`backend/app/persistence/db.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/persistence/db.py): Added schema migration for `jobs` table columns (`updated_at`, `retry_count`, `max_retries`, `payload_json`).
-7. [`backend/app/persistence/jobs.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/persistence/jobs.py): Implemented durable job runner with restart recovery, bounded retries, and credential sanitization.
-8. [`backend/data/ml_checkpoints/multiscale_comparison_report.json`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/data/ml_checkpoints/multiscale_comparison_report.json): Updated comprehensive benchmark and test split metrics.
-9. [`backend/data/ml_checkpoints/multiscale_comparison_report.md`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/data/ml_checkpoints/multiscale_comparison_report.md): Markdown summary of the multiscale three-tier evaluation.
+1. [`backend/app/config.py`](../../../backend/app/config.py): Added `ml_multiscale_segmentation: bool = False` configuration flag.
+2. [`backend/app/main.py`](../../../backend/app/main.py): Wired startup `recover_interrupted_jobs()` into `_lifespan()` and registered `"investigation"` job handler.
+3. [`backend/app/ml/onnx_engine.py`](../../../backend/app/ml/onnx_engine.py): Integrated calibration parameter loading into `ONNXInferenceEngine`.
+4. [`backend/app/ml/detector.py`](../../../backend/app/ml/detector.py): Applied temperature calibration in `detect()`, preserved backward-compatible `score_type="probability"`, added multiscale configuration.
+5. [`backend/app/ml/tiling.py`](../../../backend/app/ml/tiling.py): Implemented `size_gated_closure` fusion strategy and coarse-scale fail-closed protection.
+6. [`backend/app/persistence/db.py`](../../../backend/app/persistence/db.py): Added schema migration for `jobs` table columns (`updated_at`, `retry_count`, `max_retries`, `payload_json`).
+7. [`backend/app/persistence/jobs.py`](../../../backend/app/persistence/jobs.py): Implemented durable job runner with restart recovery, bounded retries, and credential sanitization.
+8. [`backend/data/ml_checkpoints/multiscale_comparison_report.json`](../../../backend/data/ml_checkpoints/multiscale_comparison_report.json): Updated comprehensive benchmark and test split metrics.
+9. [`backend/data/ml_checkpoints/multiscale_comparison_report.md`](../../../backend/data/ml_checkpoints/multiscale_comparison_report.md): Markdown summary of the multiscale three-tier evaluation.
 
 ### Untracked Local Files (Created in Sprint)
-1. [`backend/app/ml/calibration.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/ml/calibration.py): Complete multiclass temperature scaling calibration engine.
-2. [`backend/app/ml/fit_classifier_calibration.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/ml/fit_classifier_calibration.py): Offline CLI optimization script to fit $T^*$ on validation split.
-3. [`backend/data/ml_checkpoints/classifier_calibration.json`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/data/ml_checkpoints/classifier_calibration.json): Verified calibration parameters ($T^* = 1.0879$) and metrics.
-4. [`backend/data/ml_checkpoints/classifier_logits_cache.npz`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/data/ml_checkpoints/classifier_logits_cache.npz): Cached validation and test logits for reproducible evaluation.
-5. [`backend/tests/test_classifier_calibration.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/tests/test_classifier_calibration.py): Calibration test suite (9 tests).
-6. [`backend/tests/test_jobs_restart_resilience.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/tests/test_jobs_restart_resilience.py): Job durability and restart resilience test suite (8 tests).
-7. [`backend/tests/test_multiscale_segmentation_safety.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/tests/test_multiscale_segmentation_safety.py): Multiscale safety and boundary preservation test suite (6 tests).
+1. [`backend/app/ml/calibration.py`](../../../backend/app/ml/calibration.py): Complete multiclass temperature scaling calibration engine.
+2. [`backend/app/ml/fit_classifier_calibration.py`](../../../backend/app/ml/fit_classifier_calibration.py): Offline CLI optimization script to fit $T^*$ on validation split.
+3. [`backend/data/ml_checkpoints/classifier_calibration.json`](../../../backend/data/ml_checkpoints/classifier_calibration.json): Verified calibration parameters ($T^* = 1.0879$) and metrics.
+4. `backend/data/ml_checkpoints/classifier_logits_cache.npz` *(local-only artifact `backend/data/ml_checkpoints/classifier_logits_cache.npz`, excluded from Git tracking)*: Cached validation and test logits for reproducible evaluation.
+5. [`backend/tests/test_classifier_calibration.py`](../../../backend/tests/test_classifier_calibration.py): Calibration test suite (9 tests).
+6. [`backend/tests/test_jobs_restart_resilience.py`](../../../backend/tests/test_jobs_restart_resilience.py): Job durability and restart resilience test suite (8 tests).
+7. [`backend/tests/test_multiscale_segmentation_safety.py`](../../../backend/tests/test_multiscale_segmentation_safety.py): Multiscale safety and boundary preservation test suite (6 tests).
 
 ---
 

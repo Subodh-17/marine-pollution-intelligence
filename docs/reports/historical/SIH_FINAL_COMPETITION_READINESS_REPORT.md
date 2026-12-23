@@ -141,8 +141,8 @@ Both cloud deployment targets are fully live and responsive:
 
 All five core demonstration documents are compiled and available in the repository root:
 
-1. [SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md) — Exact minute-by-minute presentation script with speaker and screen cues.
-2. [SIH_JUDGE_QUESTIONS_AND_TECHNICAL_ANSWERS.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_JUDGE_QUESTIONS_AND_TECHNICAL_ANSWERS.md) — Brutally honest, mathematically rigorous defenses for tough jury cross-examination.
-3. [SIH_LIVE_DEMO_RUNBOOK.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_LIVE_DEMO_RUNBOOK.md) — 23-step click-by-click operational guide with disaster recovery protocols.
-4. [SIH_DEMO_DATA_MANIFEST.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_DEMO_DATA_MANIFEST.md) — Full audit manifest of satellite scenes, vessel profiles, ports, and data boundaries.
-5. [SIH_FINAL_COMPETITION_READINESS_REPORT.md](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/SIH_FINAL_COMPETITION_READINESS_REPORT.md) — This master executive summary report.
+1. [SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md](./SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md) — Exact minute-by-minute presentation script with speaker and screen cues.
+2. [SIH_JUDGE_QUESTIONS_AND_TECHNICAL_ANSWERS.md](./SIH_JUDGE_QUESTIONS_AND_TECHNICAL_ANSWERS.md) — Brutally honest, mathematically rigorous defenses for tough jury cross-examination.
+3. [SIH_LIVE_DEMO_RUNBOOK.md](./SIH_LIVE_DEMO_RUNBOOK.md) — 23-step click-by-click operational guide with disaster recovery protocols.
+4. [SIH_DEMO_DATA_MANIFEST.md](./SIH_DEMO_DATA_MANIFEST.md) — Full audit manifest of satellite scenes, vessel profiles, ports, and data boundaries.
+5. [SIH_FINAL_COMPETITION_READINESS_REPORT.md](./SIH_FINAL_COMPETITION_READINESS_REPORT.md) — This master executive summary report.

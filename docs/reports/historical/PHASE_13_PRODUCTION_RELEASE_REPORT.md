@@ -30,16 +30,16 @@ The release was strictly confined to the exact ten reviewed and authorized files
 
 | File Path | Type | Changes | Purpose |
 | :--- | :--- | :--- | :--- |
-| [`backend/app/satellite/detection.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/satellite/detection.py) | Python | +22, -1 | Bounding-box texture gating for dark-spot candidate scoring; eliminates full-scene matrix iterations. |
-| [`backend/app/satellite/geotiff_metadata.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/satellite/geotiff_metadata.py) | Python | +113, -105 | Reusable GeoTIFF handle extraction; eliminates redundant file re-reads. |
-| [`backend/app/satellite/real_image.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/satellite/real_image.py) | Python | +5, -2 | Passes shared metadata handle directly into image loader. |
-| [`backend/app/persistence/jobs.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/persistence/jobs.py) | Python | +13, -1 | Progress callbacks, stage tracking, and server-restart `interrupted` status handling. |
-| [`backend/app/investigation/orchestrator.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/investigation/orchestrator.py) | Python | +7, -0 | Progress callback integration throughout investigation pipeline stages. |
-| [`backend/app/main.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/main.py) | Python | +60, -4 | `async_job=True` parameter on upload & sample endpoints; `/api/jobs/{id}` polling endpoint. |
-| [`backend/tests/test_async_satellite_upload.py`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/tests/test_async_satellite_upload.py) | Python | +141 (New) | 4 comprehensive unit and integration tests for async upload, polling, and sample jobs. |
-| [`frontend/src/api.js`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/api.js) | JS/React | +21, -2 | `asyncJob: true` parameter propagation and `getJobStatus` polling client. |
-| [`frontend/src/App.jsx`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/App.jsx) | JSX/React | +62, -6 | Asynchronous job submission, timer display, exponential backoff retries, restart handling. |
-| [`frontend/src/test/satelliteUploadFlow.test.jsx`](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/test/satelliteUploadFlow.test.jsx) | JSX/Test | +69, -0 | 8 automated Vitest tests validating async job polling, retry logic, and error boundaries. |
+| [`backend/app/satellite/detection.py`](../../../backend/app/satellite/detection.py) | Python | +22, -1 | Bounding-box texture gating for dark-spot candidate scoring; eliminates full-scene matrix iterations. |
+| [`backend/app/satellite/geotiff_metadata.py`](../../../backend/app/satellite/geotiff_metadata.py) | Python | +113, -105 | Reusable GeoTIFF handle extraction; eliminates redundant file re-reads. |
+| [`backend/app/satellite/real_image.py`](../../../backend/app/satellite/real_image.py) | Python | +5, -2 | Passes shared metadata handle directly into image loader. |
+| [`backend/app/persistence/jobs.py`](../../../backend/app/persistence/jobs.py) | Python | +13, -1 | Progress callbacks, stage tracking, and server-restart `interrupted` status handling. |
+| [`backend/app/investigation/orchestrator.py`](../../../backend/app/investigation/orchestrator.py) | Python | +7, -0 | Progress callback integration throughout investigation pipeline stages. |
+| [`backend/app/main.py`](../../../backend/app/main.py) | Python | +60, -4 | `async_job=True` parameter on upload & sample endpoints; `/api/jobs/{id}` polling endpoint. |
+| [`backend/tests/test_async_satellite_upload.py`](../../../backend/tests/test_async_satellite_upload.py) | Python | +141 (New) | 4 comprehensive unit and integration tests for async upload, polling, and sample jobs. |
+| [`frontend/src/api.js`](../../../frontend/src/api.js) | JS/React | +21, -2 | `asyncJob: true` parameter propagation and `getJobStatus` polling client. |
+| [`frontend/src/App.jsx`](../../../frontend/src/App.jsx) | JSX/React | +62, -6 | Asynchronous job submission, timer display, exponential backoff retries, restart handling. |
+| [`frontend/src/test/satelliteUploadFlow.test.jsx`](../../../frontend/src/test/satelliteUploadFlow.test.jsx) | JSX/Test | +69, -0 | 8 automated Vitest tests validating async job polling, retry logic, and error boundaries. |
 
 ---
 

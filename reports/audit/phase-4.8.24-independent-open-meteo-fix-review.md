@@ -137,8 +137,8 @@ As documented in Phase 4.8.7 and 4.8.22, physical leeway advection equations are
 ## 5. Scope of Changes for Commit
 
 ### Modified Files:
-- [`backend/app/environment/open_meteo.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/environment/open_meteo.py) (+75 lines, -8 lines)
-- [`backend/tests/test_metocean_integration.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/tests/test_metocean_integration.py) (+243 lines, -1 line)
+- [`backend/app/environment/open_meteo.py`](../../backend/app/environment/open_meteo.py) (+75 lines, -8 lines)
+- [`backend/tests/test_metocean_integration.py`](../../backend/tests/test_metocean_integration.py) (+243 lines, -1 line)
 
 ### Preserved Files:
 - All 30 existing audit reports in `reports/audit/` preserved untouched.

@@ -9,7 +9,7 @@
 
 ## EXECUTIVE SUMMARY
 
-To address the lookalike generalization deficit identified in [`LOOKALIKE_ERROR_ANALYSIS.md`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/LOOKALIKE_ERROR_ANALYSIS.md) (where test lookalike recall was $53.33\%$ while validation recall was $89.32\%$), six controlled machine learning experiments were conducted using the authentic Zenodo Sentinel-1 SAR dataset.
+To address the lookalike generalization deficit identified in [`LOOKALIKE_ERROR_ANALYSIS.md`](./LOOKALIKE_ERROR_ANALYSIS.md) (where test lookalike recall was $53.33\%$ while validation recall was $89.32\%$), six controlled machine learning experiments were conducted using the authentic Zenodo Sentinel-1 SAR dataset.
 
 All experiments were trained on the identical training split (2,184 scenes) and validated on the identical validation split (386 scenes) from Parts I & II, under fixed seeds (`seed=42`) with Cosine Annealing learning rate schedules and Adam optimization (`lr=3e-4`, weight decay $10^{-4}$, 25 epochs).
 

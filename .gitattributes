@@ -1,0 +1,10 @@
+* text=auto
+
+# Model files are checked against recorded fingerprints, so their bytes must never change.
+*.onnx binary
+*.onnx.data binary
+*.pt binary
+*.pth binary
+*.npz binary
+*.tif binary
+*.png binary
