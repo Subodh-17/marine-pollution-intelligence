@@ -103,7 +103,8 @@ def _layouts():
     with open(SCENE, "rb") as f:
         bundled = f.read()
     return {
-        "bundled (one page per row)": bundled,
+        "bundled": bundled,
+        "one page per row, deflate": _tiff(scene, metadata=None, compression="deflate"),
         "one page per band": _tiff(bands, metadata=None),
         "one page per band, deflate": _tiff(bands, metadata=None, compression="deflate"),
         "one page, strips": _tiff(scene, planarconfig="contig", rowsperstrip=16),
