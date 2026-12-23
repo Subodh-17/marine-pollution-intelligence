@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Any, Optional
 
 import numpy as np
@@ -90,6 +91,112 @@ def _sha256_of_file(path: str, chunk_size: int = 1024 * 1024) -> str:
     return f"sha256:{h.hexdigest()}"
 
 
+_EXTERNAL_DATA_REF_RE = re.compile(rb"[A-Za-z0-9_./\\-]{1,200}\.onnx\.data")
+
+
+def _discover_external_data_refs(onnx_path: str) -> list[str]:
+    """Extract unique external `.onnx.data` shard references embedded in an ONNX graph.
+
+    Uses the `onnx` parser when installed, otherwise falls back to deterministic
+    byte-pattern scanning (torch-free production runtime). Rejects any absolute
+    path or parent-directory traversal component (`..`) immediately.
+    """
+    refs: set[str] = set()
+    try:
+        import onnx as onnx_pkg  # optional in torch-free production images
+    except ImportError:
+        onnx_pkg = None
+
+    if onnx_pkg is not None:
+        model = onnx_pkg.load(onnx_path, load_external_data=False)
+        for init in model.graph.initializer:
+            for entry in init.external_data:
+                if entry.key == "location" and entry.value:
+                    refs.add(entry.value)
+    else:
+        with open(onnx_path, "rb") as f:
+            raw = f.read()
+        for match in _EXTERNAL_DATA_REF_RE.findall(raw):
+            refs.add(match.decode("ascii"))
+
+    for ref in sorted(refs):
+        norm = ref.replace("\\", "/")
+        if norm.startswith("/") or ":" in norm or ".." in norm.split("/"):
+            raise OnnxLoadError(
+                f"ONNX model {os.path.basename(onnx_path)} references unsafe external data path '{ref}' - refusing to load."
+            )
+    return sorted(refs)
+
+
+def verify_onnx_artifacts(
+    checkpoint_dir: str,
+    onnx_filename: str,
+    manifest_entry: dict,
+) -> tuple[str, dict[str, str]]:
+    """Fail-closed SHA-256 verification for an ONNX graph and every external weight shard.
+
+    Returns `(onnx_sha256, {shard_filename: shard_sha256})`. Raises `OnnxLoadError`
+    if any referenced or declared shard is missing, unsafe, unexpected, or modified.
+    """
+    onnx_path = os.path.join(checkpoint_dir, onnx_filename)
+    if not os.path.exists(onnx_path):
+        raise OnnxLoadError(f"{onnx_filename} not found in checkpoint directory")
+
+    actual_onnx_sha = _sha256_of_file(onnx_path)
+    recorded_onnx_sha = manifest_entry.get("onnx_sha256")
+    if recorded_onnx_sha is not None:
+        if not isinstance(recorded_onnx_sha, str) or actual_onnx_sha != recorded_onnx_sha:
+            raise OnnxLoadError(
+                f"{onnx_filename} SHA-256 mismatch against {MANIFEST_FILENAME} - "
+                "refusing to load modified or unverified ONNX graph."
+            )
+
+    declared_raw = manifest_entry.get("external_data_shards")
+    if declared_raw is None:
+        declared: dict[str, str] = {}
+    elif isinstance(declared_raw, dict):
+        declared = {str(k): str(v) for k, v in declared_raw.items()}
+    else:
+        raise OnnxLoadError(
+            f"{MANIFEST_FILENAME} has invalid external_data_shards mapping for {onnx_filename}."
+        )
+
+    referenced = _discover_external_data_refs(onnx_path)
+    for ref in referenced:
+        if ref not in declared:
+            raise OnnxLoadError(
+                f"{onnx_filename} references external weight shard '{ref}' that is not "
+                f"listed with a SHA-256 hash in {MANIFEST_FILENAME} - refusing to load."
+            )
+
+    base_real = os.path.realpath(checkpoint_dir)
+    verified_shards: dict[str, str] = {}
+    for shard_name, expected_sha in sorted(declared.items()):
+        norm = shard_name.replace("\\", "/")
+        if norm.startswith("/") or ":" in norm or ".." in norm.split("/"):
+            raise OnnxLoadError(
+                f"Manifest declares unsafe external weight shard path '{shard_name}' for {onnx_filename}."
+            )
+        shard_path = os.path.realpath(os.path.join(checkpoint_dir, shard_name))
+        if os.path.commonpath([base_real, shard_path]) != base_real:
+            raise OnnxLoadError(
+                f"External weight shard '{shard_name}' escapes checkpoint directory - refusing to load."
+            )
+        if not os.path.isfile(shard_path):
+            raise OnnxLoadError(
+                f"External weight shard '{shard_name}' required by {onnx_filename} is missing - refusing to load."
+            )
+        actual_shard_sha = _sha256_of_file(shard_path)
+        if actual_shard_sha != expected_sha:
+            raise OnnxLoadError(
+                f"External weight shard '{shard_name}' SHA-256 mismatch against {MANIFEST_FILENAME} - "
+                "refusing to load modified or corrupted weights."
+            )
+        verified_shards[shard_name] = actual_shard_sha
+
+    return actual_onnx_sha, verified_shards
+
+
 def _make_session_options():
     """Session options tuned for a 512 MB / 0.1 CPU container.
 
@@ -126,6 +233,7 @@ class OnnxBackend:
         self.classifier_provenance: Optional[str] = None
         self.segmenter_provenance: Optional[str] = None
         self.checkpoint_checksums: dict = {}
+        self.external_data_checksums: dict[str, dict[str, str]] = {}
         self.classifier_checkpoint_path: Optional[str] = None
         self.segmenter_checkpoint_path: Optional[str] = None
         self.class_labels: Optional[list] = None
@@ -188,6 +296,7 @@ class OnnxBackend:
                 )
 
             provenance = self._verify_provenance(filename, entry)
+            onnx_sha256, verified_shards = verify_onnx_artifacts(self.checkpoint_dir, filename, entry)
 
             session = ort.InferenceSession(
                 onnx_path,
@@ -202,7 +311,8 @@ class OnnxBackend:
                 self.classifier_loaded = True
                 self.classifier_provenance = provenance
                 self.classifier_checkpoint_path = onnx_path
-                self.checkpoint_checksums["classifier"] = _sha256_of_file(onnx_path)
+                self.checkpoint_checksums["classifier"] = onnx_sha256
+                self.external_data_checksums["classifier"] = verified_shards
                 labels = entry.get("class_labels")
                 if isinstance(labels, list) and labels:
                     self.class_labels = [str(x) for x in labels]
@@ -212,7 +322,8 @@ class OnnxBackend:
                 self.segmenter_loaded = True
                 self.segmenter_provenance = provenance
                 self.segmenter_checkpoint_path = onnx_path
-                self.checkpoint_checksums["segmenter"] = _sha256_of_file(onnx_path)
+                self.checkpoint_checksums["segmenter"] = onnx_sha256
+                self.external_data_checksums["segmenter"] = verified_shards
         except Exception as e:
             self.load_errors.append(f"{role}: {e}")
 
@@ -373,6 +484,8 @@ class OnnxBackend:
             "runtime": RUNTIME_ONNX_CPU,
             "onnxruntime_version": self.onnxruntime_version,
             "providers": ["CPUExecutionProvider"],
+            "checkpoint_checksums": dict(self.checkpoint_checksums),
+            "external_data_checksums": {k: dict(v) for k, v in self.external_data_checksums.items()},
             "classifier_io": io_of(self._clf_session),
             "segmenter_io": io_of(self._seg_session),
             "calibration": {

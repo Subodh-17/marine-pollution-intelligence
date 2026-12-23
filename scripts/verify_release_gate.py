@@ -31,7 +31,9 @@ EXPECTED_CHECKPOINT_HASHES = {
     "spill_unet_real_best.pt": "af725b2587baed621b6ee264598a44dea008dc7214ccf454ccadc2fdd50e4361",
     "classifier_real_promoted.pth": "0f587cb7604047247424bf7a79a9f07ae0ab66b9e4a3070cf32c2c1957fed1ee",
     "spill_unet_real_best.onnx": "da94d5af9b68155a883365b8a2eb615cc296f12df1926c4f612ea1bcb7656d8c",
+    "spill_unet_real_best.onnx.data": "fbf610f067831828b42ae460c82664a0bf51e7ad4372b32b22b50ee4c2f14192",
     "classifier_real_best.onnx": "dc68400ca1b54116e75dc900afb63ac5f0cb48db452892c0ac8e401c44fdf6b7",
+    "classifier_real_best.onnx.data": "bcfe3b2e67228570ec78b526b7606512d48a73df7b261748e0de713fe63a4b59",
 }
 
 FROZEN_CANDIDATE_CONFIG = {

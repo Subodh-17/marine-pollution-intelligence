@@ -69,6 +69,8 @@ def main(argv=None) -> int:
     print(f"  segmenter  IO: {info['segmenter_io']}")
     print(f"  classifier provenance: {backend.classifier_provenance}")
     print(f"  segmenter  provenance: {backend.segmenter_provenance}")
+    print(f"  checkpoint checksums:  {backend.checkpoint_checksums}")
+    print(f"  external shard hashes: {backend.external_data_checksums}")
 
     rng = np.random.default_rng(0)
     shapes = [(64, 64), (128, 128), (256, 256), (128, 192)]

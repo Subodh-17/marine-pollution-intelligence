@@ -468,6 +468,7 @@ class MLDetectorEngine:
         self.classifier_provenance = backend.classifier_provenance
         self.segmenter_provenance = backend.segmenter_provenance
         self.checkpoint_checksums = dict(backend.checkpoint_checksums)
+        self.external_data_checksums = {k: dict(v) for k, v in getattr(backend, "external_data_checksums", {}).items()}
         self.classifier_checkpoint_path = backend.classifier_checkpoint_path
         self.segmenter_checkpoint_path = backend.segmenter_checkpoint_path
         self.segmenter_checkpoint_metadata = {}
@@ -747,6 +748,7 @@ class MLDetectorEngine:
             ) if is_real and sidecar else None,
             "classifier_is_real_data_trained": self.classifier_provenance == PROVENANCE_ML_REAL,
             "checkpoint_checksums": dict(self.checkpoint_checksums),
+            "external_data_checksums": {k: dict(v) for k, v in getattr(self, "external_data_checksums", {}).items()},
             # Descriptive-only file identity (never used to decide provenance -
             # that determination is made above, before this file is ever
             # touched) so the UI can show what's actually on disk without
