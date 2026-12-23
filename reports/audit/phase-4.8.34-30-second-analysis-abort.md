@@ -40,14 +40,14 @@ In browser DevTools, this request is canceled after **~29.96 seconds** with **0 
 ## 2. Frontend Timeout Architecture & Code Locations
 
 ### 2.1 Axios Client Configuration
-In [frontend/src/api.js](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/api.js#L41):
+In [frontend/src/api.js](../../frontend/src/api.js#L41):
 ```javascript
 // Line 41: Global client timeout is hardcoded to 30,000 ms (30.0 seconds)
 const client = axios.create({ baseURL: API_BASE_URL, timeout: 30000 })
 ```
 
 ### 2.2 Missing Timeout Override on `api.runInvestigation`
-In [frontend/src/api.js](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/api.js#L83-L123):
+In [frontend/src/api.js](../../frontend/src/api.js#L83-L123):
 ```javascript
 // Lines 83-86: NO per-request timeout override is specified!
 runInvestigation: ({ mode = 'demo', searchRadiusKm = 50, timeWindowHours = 12 } = {}) =>
@@ -72,7 +72,7 @@ runSampleSatellite: ({ sampleName = 'demo_oil_scene_01.tif', detector = 'classic
     timeout: 120000, // Explicit 2-minute timeout
   }).then(r => r.data),
 ```
-Crucially, lines 94–108 of [frontend/src/api.js](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/api.js#L94-L108) document:
+Crucially, lines 94–108 of [frontend/src/api.js](../../frontend/src/api.js#L94-L108) document:
 > *“Given its own long per-request timeout (5 min), NOT the client's global 30s default: this endpoint runs the full detection -> geometry -> drift -> AIS -> attribution pipeline against a real, potentially large GeoTIFF/PNG... The previous 30s global timeout aborted the client side of the request well before the backend (which keeps processing regardless of the client's own abort) could finish...”*
 
 However, while `uploadSatelliteImage` and `runSampleSatellite` received explicit overrides, `api.runInvestigation` (the endpoint invoked by the primary header button "RUN ANALYSIS") was left inheriting the 30-second default.
@@ -81,11 +81,11 @@ However, while `uploadSatelliteImage` and `runSampleSatellite` received explicit
 A complete search across `frontend/src` confirms:
 - **`AbortController`**: 0 occurrences. Not used anywhere in the codebase.
 - **`AbortSignal.timeout`**: 0 occurrences. Not used anywhere in the codebase.
-- **`setTimeout`**: Only 1 occurrence in [frontend/src/App.jsx:146](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/App.jsx#L146), which is a 350ms delay used solely for the progress bar animation transition before switching tabs.
+- **`setTimeout`**: Only 1 occurrence in [frontend/src/App.jsx:146](../../frontend/src/App.jsx#L146), which is a 350ms delay used solely for the progress bar animation transition before switching tabs.
 - **Single Source of Cancellation**: Axios's internal `timeout: 30000` timer attached to the browser `XMLHttpRequest`.
 
 ### 2.4 Error Message Construction
-In [frontend/src/App.jsx](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/App.jsx#L28-L37):
+In [frontend/src/App.jsx](../../frontend/src/App.jsx#L28-L37):
 ```javascript
 function extractErrorDetail(e, fallback = 'Operation failed.') {
   if (!e) return fallback
@@ -95,7 +95,7 @@ function extractErrorDetail(e, fallback = 'Operation failed.') {
   return e?.response?.data?.detail || e?.message || fallback
 }
 ```
-And in [frontend/src/App.jsx:155-168](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/App.jsx#L155-L168):
+And in [frontend/src/App.jsx:155-168](../../frontend/src/App.jsx#L155-L168):
 ```javascript
 const runDemo = useCallback(async () => {
   setError(null)
@@ -137,7 +137,7 @@ When Axios hits 30,000ms:
 
 ### 4.1 Endpoint Routing & Request Contract
 - **Frontend Route**: `POST /api/spill/detect?mode=demo&search_radius_km=50&time_window_hours=12`
-- **FastAPI Route**: [backend/app/main.py:508-536](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/main.py#L508-L536):
+- **FastAPI Route**: [backend/app/main.py:508-536](../../backend/app/main.py#L508-L536):
   ```python
   @app.post("/api/spill/detect")
   def spill_detect(

@@ -66,14 +66,14 @@
 ## 3. Step 2 — Frontend/Backend Contract Audit
 
 ### 1. API Base URL Resolution
-- Source file: [frontend/src/api.js:23](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/api.js#L23)
+- Source file: [frontend/src/api.js:23](../../frontend/src/api.js#L23)
   ```javascript
   const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
   ```
 - Build-time evaluation: Probing `https://marine-pollution-intelligence-sih.vercel.app/assets/index-C7we5g-f.js` confirmed that `https://marine-pollution-intelligence-api.onrender.com/api` is inlined as the base URL for production requests.
 
 ### 2. CORS Allowlist
-- Source file: [backend/app/config.py:94-100](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/config.py#L94-L100)
+- Source file: [backend/app/config.py:94-100](../../backend/app/config.py#L94-L100)
   ```python
   DEFAULT_CORS_ALLOWED_ORIGINS: tuple[str, ...] = (
       "https://marine-pollution-intelligence-sih.vercel.app",
@@ -111,7 +111,7 @@
 ## 4. Step 3 — Environmental Provenance & UI Verification
 
 ### Backend Provenance Contract
-The backend orchestrator ([backend/app/investigation/orchestrator.py:774-783](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/investigation/orchestrator.py#L774-L783)) constructs `data_sources` as follows:
+The backend orchestrator ([backend/app/investigation/orchestrator.py:774-783](../../backend/app/investigation/orchestrator.py#L774-L783)) constructs `data_sources` as follows:
 ```python
 data_sources = {
     "satellite": dataset_reference,
@@ -127,14 +127,14 @@ data_sources = {
 }
 ```
 
-The metocean adapter ([backend/app/environment/adapters.py](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/environment/adapters.py)) produces:
+The metocean adapter ([backend/app/environment/adapters.py](../../backend/app/environment/adapters.py)) produces:
 - `REAL_OPEN_METEO`: When live weather and ocean currents are successfully fetched (`is_fallback=false`).
 - `PARTIAL_REAL` / `PARTIAL_WIND_ONLY`: When wind data is retrieved from Open-Meteo but marine currents fail.
 - `SYNTHETIC_DEMO`: When Open-Meteo is unavailable or rate-limited in demo mode (`is_fallback=true`).
 - `UNAVAILABLE`: When real satellite mode refuses synthetic environmental data.
 
 ### Frontend UI Provenance Flow
-In [frontend/src/components/DataSourceIndicator.jsx](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/components/DataSourceIndicator.jsx):
+In [frontend/src/components/DataSourceIndicator.jsx](../../frontend/src/components/DataSourceIndicator.jsx):
 
 ```javascript
 const TAG_LABELS = {
@@ -181,7 +181,7 @@ const DOT_CLASS = (val) => {
    - `DOT_CLASS` assigns class `.synthetic` (amber indicator dot).
    - Tooltip contains full explanatory string.
 4. **Unavailable / Scientific Integrity Guard**:
-   - In [frontend/src/components/tabs/TimelineTab.jsx:9-24](file:///E:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/components/tabs/TimelineTab.jsx#L9-L24):
+   - In [frontend/src/components/tabs/TimelineTab.jsx:9-24](../../frontend/src/components/tabs/TimelineTab.jsx#L9-L24):
      When `drift.drift_status === 'UNAVAILABLE' || drift.environment_source === 'UNAVAILABLE'`, drift reconstruction renders an honest scientific safeguard banner:
      *"Drift reconstruction unavailable: real metocean data (wind and ocean currents) could not be retrieved. To maintain scientific validity, synthetic trajectories are refused for satellite observations."*
 

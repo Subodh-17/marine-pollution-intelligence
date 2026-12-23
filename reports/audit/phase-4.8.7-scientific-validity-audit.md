@@ -24,22 +24,22 @@ To maintain scientific integrity and prevent conflating software execution with 
 
 | Pipeline Component | Implementation File(s) | Maturity Level | Ground Truth / Empirical Evidence |
 | :--- | :--- | :---: | :--- |
-| **1. SAR Ingestion & Preprocessing** | [`real_image.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/satellite/real_image.py), [`preprocessing.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/satellite/preprocessing.py) | **SOFTWARE-TESTED** | Evaluated on raw dual-pol Sentinel-1 GeoTIFFs; Lee speckle filter (7x7) and percentile min-max normalization. |
-| **2. SAR Slick Detection & ML** | [`detection.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/satellite/detection.py), [`detector.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/ml/detector.py) | **SCIENTIFICALLY-VALIDATED (LAB)** | Benchmarked on 450 held-out Sentinel-1 scenes from Zenodo Part III (86.67% recall, 95.59% precision, 0.986 AUROC). |
-| **3. Slick Geometric Characterization** | [`characterization.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/satellite/characterization.py) | **SOFTWARE-TESTED** | Multi-component aggregation and equirectangular metric projection; flat-Earth approximation at scene center. |
-| **4. Oceanographic & Met Data** | [`environment/adapters.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/environment/adapters.py) | **IMPLEMENTED (SYNTHETIC)** | Live NOAA/Copernicus adapter implemented but unconfigured in production; falls back to tagged synthetic field (`SYNTHETIC_DEMO`). |
-| **5. Spill Drift Hindcast & Forecast** | [`drift/model.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/drift/model.py) | **SOFTWARE-TESTED** | Physics-based leeway equation (current + 3% wind, 15° Ekman deflection); centroid advection only; unvalidated against ocean drifter buoys. |
-| **6. AIS Traffic & Trajectories** | [`ais/pipeline.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/ais/pipeline.py), [`demo/scenario.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/demo/scenario.py) | **SOFTWARE-TESTED** | Real CSV parser (MarineCadastre format) + synthetic demo fleet; spatial/temporal filtering and Haversine CPA. |
-| **7. Explainable Attribution Scoring** | [`scoring/attribution.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/scoring/attribution.py) | **SOFTWARE-TESTED (HEURISTIC)** | Multi-criteria scoring (100 pts) with neutral handling (0.4) for missing data; heuristic weights, not empirically calibrated on court cases. |
-| **8. Investigation Durability** | [`persistence/db.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/persistence/db.py), [`orchestrator.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/investigation/orchestrator.py) | **SCIENTIFICALLY-VALIDATED (OPS)** | Verified live on managed PostgreSQL with cold-restart persistence recovery (Test ID: `030f2519`). |
-| **9. Full UI Visualization** | [`frontend/src/App.jsx`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/App.jsx), [`InteractiveMap.jsx`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/components/InteractiveMap.jsx) | **SOFTWARE-TESTED** | 100% data-bound to live API JSON; safety banners on lookalike gating; zero mock overrides in production. |
+| **1. SAR Ingestion & Preprocessing** | [`real_image.py`](../../backend/app/satellite/real_image.py), [`preprocessing.py`](../../backend/app/satellite/preprocessing.py) | **SOFTWARE-TESTED** | Evaluated on raw dual-pol Sentinel-1 GeoTIFFs; Lee speckle filter (7x7) and percentile min-max normalization. |
+| **2. SAR Slick Detection & ML** | [`detection.py`](../../backend/app/satellite/detection.py), [`detector.py`](../../backend/app/ml/detector.py) | **SCIENTIFICALLY-VALIDATED (LAB)** | Benchmarked on 450 held-out Sentinel-1 scenes from Zenodo Part III (86.67% recall, 95.59% precision, 0.986 AUROC). |
+| **3. Slick Geometric Characterization** | [`characterization.py`](../../backend/app/satellite/characterization.py) | **SOFTWARE-TESTED** | Multi-component aggregation and equirectangular metric projection; flat-Earth approximation at scene center. |
+| **4. Oceanographic & Met Data** | [`environment/adapters.py`](../../backend/app/environment/adapters.py) | **IMPLEMENTED (SYNTHETIC)** | Live NOAA/Copernicus adapter implemented but unconfigured in production; falls back to tagged synthetic field (`SYNTHETIC_DEMO`). |
+| **5. Spill Drift Hindcast & Forecast** | [`drift/model.py`](../../backend/app/drift/model.py) | **SOFTWARE-TESTED** | Physics-based leeway equation (current + 3% wind, 15° Ekman deflection); centroid advection only; unvalidated against ocean drifter buoys. |
+| **6. AIS Traffic & Trajectories** | [`ais/pipeline.py`](../../backend/app/ais/pipeline.py), [`demo/scenario.py`](../../backend/app/demo/scenario.py) | **SOFTWARE-TESTED** | Real CSV parser (MarineCadastre format) + synthetic demo fleet; spatial/temporal filtering and Haversine CPA. |
+| **7. Explainable Attribution Scoring** | [`scoring/attribution.py`](../../backend/app/scoring/attribution.py) | **SOFTWARE-TESTED (HEURISTIC)** | Multi-criteria scoring (100 pts) with neutral handling (0.4) for missing data; heuristic weights, not empirically calibrated on court cases. |
+| **8. Investigation Durability** | [`persistence/db.py`](../../backend/app/persistence/db.py), [`orchestrator.py`](../../backend/app/investigation/orchestrator.py) | **SCIENTIFICALLY-VALIDATED (OPS)** | Verified live on managed PostgreSQL with cold-restart persistence recovery (Test ID: `030f2519`). |
+| **9. Full UI Visualization** | [`frontend/src/App.jsx`](../../frontend/src/App.jsx), [`InteractiveMap.jsx`](../../frontend/src/components/InteractiveMap.jsx) | **SOFTWARE-TESTED** | 100% data-bound to live API JSON; safety banners on lookalike gating; zero mock overrides in production. |
 
 ---
 
 ## 2. End-to-End Pipeline Technical Trace
 
 ### 2.1 Satellite Imagery Ingestion & Preprocessing
-- **Source Code**: [`backend/app/satellite/real_image.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/satellite/real_image.py) & [`preprocessing.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/satellite/preprocessing.py).
+- **Source Code**: [`backend/app/satellite/real_image.py`](../../backend/app/satellite/real_image.py) & [`preprocessing.py`](../../backend/app/satellite/preprocessing.py).
 - **Execution Path**:
   - `load_real_scene()` ingests single-band GeoTIFF/PNG or dual-polarization (VV/VH) GeoTIFFs.
   - Native embedded GeoTIFF metadata tags (`ModelPixelScaleTag`, `ModelTiepointTag`, `GeoKeyDirectoryTag`) are parsed without GDAL/rasterio dependencies.
@@ -54,7 +54,7 @@ To maintain scientific integrity and prevent conflating software execution with 
   - Non-WGS84 projected CRS (e.g. UTM zones) falls back to assumed center coordinates unless re-projected prior to upload.
 
 ### 2.2 Oil Spill Detection & Machine Learning
-- **Source Code**: [`backend/app/satellite/detection.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/satellite/detection.py), [`backend/app/ml/detector.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/ml/detector.py).
+- **Source Code**: [`backend/app/satellite/detection.py`](../../backend/app/satellite/detection.py), [`backend/app/ml/detector.py`](../../backend/app/ml/detector.py).
 - **Architectures**:
   - *Classical Detector*: Multi-scale morphological adaptive thresholding (Otsu segmentation, spatial filtering, dark-spot clustering).
   - *Deep Learning Detector*: Dual-head framework comprising:
@@ -70,11 +70,11 @@ To maintain scientific integrity and prevent conflating software execution with 
     - **Continuous ROC-AUC**: $0.985956$
   - Disparities between PyTorch and ONNX Runtime CPU were empirically bounded to $< 4.2 \times 10^{-8}$ max absolute difference.
 - **Fail-Closed Policy Gating**:
-  - In [`backend/app/investigation/policy.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/investigation/policy.py), scenes predicted as `LOOKALIKE` or `UNCERTAIN` automatically trigger attribution gating (`ATTRIBUTION_GATED`).
+  - In [`backend/app/investigation/policy.py`](../../backend/app/investigation/policy.py), scenes predicted as `LOOKALIKE` or `UNCERTAIN` automatically trigger attribution gating (`ATTRIBUTION_GATED`).
   - Gated investigations produce **0 accused vessel candidates**, explicitly protecting innocent vessels from false attribution caused by low-wind dark spots or natural biogenic films.
 
 ### 2.3 Detection Geometry & Area Estimation
-- **Source Code**: [`backend/app/satellite/characterization.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/satellite/characterization.py).
+- **Source Code**: [`backend/app/satellite/characterization.py`](../../backend/app/satellite/characterization.py).
 - **Execution Path**:
   - Connected component analysis clusters contiguous segmented pixels.
   - Sub-pixel speckle noise is filtered out ($\text{area} < 3 \text{ px}$ rejected; total slick threshold $\ge 10 \text{ px}$).
@@ -85,7 +85,7 @@ To maintain scientific integrity and prevent conflating software execution with 
   - Computes 2D surface footprint area ($\text{km}^2$). It does not estimate volumetric discharge ($\text{m}^3$) because SAR backscatter does not directly reveal oil film thickness (e.g. distinguishing thin iridescent sheen from thick dark emulsion).
 
 ### 2.4 Oceanographic & Meteorological Data
-- **Source Code**: [`backend/app/environment/adapters.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/environment/adapters.py).
+- **Source Code**: [`backend/app/environment/adapters.py`](../../backend/app/environment/adapters.py).
 - **Real vs. Synthetic**:
   - In the active production container, `ENV_LIVE_PROVIDER_URL` is **unset**.
   - Metocean data is generated by `SyntheticEnvironmentAdapter`, producing stationary, physically plausible conditions (wind: $8.5 \text{ m/s}$ from $245^\circ$; current: $0.35 \text{ m/s}$ towards $65^\circ$).
@@ -94,7 +94,7 @@ To maintain scientific integrity and prevent conflating software execution with 
   - The live production system does not currently poll real-time NOAA GFS or Copernicus CMEMS ocean currents. Slicks are advected using idealized constant environmental vectors.
 
 ### 2.5 Spill Drift Hindcast & Forecast
-- **Source Code**: [`backend/app/drift/model.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/drift/model.py).
+- **Source Code**: [`backend/app/drift/model.py`](../../backend/app/drift/model.py).
 - **Governing Equations**:
   - Classical oil spill leeway formulation:
     $$\vec{v}_{\text{drift}} = \vec{v}_{\text{current}} + c_w \mathbf{R}(\theta) \vec{v}_{\text{wind}}$$
@@ -108,7 +108,7 @@ To maintain scientific integrity and prevent conflating software execution with 
   - Drift trajectories have not been calibrated against in-situ GPS drifter buoys.
 
 ### 2.6 AIS Traffic & Vessel Trajectory Reconstruction
-- **Source Code**: [`backend/app/ais/pipeline.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/ais/pipeline.py), [`backend/app/ais/adapters.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/ais/adapters.py).
+- **Source Code**: [`backend/app/ais/pipeline.py`](../../backend/app/ais/pipeline.py), [`backend/app/ais/adapters.py`](../../backend/app/ais/adapters.py).
 - **Execution Path**:
   - Deduplicates and sorts raw AIS pings by MMSI and timestamp.
   - Spatial filtering: Discards vessels whose closest approach to the hindcast origin exceeds `search_radius_km` (default $50 \text{ km}$).
@@ -119,7 +119,7 @@ To maintain scientific integrity and prevent conflating software execution with 
   - *Custom Mode*: Ingests real user-uploaded AIS CSV files via `GenericCSVAISAdapter`.
 
 ### 2.7 Vessel Attribution Scoring & Confidence
-- **Source Code**: [`backend/app/scoring/attribution.py`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/scoring/attribution.py).
+- **Source Code**: [`backend/app/scoring/attribution.py`](../../backend/app/scoring/attribution.py).
 - **Scoring Breakdown (100 Points Total)**:
   1. *Spatial Proximity* (24 pts): Exponential decay based on distance to hindcast origin ($d_{\text{min}}$).
   2. *Temporal Correlation* (20 pts): Gaussian decay centered on estimated release time ($t_{\text{origin}}$).
@@ -139,15 +139,15 @@ To maintain scientific integrity and prevent conflating software execution with 
 
 ## 3. UI-to-Backend Consistency Review
 
-Inspecting the frontend implementation ([`frontend/src/App.jsx`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/App.jsx), [`InteractiveMap.jsx`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/components/InteractiveMap.jsx), [`RankingTab.jsx`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/components/tabs/RankingTab.jsx)):
+Inspecting the frontend implementation ([`frontend/src/App.jsx`](../../frontend/src/App.jsx), [`InteractiveMap.jsx`](../../frontend/src/components/InteractiveMap.jsx), [`RankingTab.jsx`](../../frontend/src/components/tabs/RankingTab.jsx)):
 
 1. **Direct Data Binding**:
    - The frontend does **not** mock, fabricate, or override API investigation attributes.
    - Slicks, centroids, hindcast drift paths, forecast drift paths, and vessel candidate lists are rendered directly from the JSON payload returned by `GET /api/spill/{id}`.
 2. **Attribution Safety Enforcement in UI**:
-   - In [`RankingTab.jsx`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/components/tabs/RankingTab.jsx#L38-L50), when `attribution_gated` is `true`, the UI suppresses the ranking table and displays an alert banner explaining that attribution is abstained due to lookalike or uncertain classification.
+   - In [`RankingTab.jsx`](../../frontend/src/components/tabs/RankingTab.jsx#L38-L50), when `attribution_gated` is `true`, the UI suppresses the ranking table and displays an alert banner explaining that attribution is abstained due to lookalike or uncertain classification.
 3. **Evidence Transparency**:
-   - The [`VesselDetailDrawer.jsx`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/components/VesselDetailDrawer.jsx) surfaces distance-from-detection, distance-from-origin, data completeness percentages, and explicit warnings whenever SOG/COG data is missing.
+   - The [`VesselDetailDrawer.jsx`](../../frontend/src/components/VesselDetailDrawer.jsx) surfaces distance-from-detection, distance-from-origin, data completeness percentages, and explicit warnings whenever SOG/COG data is missing.
 
 ---
 

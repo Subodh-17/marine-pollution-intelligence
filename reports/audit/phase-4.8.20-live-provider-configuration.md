@@ -87,7 +87,7 @@ When metocean data is unavailable in operational mode:
 }
 ```
 
-The frontend component [`frontend/src/components/DataSourceIndicator.jsx`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/components/DataSourceIndicator.jsx) maps these fields to clear badge indicators (`REAL_OPEN_METEO`, `PARTIAL_REAL`, `PARTIAL_WIND_ONLY`, `UNAVAILABLE`), ensuring operators are never misled.
+The frontend component [`frontend/src/components/DataSourceIndicator.jsx`](../../frontend/src/components/DataSourceIndicator.jsx) maps these fields to clear badge indicators (`REAL_OPEN_METEO`, `PARTIAL_REAL`, `PARTIAL_WIND_ONLY`, `UNAVAILABLE`), ensuring operators are never misled.
 
 ---
 

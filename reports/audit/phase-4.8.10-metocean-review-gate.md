@@ -128,12 +128,12 @@ Read-only live network probes were executed against official Open-Meteo endpoint
 
 | Parameter / Mechanic | Mathematical / Scientific Formulation | Implementation Location | Verified Status |
 | :--- | :--- | :--- | :---: |
-| **Wind Vector Conversion** | $D_{\text{toward}} = (D_{\text{from}} + 180^\circ) \pmod{360^\circ}$<br>$D_{\text{deflected}} = (D_{\text{toward}} + 15^\circ) \pmod{360^\circ}$ | [`drift/model.py:112-117`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/drift/model.py#L112-L117) | **CORRECT** |
-| **Current Vector Conversion** | $u = V \sin(D_{\text{toward}})$, $v = V \cos(D_{\text{toward}})$ | [`drift/model.py:107-109`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/drift/model.py#L107-L109) | **CORRECT** |
-| **Northern Hemisphere Ekman** | $+15^\circ$ clockwise deflection of leeway | [`drift/model.py:44`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/drift/model.py#L44) | **CORRECT** |
-| **Current Units Normalization** | $v_{\text{ms}} = v_{\text{kmh}} / 3.6$ | [`open_meteo.py:249`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/environment/open_meteo.py#L249) | **CORRECT** |
-| **Time-Step Synchronization** | Nearest hourly bin matched to Euler advection time step | [`open_meteo.py:183-188`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/environment/open_meteo.py#L183-L188) | **CORRECT** |
-| **Euler Great-Circle Math** | Haversine destination point using $R = 6,371\text{ km}$ | [`drift/model.py:75-87`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/backend/app/drift/model.py#L75-L87) | **CORRECT** |
+| **Wind Vector Conversion** | $D_{\text{toward}} = (D_{\text{from}} + 180^\circ) \pmod{360^\circ}$<br>$D_{\text{deflected}} = (D_{\text{toward}} + 15^\circ) \pmod{360^\circ}$ | [`drift/model.py:112-117`](../../backend/app/drift/model.py#L112-L117) | **CORRECT** |
+| **Current Vector Conversion** | $u = V \sin(D_{\text{toward}})$, $v = V \cos(D_{\text{toward}})$ | [`drift/model.py:107-109`](../../backend/app/drift/model.py#L107-L109) | **CORRECT** |
+| **Northern Hemisphere Ekman** | $+15^\circ$ clockwise deflection of leeway | [`drift/model.py:44`](../../backend/app/drift/model.py#L44) | **CORRECT** |
+| **Current Units Normalization** | $v_{\text{ms}} = v_{\text{kmh}} / 3.6$ | [`open_meteo.py:249`](../../backend/app/environment/open_meteo.py#L249) | **CORRECT** |
+| **Time-Step Synchronization** | Nearest hourly bin matched to Euler advection time step | [`open_meteo.py:183-188`](../../backend/app/environment/open_meteo.py#L183-L188) | **CORRECT** |
+| **Euler Great-Circle Math** | Haversine destination point using $R = 6,371\text{ km}$ | [`drift/model.py:75-87`](../../backend/app/drift/model.py#L75-L87) | **CORRECT** |
 
 ---
 

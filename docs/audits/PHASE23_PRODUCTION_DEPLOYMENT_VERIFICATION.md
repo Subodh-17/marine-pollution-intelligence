@@ -152,8 +152,8 @@ All production frontend deep-link routes on `https://marine-pollution-intelligen
 - **Finding:** The SPA rewrite rule explicitly preserves `/api` isolation. Frontend requests to the backend are directed to `https://marine-pollution-intelligence-api.onrender.com` without interference from Vercel's Edge Router.
 
 ### 4.4 Client-Side Tab Synchronization
-- Initial deep-link location parsing is performed by `getInitialTabFromLocation()` in [`frontend/src/lib/routing.js`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/lib/routing.js).
-- When a user changes tabs, [`frontend/src/App.jsx`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/App.jsx) synchronously updates the browser's address bar via `window.history.replaceState`.
+- Initial deep-link location parsing is performed by `getInitialTabFromLocation()` in [`frontend/src/lib/routing.js`](../../frontend/src/lib/routing.js).
+- When a user changes tabs, [`frontend/src/App.jsx`](../../frontend/src/App.jsx) synchronously updates the browser's address bar via `window.history.replaceState`.
 - Verified locally with 52 passing Vitest unit tests in [`spaDeepLink.test.jsx`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/frontend/src/tests/spaDeepLink.test.jsx).
 
 ---

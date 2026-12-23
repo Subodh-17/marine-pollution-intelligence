@@ -71,7 +71,7 @@ Pull Request [#2](https://github.com/Subodh-17/Marine-Pollution-Intelligence-SIH
 ## 4. Step 3 — GitHub Actions CI Verification
 
 ### 4.1 Workflow Run Details
-* **Workflow Name**: `CI` ([`.github/workflows/ci.yml`](file:///e:/Projects/Marine_Pollution_Intelligence_SIH_FINAL/.github/workflows/ci.yml))
+* **Workflow Name**: `CI` ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml))
 * **Workflow Run ID**: `40162037717`
 * **Workflow Run URL**: [https://github.com/Subodh-17/Marine-Pollution-Intelligence-SIH/actions/runs/40162037717](https://github.com/Subodh-17/Marine-Pollution-Intelligence-SIH/actions/runs/40162037717)
 * **Trigger Event**: `pull_request` (opened PR #2)
