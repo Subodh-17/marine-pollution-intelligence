@@ -145,6 +145,19 @@ class TestTrainedScale:
         assert np.allclose([rows.min(), rows.max(), cols.min(), cols.max()], [400, 599, 100, 299], atol=4)
         assert any("256x128" in note or "128x256" in note for note in result.notes)
 
+    @pytest.mark.parametrize("width_km, pixels, warned", [
+        (None, 256, False), (5, 256, False), (20.5, 256, False), (30, 256, False),
+        (41, 512, False), (60, 512, False), (100, 512, True),
+    ])
+    def test_wider_areas_keep_the_detail_of_the_training_images(self, width_km, pixels, warned):
+        engine = MLDetectorEngine()
+        seen = []
+        forward = engine._forward_classifier
+        engine._forward_classifier = lambda x: seen.append(x.shape) or forward(x)
+        result = engine.detect(*np.random.default_rng(1).random((2, 1024, 1024)).astype(np.float32), width_km=width_km)
+        assert result.success and seen == [(2, pixels, pixels)]
+        assert any("Crop it" in n for n in result.notes) is warned
+
     def test_the_earlier_sizing_can_be_brought_back(self, monkeypatch):
         monkeypatch.setenv("ML_TRAINED_SCALE", "false")
         rng = np.random.default_rng(1)

@@ -239,6 +239,13 @@ class RealSceneLoadResult:
     raw_dynamic_range: float | None = None  # raw P99 - P01 dynamic range (DN) before normalization
     file_channel_order: str | None = None  # "VV,VH" or "VH,VV" when the file names its two channels
 
+    @property
+    def width_km(self) -> float:
+        """Longest side of the scene. Without a position in the file, pixels are taken as 10 m, the Sentinel-1 standard."""
+        if self.geolocation_is_assumed:
+            return max(self.original_shape[:2]) * 10 / 1000
+        return max(side * size for side, size in zip(self.image.shape, self.geotransform.pixel_size_m())) / 1000
+
 
 def _normalize_band(band: np.ndarray, missing: np.ndarray | None = None) -> np.ndarray:
     """Per-image, percentile-robust min-max normalization to [0, 1].

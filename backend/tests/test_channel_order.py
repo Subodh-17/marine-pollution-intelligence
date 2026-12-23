@@ -3,6 +3,7 @@ whichever way round its channels are stored, and a file that does not name them 
 import os
 import time
 import uuid
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -12,6 +13,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.ml.detector import get_ml_engine
 from app.satellite.real_image import UnsupportedImageFormat, load_real_scene
+from app.satellite.utm import UtmGeoTransform
 
 SAMPLES = os.path.join(os.path.dirname(__file__), "..", "data", "sample_sar")
 ORDERS = ["VV,VH", "VH,VV"]
@@ -169,3 +171,10 @@ def test_bundled_samples_name_their_channels():
         raw = tifffile.imread(os.path.join(SAMPLES, name + ".tif"))
         vv = raw[..., 1] if name == "demo_oil_scene_03" else raw[..., 0]
         assert np.corrcoef(scene.vv.ravel(), vv.ravel())[0, 1] > 0.95
+
+
+def test_width_of_the_scene_is_known(write):
+    scene = load_real_scene(write("VV,VH"), channel_order="VV,VH")
+    assert scene.geolocation_is_assumed and scene.width_km == pytest.approx(max(scene.original_shape[:2]) / 100)
+    located = replace(scene, geolocation_is_assumed=False, geotransform=UtmGeoTransform(32643, 500_000, 2_000_000, 80.0, -40.0))
+    assert located.width_km == pytest.approx(max(scene.image.shape[0] * 40, scene.image.shape[1] * 80) / 1000)

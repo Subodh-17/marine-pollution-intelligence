@@ -275,6 +275,7 @@ def _resolve_tiling_enabled() -> bool:
 
 # Every training image, 20 km across, was shown to the models at this many pixels (app/ml/train.py).
 TRAINED_IMAGE_SIZE = 256
+TRAINED_WIDTH_KM = 20.48
 
 
 def _resolve_trained_scale() -> bool:
@@ -1266,7 +1267,7 @@ class MLDetectorEngine:
             info.update(self._onnx.get_onnx_info())
         return info
 
-    def detect(self, vv: np.ndarray, vh: np.ndarray) -> DetectionResult:
+    def detect(self, vv: np.ndarray, vh: np.ndarray, width_km: Optional[float] = None) -> DetectionResult:
         """Runs real PyTorch inference on a genuine 2-channel (VV, VH) input.
         Both arrays must be normalized to a comparable [0,1]-ish range
         already (see app/satellite/real_image.py).
@@ -1390,9 +1391,11 @@ class MLDetectorEngine:
             # _resolve_max_tiled_inference_pixels for the outer ceiling).
             # Nothing here is "not an ML result" - it decides HOW the same
             # genuine forward passes run, not whether they run.
-            at_trained_scale = (
-                max(vv.shape) > TRAINED_IMAGE_SIZE and self.trained_scale and not self.multiscale_enabled
-            )
+            # Twice the pixels for areas about twice as wide, so that slicks keep the size the models know.
+            # shortcut: no more than twice, the widest view checked and what fits a 512 MB server; use windows beyond.
+            times_as_wide = (width_km or TRAINED_WIDTH_KM) / TRAINED_WIDTH_KM
+            view_size = TRAINED_IMAGE_SIZE * (2 if times_as_wide > 1.5 else 1)
+            at_trained_scale = max(vv.shape) > view_size and self.trained_scale and not self.multiscale_enabled
             direct_budget = self.max_inference_pixels
             fits_direct = not (direct_budget and direct_budget > 0 and vv.size > direct_budget)
             use_tiling = (
@@ -1416,12 +1419,17 @@ class MLDetectorEngine:
             # VH first: the training files (Zenodo, SNAP exports) store VH, VV.
             stacked = np.stack([vh, vv], axis=0).astype(np.float32)
             if at_trained_scale:
-                scale = TRAINED_IMAGE_SIZE / max(vv.shape)
+                scale = view_size / max(vv.shape)
                 small = resize_bilinear(stacked, *(max(16, round(side * scale)) for side in vv.shape))
                 notes.append(
                     f"The models analysed the whole scene at {small.shape[1]}x{small.shape[2]} pixels, "
-                    "the size they were trained on."
+                    "the level of detail they were trained on."
                 )
+                if times_as_wide > 3:
+                    notes[-1] = (
+                        f"This image is about {width_km:.0f} km across, but the models were trained on areas of 20 km, so "
+                        "slicks can be missed. Crop it to the area of interest and upload it again."
+                    )
 
             label = None
             confidence = 0.0

@@ -439,8 +439,10 @@ All four are unset by default, which reproduces the exact original
 
 ### Image size used for analysis
 
-Both models were trained on whole scenes reduced to 256 pixels, so larger
-scenes are reduced to that size too (`ML_TRAINED_SCALE`, default `true`).
+Both models were trained on whole 20 km scenes reduced to 256 pixels, so
+uploads are reduced to the same level of detail (`ML_TRAINED_SCALE`, default
+`true`): 256 pixels, or 512 for areas wider than about 30 km. Wider than about
+60 km, the result asks for a smaller crop, because slicks can be missed.
 A 1024x1024 scene took 0.5 s instead of 8.4 s with tiling, and a 2048x2048
 scene peaked at 391 MB instead of 478 MB (whole process, development PC).
 

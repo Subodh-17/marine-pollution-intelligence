@@ -717,7 +717,7 @@ def run_investigation(
             engine = get_ml_engine()
             if engine.available:
                 try:
-                    ml_det = engine.detect(scene.vv, scene.vh)
+                    ml_det = engine.detect(scene.vv, scene.vh, width_km=getattr(scene, "width_km", None))
                     _clear_unanalysed(ml_det, analysed_mask)
                 except Exception as e:
                     from app.satellite.detection import DetectionResult
@@ -803,7 +803,7 @@ def run_investigation(
                         "Select 'Classical' or 'Auto' detector mode."
                     )
                 try:
-                    ml_det = engine.detect(scene.vv, scene.vh)
+                    ml_det = engine.detect(scene.vv, scene.vh, width_km=getattr(scene, "width_km", None))
                     _clear_unanalysed(ml_det, analysed_mask)
                 except Exception as e:
                     if not eff_allow_fallback:

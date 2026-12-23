@@ -113,7 +113,7 @@ def _eval_scene(job: tuple) -> dict:
         if scene.is_dual_pol and _W["engine"].available:
             t_ml = time.perf_counter()
             try:
-                ml = _W["engine"].detect(scene.vv, scene.vh)
+                ml = _W["engine"].detect(scene.vv, scene.vh, width_km=scene.width_km)
                 err = None
             except Exception as e:  # mirrors orchestrator: an exception is a failed ML result
                 ml, err = None, f"{type(e).__name__}"
