@@ -367,9 +367,19 @@ def health():
     return {"status": "ok", "version": s.app_version, "env": s.app_env}
 
 
+@app.head("/health", include_in_schema=False)
+def health_head():
+    return Response(status_code=200)
+
+
 @app.get("/api/health")
 def health_api_prefixed():
     return {"status": "ok"}
+
+
+@app.head("/api/health", include_in_schema=False)
+def health_api_prefixed_head():
+    return Response(status_code=200)
 
 
 def _public_artifact_warning(summary: dict) -> str | None:

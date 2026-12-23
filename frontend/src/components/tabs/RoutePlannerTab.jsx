@@ -493,7 +493,7 @@ export default function RoutePlannerTab({ investigation }) {
                   step="0.5"
                   min="2"
                   max="35"
-                  placeholder={selectedVessel ? `${selectedVessel.service_speed_knots} kt (Default)` : '14.5'}
+                  placeholder={selectedVessel ? `${selectedVessel.service_speed_knots} kt` : '14.5'}
                   value={customSpeed}
                   onChange={(e) => setCustomSpeed(e.target.value)}
                 />
