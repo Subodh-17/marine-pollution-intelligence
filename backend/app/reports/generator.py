@@ -222,7 +222,7 @@ def generate_markdown_report(inv: Investigation) -> str:
         f"- Data source: {sat['source']} (reference dataset: {sat['dataset_reference']})\n"
         f"- Detection method: {sat['method']}\n"
         f"- Geolocation source: **{sat.get('geolocation_source', 'assumed_center_coordinates')}**"
-        f"{' (assumed/approximate, not read from the file)' if sat.get('geolocation_is_assumed') else ' (read from the file' + chr(39) + 's embedded GeoTIFF tags)'}\n"
+        f"{' (set by the simulated scenario, not read from a file)' if sat.get('geolocation_source') == 'synthetic_demo_scene' else ' (assumed/approximate, not read from the file)' if sat.get('geolocation_is_assumed') else ' (read from the file' + chr(39) + 's embedded GeoTIFF tags)'}\n"
         f"- Image taken: **{_image_time(sat)}**\n"
         f"- Notes: " + "; ".join(sat.get("detection_notes", [])[:5])
     )

@@ -177,6 +177,11 @@ def test_demo_report_uses_plain_labels_and_calls_its_data_simulated():
         assert code not in report
 
 
+def test_demo_report_does_not_claim_its_position_came_from_a_file():
+    section = _section(generate_markdown_report(orch.run_investigation(mode="demo")), 2)
+    assert "GeoTIFF" not in section and "(set by the simulated scenario, not read from a file)" in section
+
+
 def _reopen(inv, environment=None):
     old = copy.deepcopy(inv)
     old.id, old._version = "savedbefore1", 0
