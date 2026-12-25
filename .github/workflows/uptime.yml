@@ -24,9 +24,9 @@ jobs:
           code=$(curl -sS -D headers.txt -o body.txt -w '%{http_code}' --max-time 100 https://marine-pollution-intelligence-api.onrender.com/health || true)
           if [ "$code" = 200 ] && grep -q '"ok"' body.txt; then
             echo "API is up"
-          elif grep -qi '^cf-mitigated: challenge' headers.txt; then
-            # The host does not let automated requests wake a sleeping free server.
-            echo "::warning::API is asleep, or the host is holding back automated requests. Open /health in a browser to check."
+          elif [ "$code" = 429 ] || grep -qi '^cf-mitigated: challenge' headers.txt; then
+            # The host does not let automated requests wake a sleeping free server. The API itself never answers /health with 429.
+            echo "::warning::API is asleep or held back, not confirmed up. Open /health in a browser to check."
           else
             echo "::error::API check failed (HTTP $code)"
             exit 1
