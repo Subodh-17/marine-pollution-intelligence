@@ -846,7 +846,10 @@ def command_center(current_user: str = Depends(get_current_user)):
         },
         "persistence": persistence_health,
         "artifacts": (
-            __import__("app.persistence.artifacts", fromlist=["get_artifact_health_summary"]).get_artifact_health_summary()
+            _sanitize_public_artifact_summary(
+                __import__("app.persistence.artifacts", fromlist=["get_artifact_health_summary"]).get_artifact_health_summary(),
+                auth_enabled=bool(live_settings.auth_enabled),
+            )
             if persistence_health.get("status") == "OPERATIONAL"
             else {
                 "status": "SKIPPED_DB_DEGRADED" if live_settings.database_enabled else "IN_MEMORY_MODE",

@@ -229,3 +229,33 @@ def test_confirmed_and_precautionary_zones_are_labelled(auth_on):
     assert zones[f"inv_{confirmed.id}"]["attribution_status"] == "ATTRIBUTION_PERMITTED"
     assert zones[f"inv_{uncertain.id}"]["hazard_basis"] == HAZARD_PRECAUTIONARY
     assert "precautionary" in zones[f"inv_{uncertain.id}"]["name"]
+
+
+def test_command_center_sanitizes_artifact_health_when_auth_enabled(auth_on, monkeypatch):
+    from app.persistence import artifacts as _artifacts
+    monkeypatch.setattr(
+        _artifacts,
+        "get_artifact_health_summary",
+        lambda force_refresh=False: {
+            "status": "DEGRADED_INTEGRITY",
+            "durable": True,
+            "decoupling_active": True,
+            "retention_blocked": True,
+            "integrity_mode": "metadata_cached",
+            "over_capacity": False,
+            "long_lived_owner_pins": 0,
+            "owner_lock_probe_errors": 0,
+            "offending_investigation_id": "victim-inv-secret-999",
+            "offending_lease_file": "lease_pid_12345.json",
+            "warnings": ["raw internal path /var/data/artifacts/lease"],
+        },
+    )
+    client = TestClient(app)
+    alice = _bearer(client, "alice")
+    cc = client.get("/api/command-center", headers=alice)
+    assert cc.status_code == 200
+    art = cc.json()["data_sources"]["artifacts"]
+    assert art["status"] == "DEGRADED_INTEGRITY"
+    assert "offending_investigation_id" not in art
+    assert "offending_lease_file" not in art
+    assert "warnings" not in art

@@ -229,6 +229,10 @@ def test_too_many_scanned_rows_are_refused_with_a_reason(tmp_path, monkeypatch):
     assert bad_res.records == []
     assert bad_res.not_covered and "more than 5 rows to scan" in bad_res.not_covered
 
+    # Pre-flight upload validation must enforce the same scan cap
+    with pytest.raises(ValueError, match="more than 5 rows to scan"):
+        ais_adapters.check_ship_file(bad_csv)
+
 
 def test_combined_upload_size_limit_enforced_server_side(monkeypatch):
     from dataclasses import replace

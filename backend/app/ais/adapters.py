@@ -175,7 +175,9 @@ def _read_csv_generic(path: str | Path, source_tag: str, *, max_rows_scanned: in
 def check_ship_file(path: str | Path) -> None:
     """Raises ValueError when the file cannot be read as a table of ship positions."""
     try:
-        next(iter(_read_csv_generic(path, GenericCSVAISAdapter.source_tag)), None)
+        next(iter(_read_csv_generic(path, GenericCSVAISAdapter.source_tag, max_rows_scanned=MAX_CSV_ROWS_SCANNED)), None)
+    except _CSVRowLimitExceeded as e:
+        raise ValueError(f"The AIS CSV {e}") from None
     except csv.Error as e:
         raise ValueError(f"The AIS CSV could not be read: {e}") from None
 
