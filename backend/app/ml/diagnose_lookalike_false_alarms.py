@@ -53,7 +53,7 @@ def run_diagnosis(
                 break
 
     # Load SpillUNet
-    raw_checkpoint = torch.load(checkpoint_path, map_location=torch_device, weights_only=False)
+    raw_checkpoint = torch.load(checkpoint_path, map_location=torch_device, weights_only=True)
     sd = raw_checkpoint.get("model_state_dict") if isinstance(raw_checkpoint, dict) else None
     model = SpillUNet(in_channels=2, out_channels=1).to(torch_device)
     model.load_state_dict(sd, strict=True)

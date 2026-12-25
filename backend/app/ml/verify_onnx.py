@@ -106,7 +106,7 @@ def main(argv=None) -> int:
             for filename, _prov in candidates:
                 p = os.path.join(ckpt_dir, filename)
                 if os.path.exists(p):
-                    raw = torch.load(p, map_location="cpu", weights_only=False)
+                    raw = torch.load(p, map_location="cpu", weights_only=True)
                     if out_name == "classifier":
                         arch_name = raw.get("architecture", "SceneClassifier") if isinstance(raw, dict) else "SceneClassifier"
                         model = _CLASSIFIER_ARCHITECTURE_CLASSES.get(arch_name, SceneClassifier)(in_channels=2, num_classes=3)

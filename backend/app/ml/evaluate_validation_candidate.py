@@ -76,7 +76,7 @@ def evaluate_validation_candidate(
 
     device = torch.device("cpu")
     model = SpillUNet(2, 1)
-    model.load_state_dict(torch.load(checkpoint_path, map_location=device)["model_state_dict"])
+    model.load_state_dict(torch.load(checkpoint_path, map_location=device, weights_only=True)["model_state_dict"])
     model.eval()
 
     # Metrics collectors

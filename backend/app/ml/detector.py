@@ -515,7 +515,7 @@ class MLDetectorEngine:
         if clf_path:
             try:
                 self.checkpoint_checksums["classifier"] = _sha256_of_file(clf_path)
-                raw = torch.load(clf_path, map_location=self.device, weights_only=False)
+                raw = torch.load(clf_path, map_location=self.device, weights_only=True)
                 sd = _extract_state_dict(raw)
                 if sd is None:
                     raise ValueError("checkpoint format not recognized as a state_dict")
@@ -551,7 +551,7 @@ class MLDetectorEngine:
         if seg_path:
             try:
                 self.checkpoint_checksums["segmenter"] = _sha256_of_file(seg_path)
-                raw = torch.load(seg_path, map_location=self.device, weights_only=False)
+                raw = torch.load(seg_path, map_location=self.device, weights_only=True)
                 sd = _extract_state_dict(raw)
                 if sd is None:
                     raise ValueError("checkpoint format not recognized as a state_dict")

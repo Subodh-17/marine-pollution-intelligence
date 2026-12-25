@@ -184,7 +184,7 @@ def load_model():
     checkpoint = torch.load(
         CHECKPOINT,
         map_location="cpu",
-        weights_only=False,
+        weights_only=True,
     )
 
     print("Checkpoint architecture:",

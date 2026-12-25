@@ -489,7 +489,7 @@ def train_model(
 
     if resume:
         print(f"Resuming from checkpoint: {resume}")
-        checkpoint = torch.load(resume, map_location=torch_device, weights_only=False)
+        checkpoint = torch.load(resume, map_location=torch_device, weights_only=True)
         model.load_state_dict(checkpoint["model_state_dict"])
 
         start_epoch = checkpoint.get("epoch", 0) + 1
