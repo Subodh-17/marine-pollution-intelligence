@@ -592,7 +592,7 @@ export default function RoutePlannerTab({ investigation }) {
                 <div className="route-recommendation-banner route-recommendation-banner--detour">
                   <span>⚠️</span>
                   <div>
-                    <strong>Spill-Avoiding Detour Recommended:</strong> Direct baseline penetrates active spill hazard. {plannedClearance.ok
+                    <strong>Spill-Avoiding Detour Recommended:</strong> The direct path crosses a slick or its safety buffer. {plannedClearance.ok
                       ? `The detour stays ${detour.closest_spill_distance_nm} NM from the nearest slick.`
                       : `The detour does not keep the ${planRequest.spill_buffer_nm} NM buffer.`}
                   </div>
