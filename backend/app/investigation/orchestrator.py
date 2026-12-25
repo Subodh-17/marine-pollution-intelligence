@@ -621,7 +621,7 @@ def run_investigation(
     geotiff_metadata_info = None
     detector_provenance = "CLASSICAL_DARK_SPOT"
     scene_source = "SYNTHETIC_DEMO"
-    dataset_reference = "Zenodo Sentinel-1 SAR Oil Spill Dataset (reference) -> SYNTHETIC_DEMO scene used"
+    dataset_reference = "Zenodo Sentinel-1 SAR Oil Spill Dataset (reference) -> SYNTHETIC_DEMO"
     ml_notes: list = []
     ml_model_info = None  # Part E/G/H: structured model-provenance metadata, only populated when
     # the ML path was actually attempted (see app/ml/detector.py::MLDetectorEngine.get_model_info) -
@@ -1102,8 +1102,7 @@ def run_investigation(
                 fallback_source_tag="SYNTHETIC_DEMO",
                 fallback_reference=(
                     "MarineCadastre AIS (https://marinecadastre.gov/accessais/) - canonical field "
-                    "schema; live dataset not fetched in this sandboxed build, synthetic demo fleet "
-                    "used instead (see DATA_PIPELINE.md)."
+                    "schema only; the ships are a simulated demo fleet (see DATA_PIPELINE.md)."
                 ),
             )
         elif mode == "real_satellite":
@@ -1116,8 +1115,7 @@ def run_investigation(
             ais_source_tag = "SYNTHETIC_DEMO"
             ais_reference_dataset = (
                 "MarineCadastre AIS (https://marinecadastre.gov/accessais/) - canonical field "
-                "schema; live dataset not fetched in this sandboxed build, synthetic demo fleet "
-                "used instead (see DATA_PIPELINE.md)."
+                "schema only; the ships are a simulated demo fleet (see DATA_PIPELINE.md)."
             )
         log("AIS analysis skipped (no real AIS data for this scene)" if mode == "real_satellite" else "AIS traffic reconstructed")
 
@@ -1359,6 +1357,7 @@ def run_investigation(
                 "fallback_reason": env.fallback_reason,
                 "wind_provider": getattr(env, "wind_provider", None),
                 "current_provider": getattr(env, "current_provider", None),
+                "wave_provider": getattr(env, "wave_provider", None),
                 "data_valid_time": getattr(env, "data_valid_time", None),
                 "data_age_hours": getattr(env, "data_age_hours", None),
                 "is_fallback": getattr(env, "is_fallback", False),
@@ -1377,6 +1376,7 @@ def run_investigation(
                 "fallback_reason": env_error_message or "Environmental data unavailable",
                 "wind_provider": "UNAVAILABLE",
                 "current_provider": "UNAVAILABLE",
+                "wave_provider": "UNAVAILABLE",
                 "data_valid_time": None,
                 "data_age_hours": None,
                 "is_fallback": False,
@@ -1746,9 +1746,23 @@ def validate_investigation_candidate(candidate) -> None:
     json.dumps(payload, default=str)
 
 
+def _clear_placeholder_zeros(env: dict | None) -> None:
+    """Older versions stored 0.0 for currents and waves they did not have. `wave_provider` marks newer cases."""
+    if not env or "wave_provider" in env:
+        return
+    current_provider = env.get("current_provider")
+    wind_only = current_provider == "UNAVAILABLE" or env.get("coverage_status") == "PARTIAL_WIND_ONLY"
+    if wind_only or (env.get("current_speed_ms") == 0 and current_provider is None):
+        env.update(current_speed_ms=None, current_dir_deg=None,
+                   current_provider="UNAVAILABLE" if wind_only else "NOT_RECORDED")
+    if env.get("wave_height_m") == 0:
+        env.update(wave_height_m=None, wave_provider="UNAVAILABLE" if wind_only else "NOT_RECORDED")
+
+
 def _rehydrated_from_dict(data: dict) -> RehydratedInvestigation:
     from app.investigation.policy import apply_current_policy
     apply_current_policy(data)
+    _clear_placeholder_zeros(data["environment"])
     obj = RehydratedInvestigation(
         id=data["id"],
         created_at=data["created_at"],

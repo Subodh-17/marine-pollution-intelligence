@@ -94,25 +94,9 @@ export default function ReportTab({ investigation }) {
     let cancelled = false
     api.getReportMarkdown(investigation.id).then(md => {
       if (!cancelled) {
-        let polishedMd = md
-          .replaceAll('CLASSICAL_DARK_SPOT_ML_FALLBACK', 'SAR Analysis — Alternate Processing')
-          .replaceAll('CLASSICAL_DARK_SPOT', 'SAR Detection')
-          .replaceAll('hybrid_dark_spot_morphology', 'SAR Feature Analysis')
-          .replaceAll('ML_REAL_ZENODO_TRAINED', 'AI Model — Zenodo Trained')
-          .replaceAll('ML_PROTOTYPE_SYNTHETIC_TRAINED', 'AI Model — Development Dataset')
-          .replaceAll('SYNTHETIC_DEMO', 'Illustrative Scenario')
-          .replaceAll('USER_UPLOADED_REAL_IMAGE', 'Satellite Observation')
-          .replaceAll('## 1. Incident Overview', '## 1. Investigation Summary')
-          .replaceAll('## 3. Oil Slick Detection', '## 3. Spill Detection')
-          .replaceAll('## 4. Slick Characterisation', '## 4. Spill Characteristics')
-          .replaceAll('## 7. Hindcast Analysis', '## 7. Drift Reconstruction')
-          .replaceAll('## 10. AIS Traffic Reconstruction', '## 10. Vessel Correlation')
-          .replaceAll('## 11. Candidate Vessel Analysis', '## 11. Attribution Analysis')
-          .replaceAll('## 13. Evidence Breakdown (Top Candidate)', '## 13. Evidence Timeline')
-          .replaceAll('## 15. Limitations', '## 15. Methodology & Provenance');
         setReportState({
           id: investigation.id,
-          html: marked.parse(polishedMd, { renderer: SAFE_MARKED_RENDERER }),
+          html: marked.parse(md, { renderer: SAFE_MARKED_RENDERER }),
           error: null,
         })
       }

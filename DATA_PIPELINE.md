@@ -163,7 +163,7 @@ Every investigation response includes a `data_sources` block surfaced in the UI:
 
 ```json
 {
-  "satellite": "Zenodo Sentinel-1 SAR Oil Spill Dataset (reference) -> SYNTHETIC_DEMO scene used",
+  "satellite": "Zenodo Sentinel-1 SAR Oil Spill Dataset (reference) -> SYNTHETIC_DEMO",
   "ais": "MarineCadastre AIS (reference schema) -> SYNTHETIC_DEMO",
   "environment": "SYNTHETIC_DEMO",
   "detection_method": "Hybrid classical SAR dark-spot detection + morphology + texture filtering",

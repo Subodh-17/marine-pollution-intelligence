@@ -128,7 +128,9 @@ def _step_position(
             raise
 
     if coverage_out is not None:
-        coverage_out.append(getattr(env, "coverage_status", "FULL_METOCEAN"))
+        coverage_out.append(
+            "PARTIAL_WIND_ONLY" if env.current_speed_ms is None else getattr(env, "coverage_status", "FULL_METOCEAN")
+        )
 
     # current: "direction current flows TOWARD" -> vector components
     cur_speed = env.current_speed_ms if env.current_speed_ms is not None else 0.0
@@ -276,7 +278,11 @@ def run_drift(
     drift_status = "COMPLETED"
     if any(c == "PARTIAL_WIND_ONLY" for c in all_coverages) or any("PARTIAL" in s for s in all_sources):
         drift_status = "DEGRADED_PARTIAL_WIND"
-        notes.append("Ocean surface currents were unavailable; drift trajectory is driven by atmospheric wind leeway.")
+        notes.append(
+            "Ocean currents were not available and are not included in this drift. The track uses wind only."
+            if all_coverages <= {"PARTIAL_WIND_ONLY"} else
+            "Ocean currents were not available for part of this drift. Those hours use wind only."
+        )
 
     return DriftResult(
         observed=observed_point,

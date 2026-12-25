@@ -27,6 +27,14 @@ describe('Audit Sprint Regressions', () => {
     expect(container.textContent).toContain('<img src=x onerror=alert(1)>')
   })
 
+  it('ReportTab shows the report wording unchanged, so the screen and the PDF agree', async () => {
+    const lines = ['1. Incident Overview', 'Data source: Simulated demonstration data', 'Method: SYNTHETIC_DEMO', '15. Limitations']
+    vi.spyOn(api, 'getReportMarkdown').mockResolvedValue(`## ${lines[0]}\n\n${lines[1]}\n\n${lines[2]}\n\n## ${lines[3]}`)
+    const { container } = render(<ReportTab investigation={fixture} />)
+    await waitFor(() => expect(container.querySelector('.report-doc')).toBeInTheDocument())
+    expect(container.querySelector('.report-doc').textContent.trim().split(/\n+/)).toEqual(lines)
+  })
+
   it('ReportTab displays an error message when markdown loading fails', async () => {
     vi.spyOn(api, 'getReportMarkdown').mockRejectedValue({
       response: { data: { detail: 'Report storage unavailable' } },

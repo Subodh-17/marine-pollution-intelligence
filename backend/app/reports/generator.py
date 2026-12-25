@@ -8,7 +8,89 @@ causation) and Section 37 (states limitations explicitly).
 """
 from __future__ import annotations
 
+import re
+
 from app.investigation.orchestrator import Investigation
+
+# Plain wording for the codes stored with an investigation. The screen and the PDF both show this text.
+_LABELS = {
+    "SYNTHETIC_DEMO": "Simulated demonstration data",
+    "USER_UPLOADED_REAL_IMAGE": "Uploaded satellite image",
+    "USER_UPLOADED_CSV": "Uploaded AIS file",
+    "LIVE_AIS": "Live AIS provider",
+    "LIVE_AIS_UNAVAILABLE_FALLBACK_SYNTHETIC": "Simulated demonstration data (live AIS was not available)",
+    "NOT_RUN": "Not run",
+    "REAL_OPEN_METEO": "Open-Meteo",
+    "PARTIAL_REAL": "Open-Meteo (wind only)",
+    "REAL_MET_NORWAY": "MET Norway",
+    "REAL": "Configured weather provider",
+    "MIXED": "More than one source",
+    "UNAVAILABLE": "Not available",
+    "CLASSICAL_DARK_SPOT": "Classical dark-spot detection",
+    "CLASSICAL_DARK_SPOT_ML_FALLBACK": "Classical dark-spot detection (the trained model gave no usable result)",
+    "hybrid_dark_spot_morphology": "Dark-spot threshold and shape analysis",
+    "ML_REAL_ZENODO_TRAINED": "Model trained on real Sentinel-1 images (Zenodo)",
+    "ML_PROTOTYPE_SYNTHETIC_TRAINED": "Prototype model trained on simulated images",
+}
+# Codes also appear inside stored sentences. Single words such as REAL are left alone there.
+_CODE_IN_TEXT = re.compile(r"\b(" + "|".join(code for code in _LABELS if "_" in code) + r")\b")
+
+_PROVIDERS = {
+    "OPEN_METEO_NOAA_GFS_ECMWF": "Open-Meteo (NOAA GFS / ECMWF)",
+    "MET_NORWAY_ECMWF": "MET Norway (ECMWF)",
+    "OPEN_METEO_COPERNICUS_CMEMS": "Copernicus Marine, via Open-Meteo",
+    "COPERNICUS_CMEMS": "Copernicus Marine, via Open-Meteo",
+    "OPEN_METEO_MARINE": "Open-Meteo Marine",
+    "CUSTOM_LIVE_HTTP": "Configured weather provider",
+    "SYNTHETIC_TRIGONOMETRIC_DEMO": "Simulated demonstration data",
+}
+
+
+def _provider(code: str | None) -> str:
+    return _PROVIDERS.get(code, code or "source not recorded")
+
+
+def _reading(text: str, value: float | None, provider: str | None) -> str:
+    if value is None:
+        return "Not recorded" if provider == "NOT_RECORDED" else "Not available"
+    return f"{text} — {_provider(provider)}"
+
+
+def _valid_time(env: dict) -> str:
+    # MET Norway wind can be up to 3 hours away from the hour used for currents and waves.
+    wind_only = env.get("current_speed_ms") is None or env.get("wind_provider") == "MET_NORWAY_ECMWF"
+    valid = env.get("data_valid_time")
+    return f"{'Wind data' if wind_only else 'Data'} valid for: " + (f"{valid[:16].replace('T', ' ')} UTC" if valid else "not recorded")
+
+
+def _data_used(sat: dict, env: dict | None, drift: dict, ais: dict, unknown: str | None) -> list[str]:
+    lines = [f"Satellite scene: {_LABELS.get(sat['source'], sat['source'])}."]
+    if not env:
+        lines.append(f"Wind, current and wave data were not requested: {unknown or 'no slick was detected.'}")
+    elif env.get("wind_speed_ms") is None:
+        lines.append("Wind, current and wave data were not available, so no drift was calculated.")
+    else:
+        readings = [
+            (name, env.get(value), env.get(provider)) for name, value, provider in (
+                ("wind", "wind_speed_ms", "wind_provider"),
+                ("ocean currents", "current_speed_ms", "current_provider"),
+                ("wave height", "wave_height_m", "wave_provider"),
+            )
+        ]
+        lines.append(
+            "Weather and sea data used: "
+            + "; ".join(f"{name} from {_provider(provider)}" for name, value, provider in readings if value is not None)
+            + f". {_valid_time(env)}."
+        )
+        for state, wording in ((False, "Not available for this run"), (True, "Not recorded when this case was saved")):
+            names = [n for n, value, provider in readings if value is None and (provider == "NOT_RECORDED") is state]
+            if names:
+                lines.append(f"{wording}: {', '.join(names)}.")
+    if drift.get("drift_status") == "DEGRADED_PARTIAL_WIND":
+        lines.append("Ocean currents are missing from some or all of the drift track (see Section 7).")
+    source = ais.get("ais_source")
+    lines.append("Ship data: not used." if source == "NOT_RUN" else f"Ship data: {_LABELS.get(source, source)}.")
+    return lines
 
 
 def _fmt_pt(p: dict) -> str:
@@ -112,7 +194,7 @@ def generate_markdown_report(inv: Investigation) -> str:
         )
     if sat.get("geometry"):
         lines.append(
-            f"An oil-slick-like feature was detected in a {sat['source']} SAR scene "
+            f"An oil-slick-like feature was detected in this SAR scene (source: {sat['source']}) "
             f"with a {_confidence_wording(detector_provenance)} of **{sat['confidence']*100:.1f}%**. "
             f"This report documents the automated detection, drift reconstruction, "
             f"and AIS-based candidate-vessel analysis performed for this incident. "
@@ -128,7 +210,7 @@ def generate_markdown_report(inv: Investigation) -> str:
             )
     else:
         lines.append(
-            f"No oil-slick-like feature was detected in this {sat['source']} SAR scene above "
+            f"No oil-slick-like feature was detected in this SAR scene (source: {sat['source']}) above "
             f"the detector's plausibility threshold. No hindcast, origin estimate, or AIS "
             f"attribution analysis was performed, since none of those steps have a valid "
             f"location or time to anchor to without a detected slick. See Section 3 for "
@@ -229,14 +311,15 @@ def generate_markdown_report(inv: Investigation) -> str:
 
     lines.append("\n## 6. Environmental Conditions")
     if env:
-        wind_str = f"{env['wind_speed_ms']} m/s from {env['wind_dir_deg']}°" if env.get('wind_speed_ms') is not None else "Unavailable / Not measured"
-        current_str = f"{env['current_speed_ms']} m/s toward {env['current_dir_deg']}°" if env.get('current_speed_ms') is not None else "Unavailable / Not measured"
-        wave_str = f"{env['wave_height_m']} m" if env.get('wave_height_m') is not None else "Unavailable / Not measured"
+        wind_str = _reading(f"{env.get('wind_speed_ms')} m/s from {env.get('wind_dir_deg')}°", env.get("wind_speed_ms"), env.get("wind_provider"))
+        current_str = _reading(f"{env.get('current_speed_ms')} m/s toward {env.get('current_dir_deg')}°", env.get("current_speed_ms"), env.get("current_provider"))
+        wave_str = _reading(f"{env.get('wave_height_m')} m", env.get("wave_height_m"), env.get("wave_provider"))
         lines.append(
             f"- Wind: {wind_str}\n"
             f"- Current: {current_str}\n"
             f"- Wave height: {wave_str}\n"
-            f"- Data source: **{env['source']}**"
+            + (f"- {_valid_time(env)}\n" if env.get("wind_speed_ms") is not None else "")
+            + f"- Data source: **{_LABELS.get(env['source'], env['source'])}**"
             + (f" (retrieved: {env['retrieved_at']})" if env.get("retrieved_at") else "")
         )
         if env.get("fallback_reason"):
@@ -262,7 +345,7 @@ def generate_markdown_report(inv: Investigation) -> str:
             f"**Probable origin:** {origin['lat']}°, {origin['lon']}°  \n"
             f"**Probable origin time:** {origin['timestamp']}  \n"
             f"**Origin confidence:** {drift['origin_confidence']} (heuristic - shrinks with hindcast horizon length)  \n"
-            f"**Environment data source used for drift:** {drift['environment_source']}"
+            f"**Environment data source used for drift:** {_LABELS.get(drift['environment_source'], drift['environment_source'])}"
         )
     else:
         lines.append("Not available — " + (unknown if unknown else "environmental data unavailable for drift reconstruction." if sat.get("geometry") else "no slick was detected in this scene."))
@@ -343,9 +426,7 @@ def generate_markdown_report(inv: Investigation) -> str:
         "(not the chance that it is right); classical scores are a plausibility index from "
         "shape/texture, model scores are the classifier's own output.\n"
         "- The drift model is a simplified advection model (centroid transport only; no spreading/diffusion).\n"
-        "- Environmental and/or AIS data in this run may be synthetic or cached rather than live-sourced "
-        "(see Data Source Indicator above) - this build did not have network access to live Sentinel-1, "
-        "NOAA/Copernicus, or MarineCadastre endpoints.\n"
+        + "".join(f"- {line}\n" for line in _data_used(sat, env, drift, ais, unknown)) +
         "- Spill age is a low-confidence, single-scene heuristic.\n"
         "- AIS data can contain gaps, spoofing, or errors; absence of AIS proximity does not exonerate a vessel, "
         "and presence does not prove responsibility.\n"
@@ -359,7 +440,7 @@ def generate_markdown_report(inv: Investigation) -> str:
         "of fault or responsibility.**"
     )
 
-    return "\n".join(lines)
+    return _CODE_IN_TEXT.sub(lambda m: _LABELS[m[0]], "\n".join(lines))
 
 
 def csv_safe(value):
