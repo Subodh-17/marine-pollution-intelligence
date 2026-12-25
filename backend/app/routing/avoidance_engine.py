@@ -39,7 +39,7 @@ from app.routing.models import (
 SOLAS_ADVISORY_DISCLAIMER = (
     "NOTICE: ADVISORY DECISION SUPPORT ONLY. This automated route recommendation and "
     "fuel estimation system is intended solely for tactical decision-support and contingency planning. "
-    "In compliance with SOLAS Chapter V, Regulation 34 (Safe Navigation and Avoidance of Dangerous "
+    "Under SOLAS Chapter V, Regulation 34 (Safe Navigation and Avoidance of Dangerous "
     "Situations) and IMO Resolution A.893(21), the Master and Officer of the Watch (OOW) maintain "
     "sole authority and statutory responsibility for passage planning, navigation safety, and route "
     "execution using certified Electronic Chart Display and Information Systems (ECDIS) and official "
@@ -400,7 +400,7 @@ def plan_maritime_route(
         extra_fuel_consumed_pct=round(extra_fuel_pct, 1),
         extra_cost_usd=round(extra_cost, 2),
         extra_co2_mt=round(extra_co2, 3),
-        safety_buffer_maintained_nm=round(avoid_summary.closest_spill_distance_nm or spill_buffer_nm, 2),
+        safety_buffer_maintained_nm=avoid_summary.closest_spill_distance_nm,
     )
 
     vessel_resp = VesselProfileResponse(**vessel.to_dict())

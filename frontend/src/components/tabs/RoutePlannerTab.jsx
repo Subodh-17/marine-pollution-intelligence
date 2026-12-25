@@ -68,6 +68,20 @@ function createPinIcon(color, label) {
   })
 }
 
+function clearance(route, bufferNm) {
+  const distance = route.closest_spill_distance_nm
+  if (route.intersects_spill) return { ok: false, text: 'COLLISION HAZARD' }
+  if (distance == null) return { ok: null, text: 'No slicks to check' }
+  return distance < bufferNm
+    ? { ok: false, text: `Inside buffer (${distance} NM)` }
+    : { ok: true, text: `Clear (${distance} NM)` }
+}
+
+function HazardStatus({ result: { ok, text } }) {
+  if (ok === null) return text
+  return <span className={`hazard-status hazard-status--${ok ? 'safe' : 'danger'}`}>{text}</span>
+}
+
 export default function RoutePlannerTab({ investigation }) {
   // Preset data states
   const [ports, setPorts] = useState([])
@@ -94,6 +108,7 @@ export default function RoutePlannerTab({ investigation }) {
 
   // Plan result state
   const [routePlan, setRoutePlan] = useState(null)
+  const [planRequest, setPlanRequest] = useState(null) // the form may have changed since
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
 
@@ -193,6 +208,7 @@ export default function RoutePlannerTab({ investigation }) {
     api.planRoute(payload)
       .then(res => {
         setRoutePlan(res)
+        setPlanRequest(payload)
         setLoading(false)
       })
       .catch(err => {
@@ -241,6 +257,13 @@ export default function RoutePlannerTab({ investigation }) {
     return list
   }, [originCoord, destCoord, routePlan, effectiveSpillZones])
 
+  const avoided = planRequest?.avoid_spills
+  const detour = routePlan?.spill_avoiding_route
+  const plannedClearance = routePlan && clearance(detour || routePlan.baseline_route, planRequest.spill_buffer_nm)
+  let detourClearance = { ok: null, text: 'Not checked' }
+  if (detour) detourClearance = plannedClearance
+  else if (avoided && plannedClearance?.ok !== false) detourClearance = { ok: null, text: plannedClearance?.ok ? 'Not needed' : 'No slicks to check' }
+
   const selectedVessel = useMemo(() => {
     return vesselProfiles.find(v => v.vessel_type === vesselType) || null
   }, [vesselProfiles, vesselType])
@@ -254,12 +277,8 @@ export default function RoutePlannerTab({ investigation }) {
           <h1 className="page-title">Spill-Aware Route Optimization & Fuel Intelligence</h1>
           <p>
             Dynamic shortest-path maritime navigation avoiding detected Sentinel-1 SAR oil slick zones
-            with hydrodynamic Specific Fuel Oil Consumption (SFOC) physics and SOLAS advisory compliance.
+            with hydrodynamic Specific Fuel Oil Consumption (SFOC) physics. For planning only, not for navigation.
           </p>
-        </div>
-        <div className="banner-badge-group">
-          <span className="badge badge--solas">IMO RESOLUTION A.893(21)</span>
-          <span className="badge badge--advisory">SOLAS CH. V ADVISORY</span>
         </div>
       </div>
 
@@ -419,7 +438,7 @@ export default function RoutePlannerTab({ investigation }) {
                     <strong>Spill-Avoiding Detour</strong><br />
                     Distance: {routePlan.spill_avoiding_route.distance_nm} NM<br />
                     Duration: {routePlan.spill_avoiding_route.duration_hours} hrs<br />
-                    Safety Buffer Maintained: {routePlan.comparison?.safety_buffer_maintained_nm} NM
+                    Closest point to a slick: {routePlan.spill_avoiding_route.closest_spill_distance_nm} NM
                   </Popup>
                 </Polyline>
               )}
@@ -573,7 +592,9 @@ export default function RoutePlannerTab({ investigation }) {
                 <div className="route-recommendation-banner route-recommendation-banner--detour">
                   <span>⚠️</span>
                   <div>
-                    <strong>Spill-Avoiding Detour Recommended:</strong> Direct baseline penetrates active spill hazard. Navigational detour generated maintaining {routePlan.comparison?.safety_buffer_maintained_nm || spillBufferNm} NM safety buffer.
+                    <strong>Spill-Avoiding Detour Recommended:</strong> Direct baseline penetrates active spill hazard. {plannedClearance.ok
+                      ? `The detour stays ${detour.closest_spill_distance_nm} NM from the nearest slick.`
+                      : `The detour does not keep the ${planRequest.spill_buffer_nm} NM buffer.`}
                   </div>
                 </div>
               )}
@@ -640,17 +661,15 @@ export default function RoutePlannerTab({ investigation }) {
                     <tr>
                       <td>Spill Hazard Clearance</td>
                       <td>
-                        <span className={`hazard-status ${routePlan.baseline_route.intersects_spill ? 'hazard-status--danger' : 'hazard-status--safe'}`}>
-                          {routePlan.baseline_route.intersects_spill ? 'COLLISION HAZARD' : 'Clear'}
-                        </span>
+                        <HazardStatus result={clearance(routePlan.baseline_route, planRequest.spill_buffer_nm)} />
                       </td>
                       <td>
-                        <span className="hazard-status hazard-status--safe">
-                          SAFE ({routePlan.comparison?.safety_buffer_maintained_nm || spillBufferNm} NM)
-                        </span>
+                        <HazardStatus result={detourClearance} />
                       </td>
-                      <td className="mono safe-text">
-                        Buffer Enforced
+                      <td className={`mono ${avoided && plannedClearance.ok ? 'safe-text' : 'variance'}`}>
+                        {!avoided ? 'Avoidance off'
+                          : plannedClearance.ok === null ? '—'
+                            : `${planRequest.spill_buffer_nm} NM buffer ${plannedClearance.ok ? 'kept' : 'not kept'}`}
                       </td>
                     </tr>
                   </tbody>
@@ -671,11 +690,11 @@ export default function RoutePlannerTab({ investigation }) {
               <svg viewBox="0 0 24 24" fill="none">
                 <path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
               </svg>
-              <span>SOLAS & IMO REGULATORY ADVISORY NOTICE</span>
+              <span>For planning only, not for navigation</span>
             </div>
             <p className="disclaimer-body">
               {routePlan?.disclaimer || (
-                "NOTICE: ADVISORY DECISION SUPPORT ONLY. In compliance with SOLAS Chapter V, Regulation 34 " +
+                "NOTICE: ADVISORY DECISION SUPPORT ONLY. Under SOLAS Chapter V, Regulation 34 " +
                 "and IMO Resolution A.893(21), the Master and Officer of the Watch (OOW) maintain sole statutory " +
                 "responsibility for vessel navigation safety, weather routing, and passage execution using official " +
                 "certified Electronic Chart Display and Information Systems (ECDIS) and hydrographic nautical charts."

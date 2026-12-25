@@ -743,12 +743,12 @@ export default function App() {
               <p>
                 This console runs Sentinel-1 SAR oil-slick detection, geometric characterisation,
                 and oceanographic/meteorological drift hindcasting when geolocation and capture time
-                are available. Candidate vessel ranking runs only in the illustrative demo scenario or
-                when matched AIS data is supplied. Uploaded satellite scenes do not rank vessels.
+                are available. Vessels are ranked only in the simulated demo. Uploaded satellite scenes
+                do not rank vessels, even if you also upload an AIS file.
               </p>
               <div className="empty-state__chain">
                 <span>SAR Detection</span><span>Spill Characterization</span><span>Drift Reconstruction</span>
-                <span>AIS Correlation (demo / matched data)</span><span>Human Review</span><span>Investigation Report</span>
+                <span>AIS Correlation (demo only)</span><span>Human Review</span><span>Investigation Report</span>
               </div>
               <button className="btn-run-demo" onClick={runDemo}>▶ RUN ANALYSIS</button>
             </div>

@@ -823,21 +823,21 @@ def command_center(current_user: str = Depends(get_current_user)):
         "honest_metrics": honest_metrics,
     }
 
-    data_sources = {
+    data_sources = {  # this route contacts none of the first three, so it cannot say that they work
         "satellite": {
-            "provider": "Sentinel-1 SAR C-Band (ESA Copernicus)",
-            "status": "OPERATIONAL",
+            "provider": "Sentinel-1 SAR C-Band (ESA Copernicus), uploaded by the user",
+            "status": "NOT_CHECKED",
             "mode": "Dual-Pol VV+VH / Single-Pol VV",
-            "latency": "< 3h NRT",
+            "latency": None,
         },
         "ais": {
-            "provider": "MarineCadastre AIS (NOAA / USCG)",
-            "status": "OPERATIONAL",
-            "refresh_rate": "Dynamic (AtoN + Class A/B)",
+            "provider": "MarineCadastre AIS (NOAA / USCG) format, uploaded by the user",
+            "status": "NOT_CHECKED",
+            "refresh_rate": None,
         },
         "drift": {
-            "provider": "Copernicus Marine / HYCOM + ECMWF",
-            "status": "OPERATIONAL",
+            "provider": "Copernicus Marine + ECMWF / NOAA GFS",
+            "status": "NOT_CHECKED",
             "method": "Physics-based advection (current + wind leeway)",
         },
         "persistence": persistence_health,

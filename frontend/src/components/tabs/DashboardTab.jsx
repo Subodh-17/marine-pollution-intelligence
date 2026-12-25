@@ -50,6 +50,14 @@ function sourceStatus(source) {
   return { label: 'NO DATA', color: 'var(--signal-coral)' }
 }
 
+function weatherStatus(env, provider) {
+  if (!env) return { label: 'NOT CHECKED', color: 'var(--text-muted)' }
+  if (/SYNTHETIC/.test(provider || env.source || '')) return { label: 'DEMO SIM', color: 'var(--signal-amber)' }
+  if (provider === 'UNAVAILABLE' || env.source === 'UNAVAILABLE') return { label: 'UNAVAILABLE', color: 'var(--signal-coral)' }
+  if (!provider || provider === 'NOT_RECORDED') return { label: 'NOT RECORDED', color: 'var(--signal-amber)' }
+  return { label: 'ACTIVE', color: 'var(--signal-green)' }
+}
+
 export default function DashboardTab({
   investigation,
   selectedMmsi,
@@ -159,6 +167,9 @@ export default function DashboardTab({
 
   const sarSource = sourceStatus(investigation?.satellite?.source)
   const aisSource = sourceStatus(investigation?.ais_summary?.ais_source)
+  const env = investigation?.environment
+  const currentSource = weatherStatus(env, env?.current_provider)
+  const windSource = weatherStatus(env, env?.wind_provider)
   const geo = investigation?.satellite?.geometry
   const locationUnknown = isLocationUnknown(investigation)
   const gating = investigation?.satellite?.attribution_gating || {}
@@ -374,7 +385,7 @@ export default function DashboardTab({
               </div>
             </div>
             <div style={{ background: 'var(--bg-inset)', padding: '12px', borderRadius: '4px', border: '1px solid var(--border-hairline)' }}>
-              <div style={{ fontSize: '10px', fontFamily: 'var(--font-mono)', color: 'var(--signal-coral)' }}>CONFIRMED OIL</div>
+              <div style={{ fontSize: '10px', fontFamily: 'var(--font-mono)', color: 'var(--signal-coral)' }}>MODEL SAYS OIL (NOT REVIEWED)</div>
               <div style={{ fontSize: '24px', fontWeight: 'bold', fontFamily: 'var(--font-display)', color: 'var(--signal-coral)' }}>
                 {fmtCount(incidents?.confirmed_oil)}
               </div>
@@ -447,25 +458,13 @@ export default function DashboardTab({
                 <span style={{ color: 'var(--text-secondary)' }}>AIS Vessel Data:</span>
                 <span style={{ color: aisSource.color, fontFamily: 'var(--font-mono)' }}>● {aisSource.label}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} data-testid="current-source-row">
                 <span style={{ color: 'var(--text-secondary)' }}>Ocean Current (CMEMS):</span>
-                {investigation?.environment?.current_provider === 'COPERNICUS_CMEMS' ? (
-                  <span style={{ color: 'var(--signal-green)', fontFamily: 'var(--font-mono)' }}>● ACTIVE</span>
-                ) : investigation?.environment?.source === 'SYNTHETIC_DEMO' ? (
-                  <span style={{ color: 'var(--signal-amber)', fontFamily: 'var(--font-mono)' }}>● DEMO SIM</span>
-                ) : (
-                  <span style={{ color: 'var(--signal-coral)', fontFamily: 'var(--font-mono)' }} title={investigation?.environment?.fallback_reason || 'Unavailable'}>● UNAVAILABLE</span>
-                )}
+                <span style={{ color: currentSource.color, fontFamily: 'var(--font-mono)' }} title={env?.fallback_reason}>● {currentSource.label}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} data-testid="wind-source-row">
                 <span style={{ color: 'var(--text-secondary)' }}>Atmospheric Wind (ECMWF):</span>
-                {investigation?.environment?.wind_provider && investigation?.environment?.wind_provider !== 'UNAVAILABLE' ? (
-                  <span style={{ color: 'var(--signal-green)', fontFamily: 'var(--font-mono)' }}>● ACTIVE</span>
-                ) : investigation?.environment?.source === 'SYNTHETIC_DEMO' ? (
-                  <span style={{ color: 'var(--signal-amber)', fontFamily: 'var(--font-mono)' }}>● DEMO SIM</span>
-                ) : (
-                  <span style={{ color: 'var(--signal-coral)', fontFamily: 'var(--font-mono)' }} title={investigation?.environment?.fallback_reason || 'Unavailable'}>● UNAVAILABLE</span>
-                )}
+                <span style={{ color: windSource.color, fontFamily: 'var(--font-mono)' }} title={env?.fallback_reason}>● {windSource.label}</span>
               </div>
               {investigation?.environment?.fallback_reason && (
                 <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '8px', padding: '6px 8px', background: 'rgba(255,255,255,0.03)', borderRadius: '4px', lineHeight: 1.4 }}>
@@ -689,7 +688,7 @@ export default function DashboardTab({
                 <thead>
                   <tr>
                     <th>Incident ID</th>
-                    <th>Acquisition Time</th>
+                    <th>Analysed</th>
                     <th>Mode</th>
                     <th>Detector Provenance</th>
                     <th>Area (km²)</th>
@@ -709,7 +708,7 @@ export default function DashboardTab({
                         #{item.id}
                       </td>
                       <td style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}>
-                        {item.created_at ? new Date(item.created_at).toLocaleString() : '—'}
+                        {item.created_at ? new Date(item.created_at.replace(/Z?$/, 'Z')).toLocaleString() : '—'}
                       </td>
                       <td>{item.mode}</td>
                       <td>

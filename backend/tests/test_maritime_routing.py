@@ -321,6 +321,18 @@ def test_plan_maritime_route_with_spill_avoidance():
     assert resp.comparison.extra_fuel_consumed_mt >= 0.0
 
 
+def test_route_that_starts_inside_a_slick_is_not_reported_as_keeping_the_buffer():
+    slick = SpillAvoidanceZone(
+        id="at_origin", name="Slick at origin",
+        polygon_latlon=[[18.92, 72.82], [18.92, 72.86], [18.96, 72.86], [18.96, 72.82]],
+    )
+    resp = plan_maritime_route(
+        GeoPoint(lat=18.94, lon=72.84), GeoPoint(lat=15.415, lon=73.79), spill_buffer_nm=2.5, spill_zones=[slick]
+    )
+    assert resp.spill_avoiding_route.intersects_spill
+    assert resp.comparison.safety_buffer_maintained_nm == 0.0
+
+
 # --- 5. API Endpoints Integration Tests ---
 
 client = TestClient(app)
