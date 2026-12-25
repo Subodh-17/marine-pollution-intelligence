@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { marked, Renderer } from 'marked'
 import api from '../../api'
+import CaseDecision from '../CaseDecision'
 import './ReportTab.css'
 
 function escapeHtml(text) {
@@ -82,20 +83,21 @@ function downloadJson(filename, data) {
   downloadBlob(filename, blob)
 }
 
-export default function ReportTab({ investigation }) {
+export default function ReportTab({ investigation, onUpdateInvestigation }) {
   const [reportState, setReportState] = useState({ id: null, html: '', error: null })
   const [downloadError, setDownloadError] = useState(null)
 
-  const loading = reportState.id !== investigation.id
-  const html = reportState.id === investigation.id ? reportState.html : ''
-  const reportError = reportState.id === investigation.id ? reportState.error : null
+  const reportId = `${investigation.id}/${investigation.decisions?.[0]?.at}/${investigation.decisions?.length}` // the report lists the decisions
+  const loading = reportState.id !== reportId
+  const html = reportState.id === reportId ? reportState.html : ''
+  const reportError = reportState.id === reportId ? reportState.error : null
 
   useEffect(() => {
     let cancelled = false
     api.getReportMarkdown(investigation.id).then(md => {
       if (!cancelled) {
         setReportState({
-          id: investigation.id,
+          id: reportId,
           html: marked.parse(md, { renderer: SAFE_MARKED_RENDERER }),
           error: null,
         })
@@ -103,14 +105,14 @@ export default function ReportTab({ investigation }) {
     }).catch((err) => {
       if (!cancelled) {
         setReportState({
-          id: investigation.id,
+          id: reportId,
           html: '',
           error: err?.response?.data?.detail || 'Could not load investigation report from the backend.',
         })
       }
     })
     return () => { cancelled = true }
-  }, [investigation.id])
+  }, [investigation.id, reportId])
 
   const handleDownloadJson = () => {
     setDownloadError(null)
@@ -212,6 +214,8 @@ export default function ReportTab({ investigation }) {
           Print Report
         </button>
       </div>
+
+      <CaseDecision key={investigation.id} investigation={investigation} onUpdateInvestigation={onUpdateInvestigation} />
 
       {downloadError && <p className="report-download-error">{downloadError}</p>}
 

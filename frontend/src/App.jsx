@@ -800,7 +800,7 @@ export default function App() {
               {activeTab === 'timeline' && (
                 <TimelineTab investigation={investigation} onSelectVessel={setSelectedMmsi} />
               )}
-              {activeTab === 'report' && <ReportTab investigation={investigation} />}
+              {activeTab === 'report' && <ReportTab investigation={investigation} onUpdateInvestigation={handleUpdateInvestigation} />}
             </>
           )}
         </ErrorBoundary>

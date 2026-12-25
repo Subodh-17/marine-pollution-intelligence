@@ -24,7 +24,8 @@ This project, built for the Smart India Hackathon, supports the person who has t
 3. **Measure.** Area, length, width and position, when the location is known.
 4. **Trace the drift.** Wind and ocean currents are used to move the slick backwards to a probable origin and forwards to where it may go.
 5. **Compare with ships.** Ship positions (AIS) near the origin are scored on eight visible factors, such as distance, timing and heading. This runs in the simulated demo, and for your own image when you add a ship file (CSV) that covers the same place and time. If it does not, no ship is named and the app says why.
-6. **Report.** The result is saved and can be downloaded as a PDF, CSV or GeoJSON file.
+6. **Decide.** A person records whether they confirm the spill, reject it or want more checks. Their name and the time are kept with the case. It never changes the software's findings, and while sign-in is off the name is marked "not verified".
+7. **Report.** The result is saved and can be downloaded as a PDF, CSV or GeoJSON file.
 
 A separate **route planner** finds a sea route around known slicks and estimates fuel use.
 
@@ -115,6 +116,7 @@ The full, always current list is at `/docs` on a running server. The main addres
 | `GET /api/jobs/{id}`, `POST /api/jobs/{id}/cancel` | Follow or stop it |
 | `POST /api/satellite/upload`, `POST /api/satellite/sample` | Analyse your own image or a bundled sample |
 | `GET /api/investigations`, `GET /api/spill/{id}` | Saved results |
+| `POST /api/spill/{id}/decisions` | Record a person's decision on a result |
 | `GET /api/vessels/ranking` | Ships ranked for a result |
 | `GET /api/report/{id}?fmt=pdf` | The report (`pdf`, `csv` or `markdown`) |
 | `POST /api/routes/plan` | Plan a route around slicks |

@@ -152,6 +152,21 @@ def _image_time(sat: dict) -> str:
     return f"{sat['observed_time'].replace('T', ' ')} UTC ({source})"
 
 
+_DECISIONS = {"OIL_CONFIRMED": "Oil spill confirmed", "NOT_OIL": "Not an oil spill", "MORE_CHECKS": "More checks needed"}
+_PUNCTUATION = r"([!-/:-@\[-`{-~])"
+
+
+def _decision_by(d: dict) -> str:
+    return f"{d['name']} ({'signed in' if d['name_verified'] else 'name not verified'})"
+
+
+def _decision_line(d: dict) -> str:
+    def plain(text):  # typed by a visitor, so none of it may act as formatting or a link
+        return re.sub(_PUNCTUATION, r"\\\1", text)
+    note = f" Note: {plain(d['note'])}" if d["note"] else ""
+    return f"**{_DECISIONS[d['decision']]}**, {plain(_decision_by(d))}, {d['at'][:16].replace('T', ' ')} UTC.{note}"
+
+
 def generate_markdown_report(inv: Investigation) -> str:
     sat = inv.satellite
     geo = sat.get("geometry") or {}
@@ -168,10 +183,23 @@ def generate_markdown_report(inv: Investigation) -> str:
     lines.append(f"# MARINE POLLUTION INTELLIGENCE INVESTIGATION REPORT")
     lines.append(f"\n**Investigation ID:** {inv.id}  \n**Generated:** {inv.created_at} UTC  \n**Mode:** {inv.mode}\n")
 
+    lines.append("## Decision by a person")
+    if inv.decisions:
+        lines.append(_decision_line(inv.decisions[0]))
+        lines.append(
+            "\nThis is that person's opinion about the slick. It does not change the software's findings below, "
+            "and it is not a finding against any ship."
+        )
+        if inv.decisions[1:]:
+            lines.append("\nEarlier decisions:\n")
+            lines.extend(f"- {_decision_line(d)}" for d in inv.decisions[1:])
+    else:
+        lines.append("No person has recorded a decision on this case. Everything below comes from the software.")
+
     detector_provenance = sat.get("detector_provenance", "CLASSICAL_DARK_SPOT")
     scene_classification = sat.get("scene_classification")
 
-    lines.append("---\n## 1. Incident Overview")
+    lines.append("\n---\n## 1. Incident Overview")
     if scene_classification and scene_classification.get("oil_status") not in (None, "LIKELY_OIL"):
         # Phase 3 safety requirement: this must be impossible to miss, and
         # must appear even when a segmentation mask was also produced (see
@@ -462,11 +490,16 @@ def generate_csv_report(inv: Investigation) -> str:
     sat = inv.satellite
     detector_provenance = sat.get("detector_provenance", "CLASSICAL_DARK_SPOT")
     model_info = sat.get("model_provenance_info") or {}
+    latest = next(iter(inv.decisions), None)
 
     rows = [
         ("investigation_id", inv.id),
         ("generated_at_utc", inv.created_at),
         ("mode", inv.mode),
+        ("human_decision", _DECISIONS[latest["decision"]] if latest else "none recorded"),
+        ("human_decision_by", _decision_by(latest) if latest else "n/a"),
+        ("human_decision_at_utc", latest["at"] if latest else "n/a"),
+        ("human_decision_note", latest["note"] if latest else "n/a"),
         ("image_taken_utc", _image_time(sat)),
         ("detector_provenance", detector_provenance),
         ("processing_method", sat.get("method", "n/a")),
@@ -537,12 +570,14 @@ def generate_pdf_report(inv: Investigation, out_path: str) -> str:
     doc = SimpleDocTemplate(out_path, pagesize=A4, topMargin=18 * mm, bottomMargin=18 * mm)
     story = []
     for raw_line in md.split("\n"):
-        line = raw_line.strip()
+        # Escaped punctuation waits as private characters, so that the clean-up below cannot remove or act on it.
+        line = re.sub(r"\\" + _PUNCTUATION, lambda m: chr(0xE000 + ord(m[1])), raw_line.strip())
         if not line:
             story.append(Spacer(1, 4))
             continue
         safe = (line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                     .replace("**", "").replace("*", ""))
+        safe = re.sub("[\ue021-\ue07e]", lambda m: f"&#{ord(m[0]) - 0xE000};", safe)
         if line.startswith("# "):
             story.append(Paragraph(safe.lstrip("# "), h1))
         elif line.startswith("## "):

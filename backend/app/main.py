@@ -17,11 +17,13 @@ from contextlib import asynccontextmanager
 from functools import lru_cache
 
 import json
-from typing import Optional
+from datetime import datetime, timezone
+from typing import Literal, Optional
 from fastapi import FastAPI, UploadFile, File, Header, HTTPException, Query, Request, Depends
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
+from pydantic import BaseModel, Field, field_validator
 from starlette.background import BackgroundTask
 
 from app.investigation.orchestrator import (
@@ -583,6 +585,7 @@ def _summarize_in_memory_investigations(store: dict, owner: str | None, recent_l
             "attribution_status": _persistence_db.resolve_attribution_status({"satellite": sat}) or "NOT_RUN",
             "candidate_count": len(getattr(inv, "candidates", []) or []),
             "slick_quartile": geo.get("slick_quartile"),
+            "latest_decision": next(iter(inv.decisions), None),
         })
     return {"total": len(invs), "by_status": by_status, "groups": groups, "recent": recent}
 
@@ -2170,6 +2173,52 @@ def get_ml_dataset_status(refresh: bool = False):
 def get_spill(investigation_id: str, current_user: str = Depends(get_current_user)):
     inv = _require(investigation_id, current_user)
     return inv.to_dict()
+
+
+MAX_DECISIONS_PER_CASE = 100  # anyone may add one while sign-in is off, and all are stored in the case's row
+
+
+class CaseDecision(BaseModel):
+    decision: Literal["OIL_CONFIRMED", "NOT_OIL", "MORE_CHECKS"]
+    name: str = Field("", max_length=80)
+    note: str = Field("", max_length=1000)
+
+    @field_validator("name", "note")
+    @classmethod
+    def _plain_line(cls, text: str) -> str:
+        # PostgreSQL cannot read a NUL back from JSON. The two joiners are needed to write Hindi and other scripts.
+        return " ".join("".join(c for c in text if c.isprintable() or c.isspace() or c in "\u200c\u200d").split())
+
+
+@app.post("/api/spill/{investigation_id}/decisions")
+def record_decision(
+    investigation_id: str, body: CaseDecision, request: Request, current_user: str = Depends(get_current_user),
+):
+    """Adds a person's decision to a case. It does not change what the software found."""
+    inv = _require(investigation_id, current_user)
+    signed_in = get_settings().auth_enabled
+    if not signed_in and not body.name:
+        raise HTTPException(422, "Enter your name.")
+    entry = {
+        "decision": body.decision,
+        "name": current_user if signed_in else body.name,
+        "name_verified": signed_in,
+        "note": body.note,
+        "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    for _ in range(5):  # someone else may save at the same moment: add this decision to theirs
+        candidate, token = checkout_investigation_for_update(inv)
+        if len(candidate.decisions) >= MAX_DECISIONS_PER_CASE:
+            raise HTTPException(409, f"This case already has {MAX_DECISIONS_PER_CASE} decisions, the most it can hold.")
+        candidate.decisions.insert(0, entry)
+        outcome = commit_investigation_update(
+            candidate.id, token, candidate, save_fn=lambda c: _persistence_db.save_investigation(c),
+        )
+        if not outcome.get("conflict"):
+            break
+    if not outcome["ok"]:
+        return _build_update_failure_response(request, outcome, "the decision")
+    return _apply_persistence_fields({"decisions": candidate.decisions}, outcome)
 
 
 _DEEP_AUDIT_RATE_LOCK = None

@@ -375,6 +375,7 @@ class Investigation:
     # per-owner access when auth is enabled.
     owner: str = "anonymous"
     persisted: bool = False
+    decisions: list = field(default_factory=list)  # recorded by people, newest first
     _version: int = field(default=0, init=False, repr=False, compare=False)
 
     def to_dict(self):
@@ -392,6 +393,7 @@ class Investigation:
             "config_used": self.config_used,
             "processing_time_ms": self.processing_time_ms,
             "persisted": self.persisted,
+            "decisions": self.decisions,
         }
         return _finalize_investigation_dict(self, raw)
 
@@ -1701,6 +1703,7 @@ class RehydratedInvestigation:
     processing_time_ms: float | None
     owner: str = "anonymous"
     persisted: bool = True
+    decisions: list = field(default_factory=list)
     _version: int = field(default=0, init=False, repr=False, compare=False)
 
     def to_dict(self) -> dict:
@@ -1713,6 +1716,7 @@ class RehydratedInvestigation:
             "progress_log": self.progress_log, "config_used": self.config_used,
             "processing_time_ms": self.processing_time_ms,
             "persisted": self.persisted,
+            "decisions": self.decisions,
         }
         return _finalize_investigation_dict(self, raw)
 
@@ -1747,6 +1751,7 @@ def clone_investigation(inv):
             processing_time_ms=inv.processing_time_ms,
             owner=getattr(inv, "owner", "anonymous"),
             persisted=getattr(inv, "persisted", False),
+            decisions=copy.deepcopy(inv.decisions),
         )
         cloned._version = getattr(inv, "_version", 0)
         return cloned
@@ -1803,6 +1808,7 @@ def _rehydrated_from_dict(data: dict) -> RehydratedInvestigation:
         processing_time_ms=data.get("processing_time_ms"),
         owner=data.get("_owner") or "anonymous",
         persisted=True,
+        decisions=data.get("decisions") or [],
     )
     obj._version = int(data.get("_version", 0) or 0)
     return obj

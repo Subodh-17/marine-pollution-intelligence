@@ -249,6 +249,8 @@ export const api = {
 
   getInvestigation: (id) => client.get(`/spill/${id}`).then(r => r.data),
 
+  saveDecision: (id, decision) => client.post(`/spill/${id}/decisions`, decision).then(r => r.data),
+
   reanalyzeAis: (id, { searchRadiusKm, timeWindowHours }) =>
     client.post('/ais/analyze', null, {
       params: { investigation_id: id, search_radius_km: searchRadiusKm, time_window_hours: timeWindowHours },

@@ -3,6 +3,7 @@ import KpiCards from '../KpiCards'
 import DataSourceIndicator from '../DataSourceIndicator'
 import InteractiveMap from '../InteractiveMap'
 import api from '../../api'
+import { DECISIONS, decisionBy } from '../../lib/decisions'
 import { isLocationUnknown } from '../../lib/location'
 
 function isPlainObject(v) {
@@ -38,6 +39,7 @@ function isValidCommandCenterPayload(data) {
       for (const f of ['id', 'created_at', 'mode', 'detector_provenance', 'area_km2', 'slick_quartile', 'attribution_status', 'candidate_count']) {
         if (!isValidPrimitiveField(item[f])) return false
       }
+      if (item.latest_decision != null && !['decision', 'name', 'at'].every(f => typeof item.latest_decision[f] === 'string')) return false
     }
   }
   return true
@@ -695,6 +697,7 @@ export default function DashboardTab({
                     <th>Size Quartile</th>
                     <th>Attribution State</th>
                     <th>Vessels</th>
+                    <th>Human decision</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -734,6 +737,14 @@ export default function DashboardTab({
                         </span>
                       </td>
                       <td style={{ fontFamily: 'var(--font-mono)' }}>{item.candidate_count}</td>
+                      <td style={{ minWidth: 150, overflowWrap: 'anywhere' }}>
+                        {item.latest_decision ? (
+                          <>
+                            <strong>{DECISIONS[item.latest_decision.decision] || item.latest_decision.decision}</strong>
+                            <br />{decisionBy(item.latest_decision)}, {new Date(item.latest_decision.at).toLocaleString()}
+                          </>
+                        ) : item.latest_decision === null ? 'None yet' : '—'}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
