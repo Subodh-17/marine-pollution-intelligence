@@ -27,11 +27,11 @@ from __future__ import annotations
 import csv
 import math
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterable
 
-from app.ais.pipeline import haversine_km
+from app.ais.pipeline import SlickPath
 from app.ais.schema import AISRecord
 
 # shortcut: a larger set would fill a small server's memory, thin out each ship's track if real files reach this.
@@ -191,8 +191,9 @@ class ShipFile:
     in_place: int
 
 
-def read_ship_file(path: str | Path, lat: float, lon: float, radius_km: float, start: datetime, end: datetime) -> ShipFile:
+def read_ship_file(path: str | Path, slick: SlickPath, radius_km: float, window_hours: float) -> ShipFile:
     """Reads the file line by line and keeps only what can be compared. Never puts a ship's name in the reason."""
+    start, end = slick.start - timedelta(hours=window_hours), slick.end
     records: list[AISRecord] = []
     total = in_place = 0
     nearest_km = nearest_hours = float("inf")
@@ -200,7 +201,7 @@ def read_ship_file(path: str | Path, lat: float, lon: float, radius_km: float, s
     try:
         for r in _read_csv_generic(path, GenericCSVAISAdapter.source_tag, max_rows_scanned=MAX_CSV_ROWS_SCANNED):
             total += 1
-            km = haversine_km(lat, lon, r.lat, r.lon)
+            km = slick.distance_km(r)
             nearest_km = min(nearest_km, km)
             if km > radius_km:
                 continue
@@ -222,7 +223,7 @@ def read_ship_file(path: str | Path, lat: float, lon: float, radius_km: float, s
             not_covered = "has no usable positions. Each needs an MMSI, a date with a time (UTC), a latitude and a longitude."
         elif not in_place:
             not_covered = (f"does not cover this place: its nearest position is {nearest_km:,.0f} km from the slick's "
-                           f"estimated origin, and the search radius is {radius_km:.0f} km.")
+                           f"estimated position, and the search radius is {radius_km:.0f} km.")
         else:
             not_covered = (f"does not cover this time: its nearest position is {nearest_hours:,.1f} hours outside "
                            f"{start:%Y-%m-%d %H:%M} to {end:%Y-%m-%d %H:%M} UTC, when the oil was probably released.")

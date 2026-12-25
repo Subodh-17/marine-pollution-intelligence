@@ -2478,7 +2478,7 @@ def load_investigation(investigation_id: str) -> dict | None:
         return None
 
 
-def list_investigations(owner: str | None = None, limit: int = 100) -> list[dict]:
+def list_investigations(owner: str | None = None, limit: int = 100, strict: bool = False) -> list[dict]:
     """Lightweight listing (no full JSON payload) - id/created_at/mode/owner/
     detector/candidate count only."""
     if not get_settings().database_enabled:
@@ -2500,6 +2500,8 @@ def list_investigations(owner: str | None = None, limit: int = 100) -> list[dict
             return [dict(r) for r in rows]
     except Exception as e:  # pragma: no cover - defensive
         _log.warning("investigation_list_failed", extra={"error": str(e)})
+        if strict:
+            raise
         return []
 
 

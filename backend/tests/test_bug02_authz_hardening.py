@@ -11,6 +11,7 @@ F-02.2  Lookalike / No-Oil / unknown scenes must never become route hazards,
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import copy
 
 import pytest
@@ -222,6 +223,7 @@ def test_confirmed_and_precautionary_zones_are_labelled(auth_on):
     for inv in (confirmed, uncertain):
         inv.mode = "real_satellite"
         inv.satellite["detector_provenance"] = "ML_REAL_ZENODO_TRAINED"
+        inv.drift["observed"]["timestamp"] = datetime.now(timezone.utc).isoformat()  # old slicks are not listed
         _STORE[inv.id] = inv
 
     zones = {z["id"]: z for z in client.get("/api/routes/spills", headers=alice).json()}

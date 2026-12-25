@@ -2399,8 +2399,8 @@ def analyze_ais(
     origin = candidate.drift["probable_origin"]
     if origin is None:
         raise HTTPException(409, _no_origin_reason(inv))
-    from datetime import datetime, timedelta
-    from app.ais.pipeline import clean_records, spatial_filter, temporal_filter, reconstruct_trajectories, summarize_exclusions
+    from datetime import datetime
+    from app.ais.pipeline import SlickPath, match_ships
     from app.demo.scenario import build_demo_ais_fleet
 
     origin_time = datetime.fromisoformat(origin["timestamp"])
@@ -2420,15 +2420,7 @@ def analyze_ais(
     else:
         raw = build_demo_ais_fleet(origin["lat"], origin["lon"], origin_time)
 
-    cleaned = clean_records(raw)
-    spatial = spatial_filter(cleaned, origin["lat"], origin["lon"], search_radius_km)
-    window_start = origin_time - timedelta(hours=time_window_hours)
-    window_end = origin_time + timedelta(hours=time_window_hours)
-    filtered = temporal_filter(spatial, window_start, window_end)
-    trajectories = reconstruct_trajectories(
-        filtered, origin["lat"], origin["lon"],
-        detection_lat=observed.get("lat"), detection_lon=observed.get("lon"),
-    )
+    match = match_ships(raw, SlickPath.from_drift(candidate.drift), search_radius_km, time_window_hours)
     # Centralized Attribution Safety Policy enforcement (Priority 5)
     from app.investigation.policy import evaluate_attribution_eligibility, is_real_ais_on_demo_scene
     sat_dict = candidate.satellite or {}
@@ -2448,26 +2440,22 @@ def analyze_ais(
         candidates = []
     else:
         candidates = rank_candidates(
-            trajectories, origin["lat"], origin["lon"], origin_time,
+            match.trajectories,
             search_radius_km=search_radius_km, time_window_hours=time_window_hours,
             detection_time=detection_time,
         )
-    excluded_vessels = summarize_exclusions(
-        cleaned, {t.mmsi for t in trajectories},
-        origin["lat"], origin["lon"], search_radius_km, window_start, window_end,
-    )
 
     # Update ONLY the detached candidate first; publish into `_STORE` only after
     # persistence succeeds (or explicitly in configured memory-only mode).
     candidate.candidates = candidates
     candidate.ais_summary["search_radius_km"] = search_radius_km
     candidate.ais_summary["time_window_hours"] = time_window_hours
-    candidate.ais_summary["within_spatial_filter"] = len(spatial)
-    candidate.ais_summary["within_final_filter"] = len(filtered)
-    candidate.ais_summary["unique_vessels_in_window"] = len(trajectories)
-    candidate.ais_summary["window_start"] = window_start.isoformat()
-    candidate.ais_summary["window_end"] = window_end.isoformat()
-    candidate.ais_summary["excluded_vessels"] = excluded_vessels
+    candidate.ais_summary["within_spatial_filter"] = len(match.in_place)
+    candidate.ais_summary["within_final_filter"] = len(match.in_window)
+    candidate.ais_summary["unique_vessels_in_window"] = len(match.trajectories)
+    candidate.ais_summary["window_start"] = match.window_start.isoformat()
+    candidate.ais_summary["window_end"] = match.window_end.isoformat()
+    candidate.ais_summary["excluded_vessels"] = match.excluded
 
     try:
         outcome = commit_investigation_update(
@@ -2493,11 +2481,11 @@ def analyze_ais(
             "search_radius_km": search_radius_km,
             "time_window_hours": time_window_hours,
             "total_raw_records": len(raw),
-            "cleaned_records": len(cleaned),
-            "within_spatial_filter": len(spatial),
-            "vessel_count": len(trajectories),
+            "cleaned_records": match.cleaned,
+            "within_spatial_filter": len(match.in_place),
+            "vessel_count": len(match.trajectories),
             "candidates": [c.to_dict() for c in candidates],
-            "excluded_vessels": excluded_vessels,
+            "excluded_vessels": match.excluded,
         },
         outcome,
     )
@@ -2566,8 +2554,8 @@ def attribution_analyze(
     if origin is None:
         raise HTTPException(409, _no_origin_reason(inv))
 
-    from datetime import datetime, timedelta
-    from app.ais.pipeline import clean_records, spatial_filter, temporal_filter, reconstruct_trajectories
+    from datetime import datetime
+    from app.ais.pipeline import SlickPath, match_ships
     from app.demo.scenario import build_demo_ais_fleet
 
     origin_time = datetime.fromisoformat(origin["timestamp"])
@@ -2591,15 +2579,7 @@ def attribution_analyze(
     else:
         raw = build_demo_ais_fleet(origin["lat"], origin["lon"], origin_time)
 
-    cleaned = clean_records(raw)
-    spatial = spatial_filter(cleaned, origin["lat"], origin["lon"], radius)
-    window_start = origin_time - timedelta(hours=window_hours)
-    window_end = origin_time + timedelta(hours=window_hours)
-    filtered = temporal_filter(spatial, window_start, window_end)
-    trajectories = reconstruct_trajectories(
-        filtered, origin["lat"], origin["lon"],
-        detection_lat=observed.get("lat"), detection_lon=observed.get("lon"),
-    )
+    match = match_ships(raw, SlickPath.from_drift(candidate.drift), radius, window_hours)
 
     # Attribution Safety Gating check (Centralized Attribution Policy enforcement)
     from app.investigation.policy import evaluate_attribution_eligibility, is_real_ais_on_demo_scene
@@ -2650,7 +2630,7 @@ def attribution_analyze(
         )
 
     candidates = rank_candidates(
-        trajectories, origin["lat"], origin["lon"], origin_time,
+        match.trajectories,
         search_radius_km=radius, time_window_hours=window_hours,
         weights=normalized,
         detection_time=detection_time,
@@ -2803,9 +2783,14 @@ from app.routing.models import (
 from app.routing.vessel_specs import list_vessel_profiles
 from app.routing.ports import list_ports
 from app.routing.spill_provider import (
-    HAZARD_CONFIRMED_OIL, HAZARD_PRECAUTIONARY, classify_navigation_hazard, resolve_active_spill_zones,
+    HAZARD_CONFIRMED_OIL, HAZARD_PRECAUTIONARY, HazardDataUnavailable, classify_navigation_hazard, resolve_active_spill_zones,
 )
-from app.routing.avoidance_engine import plan_maritime_route
+from app.routing.avoidance_engine import NoSeaRoute, plan_maritime_route
+
+
+@app.exception_handler(HazardDataUnavailable)
+def _hazards_unavailable(_request, _exc):
+    return JSONResponse({"detail": "The saved slicks could not be checked, so no hazard information is shown. Please try again."}, status_code=503)
 
 
 @app.get("/api/routes/ports")
@@ -2867,17 +2852,20 @@ def plan_route(req: RoutePlanRequest, current_user: str = Depends(get_current_us
         for sz in spill_zones:
             sz.buffer_nm = req.spill_buffer_nm
 
-    return plan_maritime_route(
-        origin=req.origin,
-        destination=req.destination,
-        vessel_type=req.vessel_type,
-        custom_speed_knots=req.custom_speed_knots,
-        current_fuel_mt=req.current_fuel_mt,
-        spill_buffer_nm=req.spill_buffer_nm,
-        avoid_spills=req.avoid_spills,
-        spill_zones=spill_zones,
-        bunker_price_usd_per_mt=req.bunker_price_usd_per_mt,
-    )
+    try:
+        return plan_maritime_route(
+            origin=req.origin,
+            destination=req.destination,
+            vessel_type=req.vessel_type,
+            custom_speed_knots=req.custom_speed_knots,
+            current_fuel_mt=req.current_fuel_mt,
+            spill_buffer_nm=req.spill_buffer_nm,
+            avoid_spills=req.avoid_spills,
+            spill_zones=spill_zones,
+            bunker_price_usd_per_mt=req.bunker_price_usd_per_mt,
+        )
+    except NoSeaRoute as e:
+        raise HTTPException(422, str(e))
 
 
 @app.post("/api/routes/compare")

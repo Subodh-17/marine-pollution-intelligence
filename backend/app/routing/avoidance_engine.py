@@ -12,13 +12,13 @@ from app.routing.geometry import (
     haversine_distance_nm,
     haversine_distance_km,
     initial_bearing_deg,
-    interpolate_great_circle,
     segment_intersects_polygon,
     point_in_polygon,
     expand_polygon_buffer,
     min_route_distance_to_polygon_nm,
 )
 from app.routing.vessel_specs import VesselProfile, get_vessel_profile
+from app.routing.land import land_crossed
 from app.routing.fuel_engine import calculate_fuel_consumption, FuelAnalysis
 from app.routing.maritime_graph import (
     build_base_maritime_graph,
@@ -45,6 +45,10 @@ SOLAS_ADVISORY_DISCLAIMER = (
     "execution using certified Electronic Chart Display and Information Systems (ECDIS) and official "
     "updated hydrographic nautical charts."
 )
+
+
+class NoSeaRoute(ValueError):
+    """The planner found no route that stays off land (and outside the slicks, when asked to)."""
 
 
 def _build_route_summary(
@@ -189,6 +193,9 @@ def plan_maritime_route(
     ]
 
     # --- 1. Compute Baseline Route ---
+    for end, point in (("start", origin), ("destination", destination)):
+        if land := land_crossed((point.lat, point.lon), (point.lat, point.lon)):
+            raise NoSeaRoute(f"The {end} is on land or in shallows ({land}). Choose a point at sea or a port.")
     base_graph = build_base_maritime_graph()
     origin_id = "__origin__"
     dest_id = "__dest__"
@@ -204,13 +211,8 @@ def plan_maritime_route(
     try:
         path_nodes = g_base.shortest_path(source=origin_id, target=dest_id)
     except (KeyError, ValueError):
-        # Fallback to direct interpolated coordinates
-        raw_interp = interpolate_great_circle(origin.lat, origin.lon, destination.lat, destination.lon, num_points=12)
-        path_nodes = []
-        baseline_coords = [[pt[0], pt[1]] for pt in raw_interp]
-
-    if path_nodes:
-        baseline_coords = [[g_base.nodes[n]["lat"], g_base.nodes[n]["lon"]] for n in path_nodes]
+        raise NoSeaRoute("No sea route between these points is known to this planner.") from None
+    baseline_coords = [[g_base.nodes[n]["lat"], g_base.nodes[n]["lon"]] for n in path_nodes]
 
     baseline_summary = _build_route_summary(
         route_coords=baseline_coords,
@@ -280,6 +282,11 @@ def plan_maritime_route(
     # --- 3. Compute Spill-Avoiding Route ---
     # Construct an avoidance graph where edges intersecting the buffered spill are removed or heavily penalized
     g_avoid = g_base.copy()
+    # A slick that already surrounds the start or the destination cannot be avoided, only left or entered.
+    avoidable = [
+        poly for poly in buffered_polygons
+        if not any(point_in_polygon(p.lat, p.lon, poly) for p in (origin, destination))
+    ]
 
     # Penalize/remove all edges intersecting any buffered spill polygon
     edges_to_remove = []
@@ -287,7 +294,7 @@ def plan_maritime_route(
         u_lat, u_lon = g_avoid.nodes[u]["lat"], g_avoid.nodes[u]["lon"]
         v_lat, v_lon = g_avoid.nodes[v]["lat"], g_avoid.nodes[v]["lon"]
 
-        for poly in buffered_polygons:
+        for poly in avoidable:
             if segment_intersects_polygon([u_lat, u_lon], [v_lat, v_lon], poly):
                 edges_to_remove.append((u, v))
                 break
@@ -296,7 +303,7 @@ def plan_maritime_route(
         g_avoid.remove_edge(u, v)
 
     # Add dynamic bypass waypoints around each buffered polygon perimeter
-    for sz_idx, poly in enumerate(buffered_polygons):
+    for sz_idx, poly in enumerate(avoidable):
         n_poly = len(poly)
         bypass_nodes = []
         for v_idx, pt in enumerate(poly):
@@ -312,6 +319,8 @@ def plan_maritime_route(
         for i in range(m):
             b1_id, lat1, lon1 = bypass_nodes[i]
             b2_id, lat2, lon2 = bypass_nodes[(i + 1) % m]
+            if land_crossed((lat1, lon1), (lat2, lon2)):
+                continue
             d = haversine_distance_nm(lat1, lon1, lat2, lon2)
             g_avoid.add_edge(b1_id, b2_id, weight=d, distance_nm=d)
 
@@ -322,9 +331,9 @@ def plan_maritime_route(
                     continue
                 d = haversine_distance_nm(b_lat, b_lon, data["lat"], data["lon"])
                 if d < 45.0:  # Connect within 45 NM
-                    # Verify connecting segment does not penetrate buffered polygon
-                    penetrates = False
-                    for other_poly in buffered_polygons:
+                    # Verify connecting segment does not cross land or penetrate buffered polygon
+                    penetrates = land_crossed((b_lat, b_lon), (data["lat"], data["lon"])) is not None
+                    for other_poly in avoidable:
                         if segment_intersects_polygon([b_lat, b_lon], [data["lat"], data["lon"]], other_poly):
                             penetrates = True
                             break
@@ -335,8 +344,8 @@ def plan_maritime_route(
         for ep_id, ep_coord in [(origin_id, [origin.lat, origin.lon]), (dest_id, [destination.lat, destination.lon])]:
             for b_id, b_lat, b_lon in bypass_nodes:
                 d = haversine_distance_nm(ep_coord[0], ep_coord[1], b_lat, b_lon)
-                penetrates = False
-                for other_poly in buffered_polygons:
+                penetrates = land_crossed(ep_coord, (b_lat, b_lon)) is not None
+                for other_poly in avoidable:
                     if segment_intersects_polygon(ep_coord, [b_lat, b_lon], other_poly):
                         penetrates = True
                         break
@@ -344,31 +353,13 @@ def plan_maritime_route(
                     g_avoid.add_edge(ep_id, b_id, weight=d, distance_nm=d)
 
     # Calculate shortest path on avoidance graph
-    avoid_path_nodes = None
     try:
         avoid_path_nodes = g_avoid.shortest_path(source=origin_id, target=dest_id)
-        avoid_coords = [[g_avoid.nodes[n]["lat"], g_avoid.nodes[n]["lon"]] for n in avoid_path_nodes]
     except (KeyError, ValueError):
-        # Fallback: create safe waypoint detour directly around the centroid of the primary spill
-        if active_spills:
-            spill = active_spills[0]
-            c_lat = spill.centroid_lat or (sum(p[0] for p in spill.polygon_latlon) / len(spill.polygon_latlon))
-            c_lon = spill.centroid_lon or (sum(p[1] for p in spill.polygon_latlon) / len(spill.polygon_latlon))
-
-            # Detour waypoints North and South of slick
-            offset_deg = (spill_buffer_nm + 3.0) / 60.0
-            detour_north = [c_lat + offset_deg, c_lon]
-            detour_south = [c_lat - offset_deg, c_lon]
-
-            dist_n = (haversine_distance_nm(origin.lat, origin.lon, detour_north[0], detour_north[1]) +
-                      haversine_distance_nm(detour_north[0], detour_north[1], destination.lat, destination.lon))
-            dist_s = (haversine_distance_nm(origin.lat, origin.lon, detour_south[0], detour_south[1]) +
-                      haversine_distance_nm(detour_south[0], detour_south[1], destination.lat, destination.lon))
-
-            chosen_detour = detour_north if dist_n < dist_s else detour_south
-            avoid_coords = [[origin.lat, origin.lon], chosen_detour, [destination.lat, destination.lon]]
-        else:
-            avoid_coords = list(baseline_coords)
+        raise NoSeaRoute(
+            "No route that stays at sea and outside the slick's safety buffer was found. Try a smaller buffer."
+        ) from None
+    avoid_coords = [[g_avoid.nodes[n]["lat"], g_avoid.nodes[n]["lon"]] for n in avoid_path_nodes]
 
     avoid_summary = _build_route_summary(
         route_coords=avoid_coords,

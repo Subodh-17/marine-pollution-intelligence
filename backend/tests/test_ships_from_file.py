@@ -18,6 +18,7 @@ import app.ais.adapters as ais_adapters
 import app.drift.model as drift_model
 import app.investigation.orchestrator as orch
 from app.ais.adapters import GenericCSVAISAdapter
+from app.ais.pipeline import SlickPath
 from app.environment.adapters import EnvironmentDataUnavailable, SyntheticEnvironmentAdapter
 from app.investigation.policy import STATUS_NO_AIS, STATUS_PERMITTED
 from app.main import app
@@ -218,14 +219,14 @@ def test_too_many_scanned_rows_are_refused_with_a_reason(tmp_path, monkeypatch):
         ),
         encoding="utf-8",
     )
-    far_res = ais_adapters.read_ship_file(far_csv, 19.0, 71.0, 50.0, when, when + timedelta(hours=2))
+    far_res = ais_adapters.read_ship_file(far_csv, SlickPath.point(19.0, 71.0, when), 50.0, 2.0)
     assert far_res.records == []
     assert far_res.not_covered and "more than 5 rows to scan" in far_res.not_covered
 
     # 8 malformed/skipped rows must also hit the scan cap
     bad_csv = tmp_path / "bad.csv"
     bad_csv.write_text(HEADER + "bad,not-a-date,xx,yy,1,2,3,MV BAD,Tanker,1\n" * 8, encoding="utf-8")
-    bad_res = ais_adapters.read_ship_file(bad_csv, 19.0, 71.0, 50.0, when, when + timedelta(hours=2))
+    bad_res = ais_adapters.read_ship_file(bad_csv, SlickPath.point(19.0, 71.0, when), 50.0, 2.0)
     assert bad_res.records == []
     assert bad_res.not_covered and "more than 5 rows to scan" in bad_res.not_covered
 

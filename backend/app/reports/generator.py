@@ -375,13 +375,13 @@ def generate_markdown_report(inv: Investigation) -> str:
     for note in drift.get("notes", []):
         lines.append(f"\n> {note}")
 
-    lines.append("\n## 8. Estimated Spill Origin")
+    lines.append("\n## 8. Oldest Traced Position")
     origin = drift.get("probable_origin")
     if origin:
         lines.append(
-            f"**Probable origin:** {origin['lat']}°, {origin['lon']}°  \n"
-            f"**Probable origin time:** {origin['timestamp']}  \n"
-            f"**Origin confidence:** {drift['origin_confidence']} (heuristic - shrinks with hindcast horizon length)  \n"
+            f"**Position:** {origin['lat']}°, {origin['lon']}°  \n"
+            f"**Time:** {origin['timestamp']}. The model traces back no further; the oil may have been released at any time since.  \n"
+            f"**Confidence:** {drift['origin_confidence']} (falls with the number of hours traced back)  \n"
             f"**Environment data source used for drift:** {_LABELS.get(drift['environment_source'], drift['environment_source'])}"
         )
     else:
@@ -402,10 +402,10 @@ def generate_markdown_report(inv: Investigation) -> str:
             f"- AIS source: **{ais['ais_source']}** (reference: {ais['reference_dataset']})\n"
             f"- Raw records ingested: {ais['total_raw_records']}\n"
             f"- After cleaning: {ais['cleaned_records']}\n"
-            f"- Within {ais['search_radius_km']} km of estimated origin: {ais['within_spatial_filter']}\n"
-            f"- Within ±{ais['time_window_hours']} h investigation window: {ais['within_final_filter']}\n"
+            f"- Within {ais['search_radius_km']} km of the slick's position at that time: {ais['within_spatial_filter']}\n"
+            f"- Of those, in the investigated period: {ais['within_final_filter']}\n"
             f"- Unique vessels in final candidate pool: {ais['unique_vessels_in_window']}\n"
-            f"- Investigation window: {ais['window_start']} -> {ais['window_end']}"
+            f"- Investigated period: {ais['window_start']} -> {ais['window_end']}"
         )
 
     lines.append("\n## 11. Candidate Vessel Analysis")
@@ -416,7 +416,7 @@ def generate_markdown_report(inv: Investigation) -> str:
     for i, c in enumerate(candidates[:10], start=1):
         cd = c.to_dict()
         lines.append(f"\n### {i}. {_plain_md(cd['vessel_name'] or cd['mmsi'])} (MMSI {_plain_md(cd['mmsi'])}) - Score {cd['final_score']}/100")
-        lines.append(f"- Distance to estimated origin: {cd['min_distance_km']} km  |  Time delta from origin: {cd['time_delta_hours']} h")
+        lines.append(f"- Closest distance to the slick's position at that time: {cd['min_distance_km']} km  |  Hours outside the traced drift period: {cd['time_delta_hours']}")
         if cd.get("distance_from_detection_km") is not None:
             lines.append(
                 f"- Distance to raw detection location: {cd['distance_from_detection_km']} km  |  "

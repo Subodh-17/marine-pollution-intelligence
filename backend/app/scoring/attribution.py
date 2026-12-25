@@ -17,9 +17,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from app.ais.pipeline import VesselTrajectory, haversine_km
+from app.ais.pipeline import VesselTrajectory
 from app.ais.behavior import analyze_behavior, behavior_score, BehaviorFlag
 from app.config import get_settings
+from app.routing.geometry import initial_bearing_deg
 
 DEFAULT_WEIGHTS = {
     "spatial_proximity": 24,
@@ -46,7 +47,7 @@ class ScoreBreakdown:
     component: str
     weight: float
     raw_fraction: float   # 0-1 before weighting
-    points: float          # weight * raw_fraction
+    points: float          # weight * raw_fraction, reduced when the ship was far away in place or time
     max_points: float
     explanation: str
 
@@ -65,12 +66,7 @@ class VesselCandidate:
     behavior_flags: list  # list[BehaviorFlag]
     evidence_summary: list  # list[str] - the "WHY THIS VESSEL RANKED #N" bullets
     trajectory_points: list  # list of {lat,lon,timestamp} for map display
-    # Distinct from min_distance_km/time_delta_hours above (which are
-    # measured against the hindcast-estimated ORIGIN): this is the vessel's
-    # closest approach to the raw SATELLITE DETECTION location (SIH
-    # requirement D, "distance from spill detection location"). `None` when
-    # no detection location was supplied to score_candidate (e.g. direct
-    # unit-test calls).
+    # To the slick as seen in the image; min_distance_km uses the slick's position at the ship's own time.
     distance_from_detection_km: float | None = None
     time_delta_from_detection_hours: float | None = None
     # Fraction (0-1) of expected AIS fields (SOG, COG, vessel identity)
@@ -133,39 +129,34 @@ def _temporal_fraction(time_delta_hours: float, window_hours: float) -> float:
     return max(0.0, 1.0 - (time_delta_hours / window_hours))
 
 
-def _trajectory_consistency_fraction(traj: VesselTrajectory, origin_lat: float, origin_lon: float) -> tuple[float, str]:
-    """Higher when the vessel's track actually passes close to the origin
-    (not just one ping near it) - approximated via how many of the vessel's
-    points fall within 2x the closest-approach distance band around origin."""
-    if not traj.points:
-        return 0.0, "No trajectory points."
-    close_pts = sum(
-        1 for p in traj.points
-        if haversine_km(origin_lat, origin_lon, p.lat, p.lon) <= max(5.0, traj.min_distance_km * 2)
-    )
-    frac = min(1.0, close_pts / max(1, len(traj.points)))
-    return frac, f"{close_pts}/{len(traj.points)} recorded positions fall within the origin proximity band."
+def _trajectory_consistency_fraction(traj: VesselTrajectory) -> tuple[float, str]:
+    """1 when the ship came inside the estimated position range of the slick at that time, 0 at twice that range."""
+    frac = max(0.0, min(1.0, 2.0 - traj.min_distance_km / traj.uncertainty_km))
+    where = "inside" if traj.min_distance_km <= traj.uncertainty_km else "outside"
+    return frac, f"Closest position is {where} the slick's estimated position range at that time (\u00b1{traj.uncertainty_km:.1f} km)."
 
 
-def _heading_consistency_fraction(traj: VesselTrajectory, origin_lat: float, origin_lon: float) -> tuple[float, str]:
-    """Compares the vessel's course-over-ground near closest approach to the
-    bearing from that point toward the estimated origin - a rough proxy for
-    'was it heading roughly toward/through the origin'."""
+# Below this speed the reported course is noise: an anchored ship swings in every direction.
+_MIN_SPEED_FOR_COURSE_KNOTS = 1.0
+_APPROACH_HOURS = 2.0
+
+
+def _heading_consistency_fraction(traj: VesselTrajectory) -> tuple[float, str]:
+    """Was the ship heading for the slick's position while it approached? Measured before the closest
+    point, because at the closest point of any straight pass the slick lies abeam."""
     cap = traj.closest_approach_point
-    if cap.cog is None:
-        return 0.4, "No course-over-ground data available near closest approach; neutral score applied."
-    import math
-    lat1, lon1 = math.radians(cap.lat), math.radians(cap.lon)
-    lat2, lon2 = math.radians(origin_lat), math.radians(origin_lon)
-    dlon = lon2 - lon1
-    bearing = (math.degrees(math.atan2(
-        math.sin(dlon) * math.cos(lat2),
-        math.cos(lat1) * math.sin(lat2) - math.sin(lat1) * math.cos(lat2) * math.cos(dlon),
-    )) + 360) % 360
-    diff = abs(cap.cog - bearing) % 360
+    before = [p for p in traj.points if 0 < (cap.timestamp - p.timestamp).total_seconds() <= _APPROACH_HOURS * 3600]
+    approach = before[0] if before else cap
+    speed = approach.sog if approach.sog is not None else traj.avg_speed_knots
+    if approach.cog is None:
+        return 0.4, "No course-over-ground data available on the approach; neutral score applied."
+    if not before or speed < _MIN_SPEED_FOR_COURSE_KNOTS:
+        return 0.4, "The ship was not moving, or was not recorded, before its closest position; neutral score applied."
+    bearing = initial_bearing_deg(approach.lat, approach.lon, traj.slick_lat, traj.slick_lon)
+    diff = abs(approach.cog - bearing) % 360
     diff = min(diff, 360 - diff)
-    frac = max(0.0, 1.0 - diff / 90.0)  # within 90deg -> partial credit, 0deg -> full
-    return frac, f"Course {cap.cog:.0f} deg vs. bearing-to-origin {bearing:.0f} deg (delta {diff:.0f} deg)."
+    frac = max(0.0, 1.0 - diff / 90.0)  # 0 deg off -> full credit, 90 deg or more -> none
+    return frac, f"Course {approach.cog:.0f} deg on the approach vs. bearing to the slick's position {bearing:.0f} deg (delta {diff:.0f} deg)."
 
 
 def _continuity_fraction(traj: VesselTrajectory) -> tuple[float, str]:
@@ -262,9 +253,6 @@ def _confidence_level(data_completeness_fraction: float, num_points: int) -> str
 
 def score_candidate(
     traj: VesselTrajectory,
-    origin_lat: float,
-    origin_lon: float,
-    origin_time: datetime,
     search_radius_km: float = SEARCH_RADIUS_KM_DEFAULT,
     time_window_hours: float = TIME_WINDOW_HOURS_DEFAULT,
     weights: dict = None,
@@ -272,21 +260,31 @@ def score_candidate(
 ) -> VesselCandidate:
     weights = weights or DEFAULT_WEIGHTS
 
-    time_delta_hours = abs((traj.closest_approach_time - origin_time).total_seconds()) / 3600.0
+    time_delta_hours = traj.time_delta_hours
 
     prox_frac = _proximity_fraction(traj.min_distance_km, search_radius_km)
     temp_frac = _temporal_fraction(time_delta_hours, time_window_hours)
-    traj_frac, traj_expl = _trajectory_consistency_fraction(traj, origin_lat, origin_lon)
-    head_frac, head_expl = _heading_consistency_fraction(traj, origin_lat, origin_lon)
+    traj_frac, traj_expl = _trajectory_consistency_fraction(traj)
+    head_frac, head_expl = _heading_consistency_fraction(traj)
     speed_frac, speed_expl = _speed_consistency_fraction(traj)
     flags = analyze_behavior(traj)
     beh_frac = behavior_score(flags)
     cont_frac, cont_expl = _continuity_fraction(traj)
     completeness_frac, completeness_pct, data_warnings = _data_completeness(traj)
 
+    timing = (
+        f"Closest position is {time_delta_hours:.1f} h outside the traced drift period (window {time_window_hours:.0f} h)."
+        if time_delta_hours else "Closest position falls inside the traced drift period."
+    )
+
+    # A slow, well-recorded or well-timed ship means nothing where the slick was not. Every other
+    # factor therefore counts only in proportion to how well the place (and then the time) fits.
+    gates = {"spatial_proximity": 1.0, "temporal_correlation": prox_frac}
+    match_frac = prox_frac * temp_frac
+
     components = [
-        ("spatial_proximity", prox_frac, f"Closest approach {traj.min_distance_km:.1f} km from estimated origin (search radius {search_radius_km:.0f} km)."),
-        ("temporal_correlation", temp_frac, f"Closest approach {time_delta_hours:.1f} h from estimated origin time (window {time_window_hours:.0f} h)."),
+        ("spatial_proximity", prox_frac, f"Closest position {traj.min_distance_km:.1f} km from where the slick is estimated to have been at that time (search radius {search_radius_km:.0f} km)."),
+        ("temporal_correlation", temp_frac, timing),
         ("trajectory_consistency", traj_frac, traj_expl),
         ("heading_consistency", head_frac, head_expl),
         ("speed_consistency", speed_frac, speed_expl),
@@ -299,26 +297,27 @@ def score_candidate(
     total = 0.0
     for name, frac, expl in components:
         w = weights[name]
-        pts = w * frac
+        gate = gates.get(name, match_frac)
+        if gate < 0.995:
+            expl += f" Counted at {gate * 100:.0f}% because of the distance in place and time."
+        pts = w * frac * gate
         total += pts
         breakdown.append(ScoreBreakdown(component=name, weight=w, raw_fraction=frac, points=pts, max_points=w, explanation=expl))
 
-    evidence = []
-    if prox_frac > 0:
-        evidence.append(f"Passed {traj.min_distance_km:.1f} km from the estimated spill origin.")
-    if temp_frac > 0:
-        evidence.append(f"Closest approach within {time_delta_hours:.1f} h of the estimated origin time.")
-    if traj_frac > 0.5:
-        evidence.append("Trajectory intersects the probable origin region.")
+    evidence = [f"Came within {traj.min_distance_km:.1f} km of where the slick is estimated to have been at that time."]
+    if traj.min_distance_km <= traj.uncertainty_km:
+        evidence.append(f"Its track crosses the slick's estimated position range (\u00b1{traj.uncertainty_km:.1f} km).")
+    elif traj.min_distance_km > 2 * traj.uncertainty_km:
+        evidence.append(f"This is far outside the slick's estimated position range (\u00b1{traj.uncertainty_km:.1f} km): a weak match.")
+    if time_delta_hours:
+        evidence.append(f"Its closest position is {time_delta_hours:.1f} h outside the traced drift period.")
     if head_frac > 0.6:
-        evidence.append("Heading is consistent with the estimated movement toward the origin.")
+        evidence.append("It was heading for the slick's estimated position as it approached.")
     if speed_frac > 0.6:
         evidence.append("Recorded speed near closest approach is consistent with a slow/stationary vessel.")
     for f in flags:
         prefix = "\u26a0" if f.severity != "high" else "\u2757"
         evidence.append(f"{prefix} {f.description}")
-    if not evidence:
-        evidence.append("Limited spatio-temporal correlation with the estimated origin.")
 
     traj_points_out = [{"lat": p.lat, "lon": p.lon, "timestamp": p.timestamp.isoformat(), "sog": p.sog, "cog": p.cog} for p in traj.points]
 
@@ -354,14 +353,13 @@ def score_candidate(
 
 def rank_candidates(
     trajectories: list[VesselTrajectory],
-    origin_lat: float, origin_lon: float, origin_time: datetime,
     search_radius_km: float = SEARCH_RADIUS_KM_DEFAULT,
     time_window_hours: float = TIME_WINDOW_HOURS_DEFAULT,
     weights: dict = None,
     detection_time: datetime | None = None,
 ) -> list[VesselCandidate]:
     candidates = [
-        score_candidate(t, origin_lat, origin_lon, origin_time, search_radius_km, time_window_hours, weights, detection_time)
+        score_candidate(t, search_radius_km, time_window_hours, weights, detection_time)
         for t in trajectories
     ]
     candidates.sort(key=lambda c: c.final_score, reverse=True)

@@ -4,6 +4,8 @@ Unit and integration tests for the Spill-Aware Maritime Route Optimization & Fue
 from __future__ import annotations
 
 import math
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -448,6 +450,7 @@ def test_resolve_active_spill_zones_discovers_persisted_db_records(monkeypatch):
 
     inv = orchestrator.run_investigation(mode="demo")
     inv.mode = "real_satellite"
+    inv.drift["observed"]["timestamp"] = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()  # the demo scene is old
     assert _db.save_investigation(inv)
     # Temporarily isolate in-memory store to simulate clean process startup
     monkeypatch.setattr(orchestrator, "_STORE", {})
@@ -663,3 +666,83 @@ def test_multiple_simultaneous_spill_zones_avoidance():
     assert result.spill_avoiding_route.intersects_spill is False
 
 
+
+
+# --- Routes stay at sea ---
+
+def _legs(route):
+    return list(zip(route.coordinates, route.coordinates[1:]))
+
+
+def test_no_fixed_leg_crosses_land():
+    from app.routing.land import land_crossed
+    from app.routing.maritime_graph import MARITIME_EDGES, MARITIME_WAYPOINTS
+
+    crossing = [(u, v) for u, v in MARITIME_EDGES if land_crossed(MARITIME_WAYPOINTS[u][:2], MARITIME_WAYPOINTS[v][:2])]
+    assert crossing == []
+
+
+def test_every_pair_of_ports_has_a_route_that_stays_at_sea():
+    from itertools import combinations
+    from app.routing.land import land_crossed
+
+    for a, b in combinations(list_ports(), 2):
+        route = plan_maritime_route(GeoPoint(lat=a.lat, lon=a.lon), GeoPoint(lat=b.lat, lon=b.lon), avoid_spills=False).baseline_route
+        assert not [leg for leg in _legs(route) if land_crossed(*leg)], f"{a.name} -> {b.name}: {route.coordinates}"
+
+
+def test_a_ship_between_two_coasts_goes_around_the_peninsula():
+    resp = plan_maritime_route(GeoPoint(lat=14.0, lon=73.5), GeoPoint(lat=14.0, lon=81.0), avoid_spills=False)
+    assert min(lat for lat, _ in resp.baseline_route.coordinates) < 6.0
+    assert resp.baseline_route.distance_nm > 900
+
+
+def test_a_point_on_land_is_refused_with_a_reason():
+    res = client.post("/api/routes/plan", json={
+        "origin": {"lat": 18.5, "lon": 76.0}, "destination": {"lat": 15.415, "lon": 73.79}, "avoid_spills": False,
+    })
+    assert res.status_code == 422
+    assert "on land" in res.json()["detail"]
+
+
+def test_known_inland_and_offshore_points():
+    from app.routing.land import land_crossed
+
+    for name, lat, lon, on_land in (
+        ("Hyderabad", 17.4, 78.5, True), ("Riyadh", 24.7, 46.7, True), ("Kandy", 7.3, 80.6, True), ("Off Belawan", 3.95, 98.9, False),
+        ("Kuala Lumpur", 3.15, 101.7, True), ("Mid Arabian Sea", 15.0, 65.0, False), ("Bay of Bengal", 14.0, 87.0, False),
+        ("Strait of Hormuz", 26.5, 56.55, False),
+    ):
+        assert (land_crossed((lat, lon), (lat, lon)) is not None) is on_land, name
+
+
+# --- Hazard lookup ---
+
+def _saved_real_case(days_old):
+    from app.investigation import orchestrator
+    from app.persistence import db as _db
+
+    inv = orchestrator.run_investigation(mode="demo")
+    inv.mode = "real_satellite"
+    inv.drift["observed"]["timestamp"] = (datetime.now(timezone.utc) - timedelta(days=days_old)).replace(tzinfo=None).isoformat()
+    assert _db.save_investigation(inv)
+    orchestrator._STORE.pop(inv.id, None)  # as after a restart
+    return inv.id
+
+
+def test_an_old_slick_is_only_a_hazard_when_its_own_case_is_open():
+    case = _saved_real_case(days_old=30)
+    assert resolve_active_spill_zones() == []
+    assert [z.id for z in resolve_active_spill_zones(investigation_id=case)] == [f"inv_{case}"]
+
+
+def test_a_database_failure_is_never_shown_as_no_hazards(monkeypatch):
+    from app.persistence import db as _db
+
+    monkeypatch.setattr("app.routing.spill_provider._STORE", {})
+    def broken(*_a, **_k):
+        raise RuntimeError("connection lost")
+    monkeypatch.setattr(_db, "_connect", broken)
+    res = client.get("/api/routes/spills")
+    assert res.status_code == 503
+    assert "could not be checked" in res.json()["detail"]

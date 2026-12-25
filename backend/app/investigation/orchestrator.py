@@ -44,7 +44,7 @@ from app.satellite.visualization import (
 )
 from app.environment.adapters import resolve_environment_conditions
 from app.drift.model import run_drift
-from app.ais.pipeline import clean_records, spatial_filter, temporal_filter, reconstruct_trajectories, summarize_exclusions
+from app.ais.pipeline import SlickPath, haversine_km, match_ships
 from app.ais.adapters import GenericCSVAISAdapter, read_ship_file
 from app.ais.live_provider import resolve_ais_records
 from app.demo.scenario import build_demo_ais_fleet
@@ -1087,8 +1087,7 @@ def run_investigation(
         from app.investigation.policy import (
             NO_AIS_REASON, evaluate_attribution_eligibility, has_ais_for_scene, is_real_ais_on_demo_scene,
         )
-        window_start = origin_time - timedelta(hours=time_window_hours)
-        window_end = origin_time + timedelta(hours=time_window_hours)
+        slick_path = SlickPath.from_drift(drift_dict)
         no_ais_reason = NO_AIS_REASON
         ship_file = None
         if mode == "custom_ais" and ais_csv_path:
@@ -1105,10 +1104,13 @@ def run_investigation(
             # ais_reference_dataset always states which one actually
             # happened and, on fallback, why) - see app/ais/live_provider.py.
             synthetic_fleet = build_demo_ais_fleet(origin_lat, origin_lon, origin_time)
-            window_start_probe = origin_time - timedelta(hours=time_window_hours)
-            window_end_probe = origin_time + timedelta(hours=time_window_hours)
+            window_start_probe = slick_path.start - timedelta(hours=time_window_hours)
+            window_end_probe = slick_path.end
             raw_records, ais_source_tag, ais_reference_dataset = resolve_ais_records(
-                origin_lat, origin_lon, search_radius_km, window_start_probe, window_end_probe,
+                origin_lat, origin_lon,
+                # wide enough to cover the slick's whole path, not only its oldest point
+                search_radius_km + haversine_km(origin_lat, origin_lon, geometry.centroid_lat, geometry.centroid_lon),
+                window_start_probe, window_end_probe,
                 fallback_records=synthetic_fleet,
                 fallback_source_tag="SYNTHETIC_DEMO",
                 fallback_reference=(
@@ -1125,7 +1127,7 @@ def run_investigation(
                     "Your ship file was not compared, because the slick's origin could not be estimated without weather data."
                 )
             elif ais_csv_path:
-                ship_file = read_ship_file(ais_csv_path, origin_lat, origin_lon, search_radius_km, window_start, window_end)
+                ship_file = read_ship_file(ais_csv_path, slick_path, search_radius_km, time_window_hours)
                 no_ais_reason = ship_file.not_covered
                 if ship_file.records:
                     raw_records = ship_file.records
@@ -1161,33 +1163,16 @@ def run_investigation(
         log("AIS traffic reconstructed" if ships_compared else "AIS analysis skipped (no real AIS data for this scene)")
 
         total_raw = len(raw_records)
-        cleaned = clean_records(raw_records)
-        duplicates = total_raw - len(cleaned)
         if ship_file:  # it holds only the nearby part of the file
             total_raw = ship_file.total
 
-        # ---- 9. Spatial + temporal filtering -------------------------------------
-        spatial = spatial_filter(cleaned, origin_lat, origin_lon, search_radius_km)
-        filtered = temporal_filter(spatial, window_start, window_end)
+        # ---- 9-10. Filter by place and time, rebuild tracks --------------------------
+        match = match_ships(raw_records, slick_path, search_radius_km, time_window_hours)
+        duplicates = len(raw_records) - match.cleaned
         if ships_compared:
             log("Irrelevant vessels filtered")
-
-        # ---- 10. Trajectory reconstruction ---------------------------------------
-        # detection_lat/lon = the raw satellite-observed slick location
-        # (geometry.centroid_*), distinct from origin_lat/lon (the
-        # hindcast-estimated origin) - see SIH requirement D.
-        trajectories = reconstruct_trajectories(
-            filtered, origin_lat, origin_lon,
-            detection_lat=geometry.centroid_lat, detection_lon=geometry.centroid_lon,
-        )
-        if ships_compared:
             log("Vessel behaviour analysed")
 
-        # ---- 10a. Explain nearby-but-excluded vessels -----------------------------
-        excluded_vessels = summarize_exclusions(
-            cleaned, {t.mmsi for t in trajectories},
-            origin_lat, origin_lon, search_radius_km, window_start, window_end,
-        )
         if attribution_gated:
             candidates = []
             log(f"Attribution safety gate applied: {attribution_status}")
@@ -1203,7 +1188,7 @@ def run_investigation(
         else:
             # ---- 11. Attribution scoring + ranking -----------------------------------
             candidates = rank_candidates(
-                trajectories, origin_lat, origin_lon, origin_time,
+                match.trajectories,
                 search_radius_km=search_radius_km, time_window_hours=time_window_hours,
                 weights=weights or DEFAULT_WEIGHTS,
                 detection_time=observed_time,
@@ -1225,16 +1210,16 @@ def run_investigation(
         ais_summary = {
             "total_raw_records": total_raw,
             "cleaned_records": total_raw - duplicates,
-            "within_spatial_filter": ship_file.in_place - duplicates if ship_file else len(spatial),
-            "within_final_filter": len(filtered),
-            "unique_vessels_in_window": len(trajectories),
+            "within_spatial_filter": ship_file.in_place - duplicates if ship_file else len(match.in_place),
+            "within_final_filter": len(match.in_window),
+            "unique_vessels_in_window": len(match.trajectories),
             "search_radius_km": search_radius_km,
             "time_window_hours": time_window_hours,
-            "window_start": window_start.isoformat(),
-            "window_end": window_end.isoformat(),
+            "window_start": match.window_start.isoformat(),
+            "window_end": match.window_end.isoformat(),
             "ais_source": ais_source_tag,
             "reference_dataset": ais_reference_dataset,
-            "excluded_vessels": excluded_vessels,
+            "excluded_vessels": match.excluded,
             "attribution_status": attribution_status,
             "attribution_gated": attribution_gated,
             "attribution_decision_reason": attribution_decision_reason,
