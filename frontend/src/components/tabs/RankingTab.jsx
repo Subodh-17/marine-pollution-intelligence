@@ -191,7 +191,7 @@ export default function RankingTab({ investigation, onSelectVessel }) {
                         </td>
                         <td>
                           {c.vessel_name || '—'}
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{c.vessel_type || 'Commercial Vessel'}</div>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{c.vessel_type || 'Type not given'}</div>
                         </td>
                         <td className="mmsi-cell">{c.mmsi}</td>
                         <td>{c.min_distance_km} km</td>

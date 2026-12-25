@@ -23,7 +23,7 @@ This project, built for the Smart India Hackathon, supports the person who has t
 2. **Detect.** Two neural networks judge the scene (oil, no oil or lookalike) and outline the slick. Single-band images use a classical dark-spot method instead and never get more than "needs human review".
 3. **Measure.** Area, length, width and position, when the location is known.
 4. **Trace the drift.** Wind and ocean currents are used to move the slick backwards to a probable origin and forwards to where it may go.
-5. **Compare with ships.** Ship positions (AIS) near the origin are scored on eight visible factors, such as distance, timing and heading. For now this runs only in the simulated demo; no ship is named for a real scene.
+5. **Compare with ships.** Ship positions (AIS) near the origin are scored on eight visible factors, such as distance, timing and heading. This runs in the simulated demo, and for your own image when you add a ship file (CSV) that covers the same place and time. If it does not, no ship is named and the app says why.
 6. **Report.** The result is saved and can be downloaded as a PDF, CSV or GeoJSON file.
 
 A separate **route planner** finds a sea route around known slicks and estimates fuel use.
@@ -152,7 +152,7 @@ The two models score higher when tested on their own (for example, 96.3% oil pre
 - **A model score is not the chance of being right.** The app shows the measured hit rate next to each score.
 - **Location** is read from GeoTIFFs in latitude/longitude or WGS 84 UTM. Without it there is no area, drift or ship comparison.
 - **The drift model is simple:** current plus 3% of the wind speed. It is not a full particle simulation.
-- **No live ship feed is connected.** Ships are compared only in the simulated demo. Uploading an AIS file does not enable this for a real scene.
+- **No live ship feed is connected.** For a real scene you must add your own ship file. Only ships in that file are compared, and a high place is a lead, not proof. The ranking has not been checked against known polluters.
 - **Routes are for planning only,** not for navigation.
 - **Hosting:** the free server has 512 MB of memory, sleeps when unused and handles one analysis at a time.
 

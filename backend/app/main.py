@@ -33,6 +33,7 @@ from app.investigation.orchestrator import (
 from app.reports.generator import csv_safe, generate_markdown_report, generate_pdf_report, generate_csv_report
 from app.satellite.image_time import parse_image_time, time_from_name
 from app.scoring.attribution import DEFAULT_WEIGHTS, SEARCH_RADIUS_KM_DEFAULT, TIME_WINDOW_HOURS_DEFAULT, rank_candidates
+from app.ais.adapters import check_ship_file
 from app.config import get_settings, INSECURE_DEFAULT_AUTH_SECRET_KEY
 from app.logging_config import configure_logging, get_logger
 from app.auth import get_current_user, check_ownership
@@ -1087,13 +1088,22 @@ def _resolve_idempotent_submission(
     return resp
 
 
+def _remove_files(*paths: str | None) -> None:
+    for path in paths:
+        if path:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+
+
 async def _run_bounded_sync_investigation(
     *args,
     operation_type: str = "investigation",
     idempotency_scope: str | None = None,
     idempotency_key: str | None = None,
     request_fingerprint: str | None = None,
-    cleanup_file_path: str | None = None,
+    cleanup_file_paths: tuple[str | None, ...] = (),
     reserved_op: jobs_module.Job | None = None,
     **kwargs,
 ):
@@ -1105,11 +1115,7 @@ async def _run_bounded_sync_investigation(
         if _SYNC_INFLIGHT_COUNT >= MAX_CONCURRENT_SYNC_INFERENCE:
             if reserved_op is not None:
                 await asyncio.to_thread(jobs_module.release_unstarted_operation, reserved_op.id)
-            if cleanup_file_path:
-                try:
-                    os.unlink(cleanup_file_path)
-                except OSError:
-                    pass
+            _remove_files(*cleanup_file_paths)
             raise HTTPException(
                 429,
                 "Synchronous investigation capacity is busy. Retry shortly or submit with async_job=true.",
@@ -1123,11 +1129,7 @@ async def _run_bounded_sync_investigation(
             _SYNC_INFLIGHT_COUNT = max(0, _SYNC_INFLIGHT_COUNT - 1)
         if reserved_op is not None:
             await asyncio.to_thread(jobs_module.release_unstarted_operation, reserved_op.id)
-        if cleanup_file_path:
-            try:
-                os.unlink(cleanup_file_path)
-            except OSError:
-                pass
+        _remove_files(*cleanup_file_paths)
         raise HTTPException(
             429,
             "Inference capacity is busy across active workers. Retry shortly or poll existing operations.",
@@ -1182,11 +1184,7 @@ async def _run_bounded_sync_investigation(
                 error=err_str,
                 control=ctrl,
             )
-            if cleanup_file_path:
-                try:
-                    os.unlink(cleanup_file_path)
-                except OSError:
-                    pass
+            _remove_files(*cleanup_file_paths)
             jobs_module.release_execution_slot()
             with _SYNC_INFLIGHT_LOCK:
                 _SYNC_INFLIGHT_COUNT = max(0, _SYNC_INFLIGHT_COUNT - 1)
@@ -1426,6 +1424,7 @@ async def upload_ais(file: UploadFile = File(...), current_user: str = Depends(g
 @app.post("/api/satellite/upload")
 async def upload_satellite_image(
     file: UploadFile = File(...),
+    ais_file: UploadFile | None = File(None, description="Optional CSV of ship positions (MMSI, date and time in UTC, latitude, longitude). Used for this image only, and only if it covers the place and time of the slick's estimated origin. Deleted after the check."),
     detector: str = Query("auto", pattern="^(classical|ml|auto)$"),
     allow_fallback: bool | None = Query(None, description="Defaults to False for detector='ml' (strict) and True for detector='auto'. Explicit overrides apply."),
     center_lat: float = Query(19.05, ge=-90.0, le=90.0, description="Accepted for older clients. Without a position in the file, no location or area is reported."),
@@ -1472,13 +1471,24 @@ async def upload_satellite_image(
     taken_at = parse_image_time(observed_time) if observed_time else None
     if observed_time and taken_at is None:
         raise HTTPException(422, "The image time must be a full date and time in the past, for example 2019-01-01T05:12Z (UTC).")
+    ais_ext = os.path.splitext(ais_file.filename or "")[1].lower() if ais_file else None
+    if ais_ext is not None and ais_ext not in s.allowed_ais_extensions:
+        raise HTTPException(400, f"The ship file must be one of these types: {', '.join(s.allowed_ais_extensions)}")
+    ais_path = ais_sha256 = None
     tmp_path, upload_sha256 = await _save_upload_with_size_limit_async(file, ext, s.max_upload_size_bytes)
     handed_off_to_job = False
     try:
+        if ais_file:
+            ais_path, ais_sha256 = await _save_upload_with_size_limit_async(ais_file, ais_ext, s.max_upload_size_bytes)
+            try:
+                await asyncio.to_thread(check_ship_file, ais_path)
+            except ValueError as e:
+                raise HTTPException(400, f"The ship file cannot be used. {e}")
         fp = _make_request_fingerprint(
             "satellite_upload",
             {
                 "sha256": upload_sha256,
+                "ais_sha256": ais_sha256,
                 "detector": detector,
                 "allow_fallback": eff_allow_fallback,
                 "center_lat": center_lat,
@@ -1515,6 +1525,7 @@ async def upload_satellite_image(
                 try:
                     return run_investigation(
                         mode="real_satellite",
+                        ais_csv_path=ais_path,
                         image_path=tmp_path,
                         detector=detector,
                         allow_fallback=eff_allow_fallback,
@@ -1538,10 +1549,7 @@ async def upload_satellite_image(
                     safe_msg = _sanitize_client_text(safe_msg) or safe_msg
                     raise RuntimeError(safe_msg) from None
                 finally:
-                    try:
-                        os.unlink(tmp_path)
-                    except OSError:
-                        pass
+                    _remove_files(tmp_path, ais_path)
 
             try:
                 job = await asyncio.to_thread(
@@ -1566,6 +1574,7 @@ async def upload_satellite_image(
         handed_off_to_job = True
         inv = await _run_bounded_sync_investigation(
             mode="real_satellite",
+            ais_csv_path=ais_path,
             image_path=tmp_path,
             detector=detector,
             allow_fallback=eff_allow_fallback,
@@ -1582,7 +1591,7 @@ async def upload_satellite_image(
             idempotency_scope="satellite_upload",
             idempotency_key=idem_key,
             request_fingerprint=fp,
-            cleanup_file_path=tmp_path,
+            cleanup_file_paths=(tmp_path, ais_path),
             reserved_op=reserved_op,
         )
     except _OperationCommittingAccepted as acc:
@@ -1623,10 +1632,7 @@ async def upload_satellite_image(
         raise HTTPException(422, f"Could not process uploaded image: {safe_detail}")
     finally:
         if not handed_off_to_job:
-            try:
-                os.unlink(tmp_path)
-            except OSError:
-                pass
+            _remove_files(tmp_path, ais_path)
     return inv.to_dict()
 
 
@@ -2345,10 +2351,10 @@ def analyze_ais(
             raw = GenericCSVAISAdapter().read(custom_ais_path)
         except ValueError as e:
             raise HTTPException(400, f"Could not re-analyze AIS traffic: {e}")
-    elif candidate.mode == "real_satellite":
-        raw = []  # synthetic vessels are never paired with a real scene
     elif (candidate.ais_summary or {}).get("ais_source") in ("USER_UPLOADED_CSV", "LIVE_AIS"):
         raise HTTPException(409, "The AIS data used for this investigation is no longer available, so it cannot be re-analyzed. Upload the AIS file again and start a new investigation.")
+    elif candidate.mode == "real_satellite":
+        raw = []  # synthetic vessels are never paired with a real scene
     else:
         raw = build_demo_ais_fleet(origin["lat"], origin["lon"], origin_time)
 
@@ -2516,10 +2522,10 @@ def attribution_analyze(
             raw = GenericCSVAISAdapter().read(custom_ais_path)
         except ValueError as e:
             raise HTTPException(400, f"Could not re-analyze AIS traffic: {e}")
-    elif candidate.mode == "real_satellite":
-        raw = []  # synthetic vessels are never paired with a real scene
     elif (candidate.ais_summary or {}).get("ais_source") in ("USER_UPLOADED_CSV", "LIVE_AIS"):
         raise HTTPException(409, "The AIS data used for this investigation is no longer available, so it cannot be re-analyzed. Upload the AIS file again and start a new investigation.")
+    elif candidate.mode == "real_satellite":
+        raw = []  # synthetic vessels are never paired with a real scene
     else:
         raw = build_demo_ais_fleet(origin["lat"], origin["lon"], origin_time)
 

@@ -374,6 +374,8 @@ def generate_markdown_report(inv: Investigation) -> str:
     lines.append("\n## 11. Candidate Vessel Analysis")
     if not candidates:
         lines.append("No candidate vessels — AIS attribution was not run for this investigation." if ais.get("ais_source") == "NOT_RUN" else "No candidate vessels found within the search parameters.")
+    else:
+        lines.append("A high place in this list is a lead, not proof. Ships that are not in the AIS data are not listed.")
     for i, c in enumerate(candidates[:10], start=1):
         cd = c.to_dict()
         lines.append(f"\n### {i}. {cd['vessel_name'] or cd['mmsi']} (MMSI {cd['mmsi']}) - Score {cd['final_score']}/100")

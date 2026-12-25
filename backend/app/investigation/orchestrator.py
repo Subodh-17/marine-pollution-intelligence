@@ -45,7 +45,7 @@ from app.satellite.visualization import (
 from app.environment.adapters import resolve_environment_conditions
 from app.drift.model import run_drift
 from app.ais.pipeline import clean_records, spatial_filter, temporal_filter, reconstruct_trajectories, summarize_exclusions
-from app.ais.adapters import GenericCSVAISAdapter
+from app.ais.adapters import GenericCSVAISAdapter, read_ship_file
 from app.ais.live_provider import resolve_ais_records
 from app.demo.scenario import build_demo_ais_fleet
 from app.scoring.attribution import rank_candidates, DEFAULT_WEIGHTS, SEARCH_RADIUS_KM_DEFAULT, TIME_WINDOW_HOURS_DEFAULT
@@ -532,7 +532,8 @@ def run_investigation(
     """
     mode: "demo" (synthetic offline scenario) | "custom_ais" (demo scene +
     uploaded AIS CSV) | "real_satellite" (uploaded GeoTIFF/PNG SAR image;
-    image_path required).
+    image_path required; ais_csv_path is optional and used only when that file
+    covers the place and time of the slick's estimated origin).
 
     detector: "classical" (default, always available) | "ml" (only
     meaningful for a dual-polarization real_satellite upload - see
@@ -956,7 +957,7 @@ def run_investigation(
                 "t_offset_hours": 0.0, "timestamp": None, "lat": round(geometry.centroid_lat, 5),
                 "lon": round(geometry.centroid_lon, 5), "uncertainty_km": 1.0, "label": "Observed",
             }
-        from app.investigation.policy import evaluate_attribution_eligibility
+        from app.investigation.policy import NO_AIS_REASON, evaluate_attribution_eligibility
         policy_eval = evaluate_attribution_eligibility(
             scene_classification=det.scene_classification,
             mask=det.mask,
@@ -964,6 +965,7 @@ def run_investigation(
             min_mask_area_px=settings.min_attribution_mask_px,
             ais_records=[],
             ais_available=mode != "real_satellite",
+            no_ais_reason=f"Your ship file was not compared, because the scene's {unknown} is unknown." if ais_csv_path and unknown else NO_AIS_REASON,
         )
         if location_unknown:
             policy_eval.evidence_provenance["observed_location_verified"] = False
@@ -1080,6 +1082,13 @@ def run_investigation(
             log("Drift reconstruction skipped (real environmental data unavailable)")
 
         # ---- 8. AIS load --------------------------------------------------------
+        from app.investigation.policy import (
+            NO_AIS_REASON, evaluate_attribution_eligibility, has_ais_for_scene, is_real_ais_on_demo_scene,
+        )
+        window_start = origin_time - timedelta(hours=time_window_hours)
+        window_end = origin_time + timedelta(hours=time_window_hours)
+        no_ais_reason = NO_AIS_REASON
+        ship_file = None
         if mode == "custom_ais" and ais_csv_path:
             adapter = GenericCSVAISAdapter()
             raw_records = adapter.read(ais_csv_path)
@@ -1108,8 +1117,18 @@ def run_investigation(
         elif mode == "real_satellite":
             raw_records = []
             ais_source_tag = "NOT_RUN"
-            from app.investigation.policy import NO_AIS_REASON
             ais_reference_dataset = NO_AIS_REASON
+            if ais_csv_path and drift_dict["probable_origin"] is None:
+                no_ais_reason = (
+                    "Your ship file was not compared, because the slick's origin could not be estimated without weather data."
+                )
+            elif ais_csv_path:
+                ship_file = read_ship_file(ais_csv_path, origin_lat, origin_lon, search_radius_km, window_start, window_end)
+                no_ais_reason = ship_file.not_covered
+                if ship_file.records:
+                    raw_records = ship_file.records
+                    ais_source_tag = "USER_UPLOADED_CSV"
+                    ais_reference_dataset = "Your ship file, uploaded with this image. Ships that are not in the file are not compared."
         else:
             raw_records = build_demo_ais_fleet(origin_lat, origin_lon, origin_time)
             ais_source_tag = "SYNTHETIC_DEMO"
@@ -1117,17 +1136,38 @@ def run_investigation(
                 "MarineCadastre AIS (https://marinecadastre.gov/accessais/) - canonical field "
                 "schema only; the ships are a simulated demo fleet (see DATA_PIPELINE.md)."
             )
-        log("AIS analysis skipped (no real AIS data for this scene)" if mode == "real_satellite" else "AIS traffic reconstructed")
+
+        # ---- Attribution Gating (Centralized Policy: app/investigation/policy.py) ----
+        policy_eval = evaluate_attribution_eligibility(
+            scene_classification=det.scene_classification,
+            mask=det.mask,
+            observed_time=observed_time,
+            min_mask_area_px=settings.min_attribution_mask_px,
+            ais_records=raw_records,
+            ais_available=has_ais_for_scene(mode, ais_source_tag),
+            real_ais_on_demo_scene=is_real_ais_on_demo_scene(mode, ais_source_tag),
+            no_ais_reason=no_ais_reason,
+        )
+        attribution_gated = not policy_eval.eligible
+        attribution_status = policy_eval.status
+        attribution_decision_reason = policy_eval.reason
+        if mode == "real_satellite" and ais_csv_path and attribution_gated:
+            # The case must not hold any ship from the file, whichever gate withheld the comparison.
+            raw_records, ship_file, ais_source_tag = [], None, "NOT_RUN"
+            ais_reference_dataset = no_ais_reason or f"Your ship file was not compared. {attribution_decision_reason}"
+        ships_compared = ais_source_tag != "NOT_RUN"
+        log("AIS traffic reconstructed" if ships_compared else "AIS analysis skipped (no real AIS data for this scene)")
 
         total_raw = len(raw_records)
         cleaned = clean_records(raw_records)
+        duplicates = total_raw - len(cleaned)
+        if ship_file:  # it holds only the nearby part of the file
+            total_raw = ship_file.total
 
         # ---- 9. Spatial + temporal filtering -------------------------------------
-        window_start = origin_time - timedelta(hours=time_window_hours)
-        window_end = origin_time + timedelta(hours=time_window_hours)
         spatial = spatial_filter(cleaned, origin_lat, origin_lon, search_radius_km)
         filtered = temporal_filter(spatial, window_start, window_end)
-        if mode != "real_satellite":
+        if ships_compared:
             log("Irrelevant vessels filtered")
 
         # ---- 10. Trajectory reconstruction ---------------------------------------
@@ -1138,7 +1178,7 @@ def run_investigation(
             filtered, origin_lat, origin_lon,
             detection_lat=geometry.centroid_lat, detection_lon=geometry.centroid_lon,
         )
-        if mode != "real_satellite":
+        if ships_compared:
             log("Vessel behaviour analysed")
 
         # ---- 10a. Explain nearby-but-excluded vessels -----------------------------
@@ -1146,21 +1186,6 @@ def run_investigation(
             cleaned, {t.mmsi for t in trajectories},
             origin_lat, origin_lon, search_radius_km, window_start, window_end,
         )
-        # ---- Attribution Gating (Centralized Policy: app/investigation/policy.py) ----
-        from app.investigation.policy import evaluate_attribution_eligibility, is_real_ais_on_demo_scene
-        policy_eval = evaluate_attribution_eligibility(
-            scene_classification=det.scene_classification,
-            mask=det.mask,
-            observed_time=observed_time,
-            min_mask_area_px=settings.min_attribution_mask_px,
-            ais_records=raw_records,
-            ais_available=mode != "real_satellite",
-            real_ais_on_demo_scene=is_real_ais_on_demo_scene(mode, ais_source_tag),
-        )
-        attribution_gated = not policy_eval.eligible
-        attribution_status = policy_eval.status
-        attribution_decision_reason = policy_eval.reason
-
         if attribution_gated:
             candidates = []
             log(f"Attribution safety gate applied: {attribution_status}")
@@ -1197,8 +1222,8 @@ def run_investigation(
 
         ais_summary = {
             "total_raw_records": total_raw,
-            "cleaned_records": len(cleaned),
-            "within_spatial_filter": len(spatial),
+            "cleaned_records": total_raw - duplicates,
+            "within_spatial_filter": ship_file.in_place - duplicates if ship_file else len(spatial),
             "within_final_filter": len(filtered),
             "unique_vessels_in_window": len(trajectories),
             "search_radius_km": search_radius_km,
