@@ -242,7 +242,7 @@ describe('End-to-end UI smoke test (App)', () => {
     expect(screen.getByText(/spatial proximity/i)).toBeInTheDocument()
   }, 10000)
 
-  it('evidence drawer exposes distance-from-detection, data completeness and confidence level (SIH requirement D/E)', async () => {
+  it('evidence drawer exposes distance-from-detection, data completeness and confidence level', async () => {
     renderApp(<App />)
     fireEvent.click(screen.getAllByText(/RUN ANALYSIS/i)[0])
     await waitFor(() => expect(screen.getByText(/Spill detected/i)).toBeInTheDocument(), { timeout: 8000 })

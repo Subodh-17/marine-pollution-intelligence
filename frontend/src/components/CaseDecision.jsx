@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import api from '../api'
 import { getAuthToken, getAuthUsername } from '../lib/auth'
 import { DECISIONS, decisionBy } from '../lib/decisions'
@@ -8,10 +8,24 @@ export default function CaseDecision({ investigation, onUpdateInvestigation }) {
   const [form, setForm] = useState({ decision: '', name: '', note: '' })
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState(null)
+  const [authEnabled, setAuthEnabled] = useState(null)
   const { decisions } = investigation
+  const hasDecisions = Boolean(decisions)
+  const hasToken = Boolean(getAuthToken())
+
+  useEffect(() => {
+    // When backend auth is off, a stale token in storage must not hide the name input.
+    if (!hasDecisions || !hasToken || typeof api.getConfig !== 'function') return
+    let cancelled = false
+    Promise.resolve(api.getConfig()).then(cfg => {
+      if (!cancelled && typeof cfg?.auth_enabled === 'boolean') setAuthEnabled(cfg.auth_enabled)
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [hasDecisions, hasToken])
+
   if (!decisions) return null // an older server cannot save them
 
-  const signedIn = Boolean(getAuthToken())
+  const signedIn = hasToken && authEnabled !== false
   const set = (field) => (e) => setForm(f => ({ ...f, [field]: e.target.value }))
 
   async function save(e) {

@@ -31,6 +31,10 @@ _LABELS = {
     "hybrid_dark_spot_morphology": "Dark-spot threshold and shape analysis",
     "ML_REAL_ZENODO_TRAINED": "Model trained on real Sentinel-1 images (Zenodo)",
     "ML_PROTOTYPE_SYNTHETIC_TRAINED": "Prototype model trained on simulated images",
+    "LIKELY_OIL": "Model prediction: likely oil (not human-confirmed)",
+    "NO_OIL": "Model prediction: no oil (not human-confirmed)",
+    "LOOKALIKE": "Model prediction: possible look-alike (not human-confirmed)",
+    "UNCERTAIN": "Model prediction: uncertain — needs human review",
 }
 # Codes also appear inside stored sentences. Single words such as REAL are left alone there.
 _CODE_IN_TEXT = re.compile(r"\b(" + "|".join(code for code in _LABELS if "_" in code) + r")\b")
@@ -160,11 +164,14 @@ def _decision_by(d: dict) -> str:
     return f"{d['name']} ({'signed in' if d['name_verified'] else 'name not verified'})"
 
 
+def _plain_md(text: str) -> str:
+    # Typed by a visitor or read from an uploaded file, so none of it may act as formatting, a link, or a heading.
+    return re.sub(_PUNCTUATION, r"\\\1", " ".join(str(text).splitlines()))
+
+
 def _decision_line(d: dict) -> str:
-    def plain(text):  # typed by a visitor, so none of it may act as formatting or a link
-        return re.sub(_PUNCTUATION, r"\\\1", text)
-    note = f" Note: {plain(d['note'])}" if d["note"] else ""
-    return f"**{_DECISIONS[d['decision']]}**, {plain(_decision_by(d))}, {d['at'][:16].replace('T', ' ')} UTC.{note}"
+    note = f" Note: {_plain_md(d['note'])}" if d["note"] else ""
+    return f"**{_DECISIONS[d['decision']]}**, {_plain_md(_decision_by(d))}, {d['at'][:16].replace('T', ' ')} UTC.{note}"
 
 
 def generate_markdown_report(inv: Investigation) -> str:
@@ -194,7 +201,7 @@ def generate_markdown_report(inv: Investigation) -> str:
             lines.append("\nEarlier decisions:\n")
             lines.extend(f"- {_decision_line(d)}" for d in inv.decisions[1:])
     else:
-        lines.append("No person has recorded a decision on this case. Everything below comes from the software.")
+        lines.append("No person has recorded a decision on this case. No human review or confirmation has occurred; everything below comes from the software.")
 
     detector_provenance = sat.get("detector_provenance", "CLASSICAL_DARK_SPOT")
     scene_classification = sat.get("scene_classification")
@@ -213,7 +220,7 @@ def generate_markdown_report(inv: Investigation) -> str:
                           "or likely oil spill",
             "UNCERTAIN": "**NEEDS HUMAN REVIEW** - the detector could not "
                           "reliably assign any of Oil / No-Oil / Lookalike",
-        }.get(verdict, verdict)
+        }.get(verdict, _LABELS.get(verdict, verdict))
         lines.append(
             f"> **Scene classification verdict: {verdict_wording}** "
             f"(classifier: {scene_classification['label']}, {_confidence_wording(detector_provenance)} "
@@ -266,13 +273,15 @@ def generate_markdown_report(inv: Investigation) -> str:
         lines.append(
             f"Scene classification: **{scene_classification['label']}** "
             f"({_confidence_wording(detector_provenance)} {scene_classification['confidence']*100:.1f}%) -> "
-            f"**{scene_classification['oil_status']}**  \n"
+            f"**{_LABELS.get(scene_classification['oil_status'], scene_classification['oil_status'])}**  \n"
             f"Class scores: " + ", ".join(
                 f"{k} {v*100:.1f}%" for k, v in scene_classification["probabilities"].items()
             )
         )
         if scene_classification.get("score_reliability"):
             lines.append(f"\nHow reliable is this score? {scene_classification['score_reliability']}")
+    else:
+        lines.append("Scene classification: not available (no model verdict or human review recorded).")
 
     model_info = sat.get("model_provenance_info")
     if model_info:
@@ -406,7 +415,7 @@ def generate_markdown_report(inv: Investigation) -> str:
         lines.append("A high place in this list is a lead, not proof. Ships that are not in the AIS data are not listed.")
     for i, c in enumerate(candidates[:10], start=1):
         cd = c.to_dict()
-        lines.append(f"\n### {i}. {cd['vessel_name'] or cd['mmsi']} (MMSI {cd['mmsi']}) - Score {cd['final_score']}/100")
+        lines.append(f"\n### {i}. {_plain_md(cd['vessel_name'] or cd['mmsi'])} (MMSI {_plain_md(cd['mmsi'])}) - Score {cd['final_score']}/100")
         lines.append(f"- Distance to estimated origin: {cd['min_distance_km']} km  |  Time delta from origin: {cd['time_delta_hours']} h")
         if cd.get("distance_from_detection_km") is not None:
             lines.append(
@@ -427,15 +436,16 @@ def generate_markdown_report(inv: Investigation) -> str:
     lines.append("|---|---|---|---|---|---|---|---|")
     for i, c in enumerate(candidates, start=1):
         cd = c.to_dict()
+        vessel_cell = _plain_md(cd['vessel_name']) if cd['vessel_name'] else '-'
         lines.append(
-            f"| {i} | {cd['vessel_name'] or '-'} | {cd['mmsi']} | {cd['min_distance_km']} km | "
+            f"| {i} | {vessel_cell} | {_plain_md(cd['mmsi'])} | {cd['min_distance_km']} km | "
             f"{cd['time_delta_hours']} h | {cd['final_score']} | {cd['confidence_level']} | {cd['data_completeness_pct']}% |"
         )
 
     lines.append("\n## 13. Evidence Breakdown (Top Candidate)")
     if candidates:
         top = candidates[0].to_dict()
-        lines.append(f"**{top['vessel_name'] or top['mmsi']} - Final Score: {top['final_score']}/100**\n")
+        lines.append(f"**{_plain_md(top['vessel_name'] or top['mmsi'])} - Final Score: {top['final_score']}/100**\n")
         for b in top["breakdown"]:
             lines.append(f"- {b['component'].replace('_',' ').title()}: {b['points']}/{b['max_points']} — {b['explanation']}")
 
@@ -540,7 +550,7 @@ def generate_csv_report(inv: Investigation) -> str:
 def generate_pdf_report(inv: Investigation, out_path: str) -> str:
     """Render the investigation to a PDF at `out_path`.
 
-    Portability note (Section 3 of the SIH hardening brief): `out_path` is
+    Portability note: `out_path` is
     used exactly as given via `pathlib.Path`, so both forward-slash and
     backslash-style paths work correctly on Windows, Linux, and macOS. The
     parent directory is created automatically if it doesn't exist yet -
@@ -569,15 +579,40 @@ def generate_pdf_report(inv: Investigation, out_path: str) -> str:
 
     doc = SimpleDocTemplate(out_path, pagesize=A4, topMargin=18 * mm, bottomMargin=18 * mm)
     story = []
+    escaped_punct = re.compile(r"\\" + _PUNCTUATION)
+
+    def _pdf_escape(text: str) -> str:
+        # Process escaped punctuation segment-by-segment so literal backslashes
+        # and Unicode PUA characters never collide with sentinel placeholders.
+        parts: list[str] = []
+        pos = 0
+        for m in escaped_punct.finditer(text):
+            chunk = text[pos:m.start()]
+            parts.append(
+                chunk.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("**", "")
+                .replace("*", "")
+            )
+            parts.append(f"&#{ord(m[1])};")
+            pos = m.end()
+        tail = text[pos:]
+        parts.append(
+            tail.replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("**", "")
+            .replace("*", "")
+        )
+        return "".join(parts)
+
     for raw_line in md.split("\n"):
-        # Escaped punctuation waits as private characters, so that the clean-up below cannot remove or act on it.
-        line = re.sub(r"\\" + _PUNCTUATION, lambda m: chr(0xE000 + ord(m[1])), raw_line.strip())
+        line = raw_line.strip()
         if not line:
             story.append(Spacer(1, 4))
             continue
-        safe = (line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-                    .replace("**", "").replace("*", ""))
-        safe = re.sub("[\ue021-\ue07e]", lambda m: f"&#{ord(m[0]) - 0xE000};", safe)
+        safe = _pdf_escape(line)
         if line.startswith("# "):
             story.append(Paragraph(safe.lstrip("# "), h1))
         elif line.startswith("## "):

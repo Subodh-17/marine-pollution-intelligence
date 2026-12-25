@@ -15,7 +15,7 @@ The server runs on a free plan and sleeps after 15 minutes without visitors. If 
 
 Oil released at sea is often noticed late, when the ship responsible may be long gone. Radar satellites see the sea day and night and through cloud, and oil shows up in their images as dark patches. So do calm water, algae and rain cells, which makes false alarms easy.
 
-This project, built for the Smart India Hackathon, supports the person who has to decide. It finds the dark patch, says how far its verdict can be trusted, and shows the evidence. It is a research and decision-support tool: its results are leads to investigate, not proof that a ship is responsible.
+This project supports the person who has to decide. It finds the dark patch, says how far its verdict can be trusted, and shows the evidence. It is a research and decision-support tool: its results are leads to investigate, not proof that a ship is responsible.
 
 ## How it works
 

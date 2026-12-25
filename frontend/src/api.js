@@ -143,6 +143,8 @@ export const api = {
   // A sleeping server needs up to a minute to start.
   health: () => client.get('/health', { timeout: 75000 }).then(r => r.data),
 
+  getConfig: () => client.get('/config').then(r => r.data),
+
   healthUrl: apiUrl('/health'),
 
   login: async (username, password) => {

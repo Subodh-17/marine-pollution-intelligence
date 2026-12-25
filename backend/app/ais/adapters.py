@@ -36,6 +36,12 @@ from app.ais.schema import AISRecord
 
 # shortcut: a larger set would fill a small server's memory, thin out each ship's track if real files reach this.
 MAX_SHIP_POSITIONS = 30_000
+# Hard cap on total CSV rows scanned so an out-of-area or malformed file cannot exhaust CPU/timeout.
+MAX_CSV_ROWS_SCANNED = 250_000
+
+
+class _CSVRowLimitExceeded(ValueError):
+    pass
 
 # common alias table for generic / unknown CSV sources
 _ALIASES = {
@@ -115,7 +121,7 @@ class GenericCSVAISAdapter:
         return list(_read_csv_generic(path, self.source_tag))
 
 
-def _read_csv_generic(path: str | Path, source_tag: str) -> Iterable[AISRecord]:
+def _read_csv_generic(path: str | Path, source_tag: str, *, max_rows_scanned: int | None = None) -> Iterable[AISRecord]:
     # utf-8-sig: Excel starts its CSV files with a marker that would otherwise hide the first column.
     with open(path, newline="", encoding="utf-8-sig", errors="replace") as f:
         reader = csv.DictReader(f)
@@ -136,7 +142,11 @@ def _read_csv_generic(path: str | Path, source_tag: str) -> Iterable[AISRecord]:
                 f"The AIS CSV is missing required columns for: {missing}. "
                 f"Columns found in the file: {reader.fieldnames or []}"
             )
-        for row in reader:
+        for rows_scanned, row in enumerate(reader, start=1):
+            if max_rows_scanned is not None and rows_scanned > max_rows_scanned:
+                raise _CSVRowLimitExceeded(
+                    f"has more than {max_rows_scanned:,} rows to scan. Upload a smaller file covering only the relevant place and time."
+                )
             ts = _parse_timestamp(row.get(colmap["timestamp"], ""))
             lat = _safe_float(row.get(colmap["lat"]))
             lon = _safe_float(row.get(colmap["lon"]))
@@ -186,7 +196,7 @@ def read_ship_file(path: str | Path, lat: float, lon: float, radius_km: float, s
     nearest_km = nearest_hours = float("inf")
     not_covered = None
     try:
-        for r in _read_csv_generic(path, GenericCSVAISAdapter.source_tag):
+        for r in _read_csv_generic(path, GenericCSVAISAdapter.source_tag, max_rows_scanned=MAX_CSV_ROWS_SCANNED):
             total += 1
             km = haversine_km(lat, lon, r.lat, r.lon)
             nearest_km = min(nearest_km, km)
@@ -201,6 +211,8 @@ def read_ship_file(path: str | Path, lat: float, lon: float, radius_km: float, s
             if len(records) > MAX_SHIP_POSITIONS:
                 not_covered = "has too many positions near this place and time. Upload a file for a shorter period, or with fewer positions per ship."
                 break
+    except _CSVRowLimitExceeded as exc:
+        not_covered = str(exc)
     except (ValueError, csv.Error):
         not_covered = "could not be read to the end."
     if not_covered is None and not records:

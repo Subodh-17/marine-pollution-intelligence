@@ -49,7 +49,7 @@ function Row({ label, value }) {
   )
 }
 
-// Four states per the SIH spec: NOT TRAINED / SYNTHETIC-TRAINED /
+// Four training states: NOT TRAINED / SYNTHETIC-TRAINED /
 // REAL ZENODO-TRAINED / UNAVAILABLE. Derived from the backend's own
 // verified metadata (checkpoint load booleans, load_errors, and the
 // provenance value it already computed via checkpoint/sidecar metadata) -

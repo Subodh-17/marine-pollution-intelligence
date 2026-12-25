@@ -206,6 +206,55 @@ def test_too_many_positions_are_refused_with_a_reason(image, origin, monkeypatch
     _assert_not_run(r.json(), r.text, "too many positions")
 
 
+def test_too_many_scanned_rows_are_refused_with_a_reason(tmp_path, monkeypatch):
+    monkeypatch.setattr(ais_adapters, "MAX_CSV_ROWS_SCANNED", 5)
+    when = datetime(2019, 1, 1, 5, 0)
+    # 8 valid but far-away rows
+    far_csv = tmp_path / "far.csv"
+    far_csv.write_text(
+        HEADER + "".join(
+            f"419000111,2019-01-01T05:0{i}:00,50.0,10.0,10,90,90,MV FAR,Tanker,1\n"
+            for i in range(8)
+        ),
+        encoding="utf-8",
+    )
+    far_res = ais_adapters.read_ship_file(far_csv, 19.0, 71.0, 50.0, when, when + timedelta(hours=2))
+    assert far_res.records == []
+    assert far_res.not_covered and "more than 5 rows to scan" in far_res.not_covered
+
+    # 8 malformed/skipped rows must also hit the scan cap
+    bad_csv = tmp_path / "bad.csv"
+    bad_csv.write_text(HEADER + "bad,not-a-date,xx,yy,1,2,3,MV BAD,Tanker,1\n" * 8, encoding="utf-8")
+    bad_res = ais_adapters.read_ship_file(bad_csv, 19.0, 71.0, 50.0, when, when + timedelta(hours=2))
+    assert bad_res.records == []
+    assert bad_res.not_covered and "more than 5 rows to scan" in bad_res.not_covered
+
+
+def test_combined_upload_size_limit_enforced_server_side(monkeypatch):
+    from dataclasses import replace
+    import app.main as main_mod
+    from app.config import get_settings
+
+    # Image is 60% of the cap, CSV is 60% of the cap -> each fits alone, combined (120%) must 413.
+    real_settings = get_settings()
+    small_settings = replace(real_settings, max_upload_size_mb=0.05)  # 52,428 bytes
+    monkeypatch.setattr(main_mod, "get_settings", lambda: small_settings)
+    part_bytes = 32_000
+    assert part_bytes < small_settings.max_upload_size_bytes
+    assert part_bytes * 2 > small_settings.max_upload_size_bytes
+    csv_payload = HEADER.encode("utf-8") + b"a" * (part_bytes - len(HEADER))
+    r = TestClient(app).post(
+        "/api/satellite/upload",
+        files={
+            "file": ("scene.png", b"\x89PNG" + b"0" * (part_bytes - 4), "image/png"),
+            "ais_file": ("ships.csv", csv_payload, "text/csv"),
+        },
+        params={"observed_time": TAKEN},
+    )
+    assert r.status_code == 413, r.text[:300]
+    assert "combined" in r.json()["detail"].lower()
+
+
 def test_reader_handles_excel_exports_offsets_and_dates_without_a_time(tmp_path):
     path = tmp_path / "s.csv"
     path.write_bytes("\ufeffMMSI,BaseDateTime,LAT,LON,VesselName\n1,2019-01-01T10:42:00+05:30,19,71,A\n2,2019-01-01,19,71,B\n".encode()

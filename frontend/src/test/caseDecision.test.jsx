@@ -65,6 +65,33 @@ describe('a person\'s decision on a case', () => {
     expect(screen.getByText('asha')).toBeInTheDocument()
   })
 
+  it('still shows the name input when backend auth is off even if a stale token is stored', async () => {
+    setAuthSession('stale-token', 'old-user')
+    vi.spyOn(api, 'getConfig').mockResolvedValue({ auth_enabled: false })
+    open()
+    expect(await screen.findByLabelText('Your name')).toBeInTheDocument()
+    expect(screen.queryByText('old-user')).toBeNull()
+  })
+
+  it('formats created_at with explicit UTC or numeric offsets without Invalid Date', async () => {
+    const base = { mode: 'demo', detector_provenance: 'X', area_km2: 1, attribution_status: 'Y', candidate_count: 0, latest_decision: null }
+    vi.spyOn(api, 'getCommandCenter').mockResolvedValue({
+      incidents: { total_investigations: 3, confirmed_oil: 0, lookalike_count: 0, review_required: 0 },
+      recent_acquisitions: [
+        { ...base, id: 'tz-plus', created_at: '2026-12-25T10:00:00+00:00' },
+        { ...base, id: 'tz-minus', created_at: '2026-12-25T10:00:00-05:30' },
+        { ...base, id: 'tz-naive', created_at: '2026-12-25T10:00:00' },
+      ],
+    })
+    render(<DashboardTab investigation={null} />)
+    await screen.findByText('#tz-plus')
+    for (const id of ['tz-plus', 'tz-minus', 'tz-naive']) {
+      const analysedCell = within(screen.getByText(`#${id}`).closest('tr')).getAllByRole('cell')[1]
+      expect(analysedCell.textContent).not.toMatch(/Invalid Date/i)
+      expect(analysedCell.textContent).toMatch(/2026/)
+    }
+  })
+
   it('is not offered when the server is too old to save it', () => {
     vi.spyOn(api, 'getReportMarkdown').mockResolvedValue('# Report')
     render(<ReportTab investigation={fixture} />)

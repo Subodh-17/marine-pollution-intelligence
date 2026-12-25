@@ -109,7 +109,7 @@ async def _lifespan(app: FastAPI):
                 raise RuntimeError(f"DATABASE_MANDATORY is true but database initialization failed: {e}") from e
 
     # Same "warn loudly, never crash the demo" philosophy as the database
-    # check above - a hackathon judge clicking through a local demo with
+    # check above - a reviewer clicking through a local demo with
     # AUTH_ENABLED left at its default (false) should never see this; a
     # real deployer who flips AUTH_ENABLED=true without also setting a
     # real AUTH_SECRET_KEY needs to know immediately, in a place they will
@@ -1482,7 +1482,17 @@ async def upload_satellite_image(
     handed_off_to_job = False
     try:
         if ais_file:
-            ais_path, ais_sha256 = await _save_upload_with_size_limit_async(ais_file, ais_ext, s.max_upload_size_bytes)
+            image_bytes = await asyncio.to_thread(os.path.getsize, tmp_path)
+            remaining_bytes = max(0, s.max_upload_size_bytes - image_bytes)
+            try:
+                ais_path, ais_sha256 = await _save_upload_with_size_limit_async(ais_file, ais_ext, remaining_bytes)
+            except HTTPException as exc:
+                if exc.status_code == 413:
+                    raise HTTPException(
+                        413,
+                        f"Combined uploaded files exceed the maximum allowed size of {s.max_upload_size_bytes / (1024 * 1024):.0f} MB.",
+                    ) from None
+                raise
             try:
                 await asyncio.to_thread(check_ship_file, ais_path)
             except ValueError as e:

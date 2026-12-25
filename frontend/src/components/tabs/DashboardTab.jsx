@@ -711,7 +711,7 @@ export default function DashboardTab({
                         #{item.id}
                       </td>
                       <td style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}>
-                        {item.created_at ? new Date(item.created_at.replace(/Z?$/, 'Z')).toLocaleString() : '—'}
+                        {item.created_at ? new Date(/(?:Z|[+-]\d\d:\d\d)$/i.test(item.created_at) ? item.created_at : `${item.created_at}Z`).toLocaleString() : '—'}
                       </td>
                       <td>{item.mode}</td>
                       <td>
