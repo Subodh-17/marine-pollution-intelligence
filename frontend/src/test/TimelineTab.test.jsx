@@ -10,19 +10,19 @@ import investigationFixture from './fixtures/investigation.json'
 // which reproduces this exactly. The node list used to be built as
 // `[...backward_track, origin, observed, ...forward_track]` and only
 // deduped the repeated backward_track entry without ever reordering, so
-// "PROBABLE ORIGIN" stayed in its original array position - right after
+// "OLDEST TRACED POINT" stayed in its original array position - right after
 // the *later* remaining backward-track points - even though its own
 // timestamp is chronologically the earliest of the whole timeline. A
 // left-to-right timeline that prints a timestamp on every node has to
 // actually be sorted by that timestamp.
 describe('TimelineTab chronological ordering', () => {
-  it('renders "PROBABLE ORIGIN" before every T-Nh backward-track stage, not after it', () => {
+  it('renders "OLDEST TRACED POINT" before every T-Nh backward-track stage, not after it', () => {
     render(<TimelineTab investigation={investigationFixture} onSelectVessel={() => {}} />)
 
-    const labels = screen.getAllByText(/PROBABLE ORIGIN|^T-|^T\+|SATELLITE DETECTION/)
+    const labels = screen.getAllByText(/OLDEST TRACED POINT|^T-|^T\+|SATELLITE DETECTION/)
       .map(el => el.textContent)
 
-    const originIdx = labels.findIndex(l => l === 'PROBABLE ORIGIN')
+    const originIdx = labels.findIndex(l => l === 'OLDEST TRACED POINT')
     const detectionIdx = labels.findIndex(l => l === 'SATELLITE DETECTION')
 
     expect(originIdx).toBeGreaterThanOrEqual(0)

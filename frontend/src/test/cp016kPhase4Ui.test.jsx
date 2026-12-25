@@ -253,7 +253,7 @@ describe('CP-01.6K Phase 4 UI, Persistence, ML Strictness & Accessibility', () =
     mocks.reanalyzeAis.mockRejectedValue({ response: { data: { detail: 'Read-only DB write rejected' } } })
     render(<AisTab investigation={investigationFixture} onSelectVessel={() => {}} onUpdateInvestigation={() => {}} onPersistenceError={onPersistErr} />)
     expect(screen.getByLabelText(/^Search radius \d+ km$/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/Time window/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/Hours before the oldest traced point/i)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Apply filters/i }))
     await waitFor(() => expect(onPersistErr).toHaveBeenCalledWith('Read-only DB write rejected'))
     cleanup()

@@ -68,11 +68,11 @@ export default function VesselDetailDrawer({ investigation, mmsi, rank, onClose 
         <div className="drawer__section-title">Trajectory summary</div>
         <table className="geometry-table">
           <tbody>
-            <tr><td>Distance from estimated origin</td><td>{c.min_distance_km} km</td></tr>
+            <tr><td>Closest distance to the slick's position at that time</td><td>{c.min_distance_km} km</td></tr>
             <tr><td>Closest approach time</td><td>{formatTimeSafe(c.closest_approach_time)}</td></tr>
-            <tr><td>Time delta from origin</td><td>{c.time_delta_hours} h</td></tr>
+            <tr><td>Hours outside the traced drift period</td><td>{c.time_delta_hours} h</td></tr>
             {c.distance_from_detection_km != null && (
-              <tr><td>Distance from raw detection location</td><td>{c.distance_from_detection_km} km</td></tr>
+              <tr><td>Distance to the slick as seen in the image</td><td>{c.distance_from_detection_km} km</td></tr>
             )}
             {c.time_delta_from_detection_hours != null && (
               <tr><td>Time delta from detection</td><td>{c.time_delta_from_detection_hours} h</td></tr>

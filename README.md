@@ -22,12 +22,12 @@ This project supports the person who has to decide. It finds the dark patch, say
 1. **Read the image.** A Sentinel-1 GeoTIFF is checked and read, with its location if the file has one.
 2. **Detect.** Two neural networks judge the scene (oil, no oil or lookalike) and outline the slick. Single-band images use a classical dark-spot method instead and never get more than "needs human review".
 3. **Measure.** Area, length, width and position, when the location is known.
-4. **Trace the drift.** Wind and ocean currents are used to move the slick backwards to a probable origin and forwards to where it may go.
-5. **Compare with ships.** Ship positions (AIS) near the origin are scored on eight visible factors, such as distance, timing and heading. This runs in the simulated demo, and for your own image when you add a ship file (CSV) that covers the same place and time. If it does not, no ship is named and the app says why.
+4. **Trace the drift.** Wind and ocean currents are used to move the slick back 24 hours and forward 48 hours.
+5. **Compare with ships.** Each ship position (AIS) is compared with where the slick was at that hour, and scored on eight visible factors such as distance, timing and heading. This runs in the simulated demo, and for your own image when you add a ship file (CSV) that covers the same place and time. If it does not, no ship is named and the app says why.
 6. **Decide.** A person records whether they confirm the spill, reject it or want more checks. Their name and the time are kept with the case. It never changes the software's findings, and while sign-in is off the name is marked "not verified".
 7. **Report.** The result is saved and can be downloaded as a PDF, CSV or GeoJSON file.
 
-A separate **route planner** finds a sea route around known slicks and estimates fuel use.
+A separate **route planner** finds a route around known slicks and land, and estimates fuel use. It uses coarse land outlines and no depth data, so it is not for navigation.
 
 | Dashboard (simulated demo scenario) | Route planner |
 | :--- | :--- |
@@ -58,7 +58,7 @@ flowchart LR
 
 More detail: [ARCHITECTURE.md](ARCHITECTURE.md) and [DATA_PIPELINE.md](DATA_PIPELINE.md).
 
-**Built with:** Python 3.11, FastAPI, NumPy, SciPy, ONNX Runtime, NetworkX and ReportLab; React 19, Vite, Leaflet and Recharts; PostgreSQL or SQLite; pytest, Vitest and Playwright; GitHub Actions.
+**Built with:** Python 3.11, FastAPI, NumPy, SciPy, ONNX Runtime and ReportLab; React 19, Vite, Leaflet and Recharts; PostgreSQL or SQLite; pytest, Vitest and Playwright; GitHub Actions.
 
 ## Run it on your computer
 
@@ -99,7 +99,7 @@ The API reads environment variables; without any, it runs with the defaults belo
 | `AUTH_ENABLED` | on in production, otherwise off | Require sign-in |
 | `AUTH_SECRET_KEY` | none for production | Long random value that signs sign-in tokens: `<YOUR_RANDOM_SECRET>` |
 | `CORS_ALLOWED_ORIGINS` | local addresses | Website addresses allowed to call the API |
-| `ENV_PROVIDER` | `auto` | Weather source |
+| `ENV_PROVIDER` | `auto` in production, `synthetic` locally | Weather source. Set `auto` locally to get real weather, and so drift, for your own images |
 | `MAX_UPLOAD_SIZE_MB` | `50` | Largest upload |
 | `MAX_CONCURRENT_INFERENCE` | `1` | Analyses at the same time; each can need about 400 MB |
 

@@ -260,8 +260,8 @@ describe('End-to-end UI smoke test (App)', () => {
     // once as a trajectory-summary table row - assert both are present.
     expect(screen.getAllByText(/data completeness/i).length).toBeGreaterThanOrEqual(2)
     // distance-from-origin and distance-from-detection are distinct, both shown
-    expect(screen.getByText(/Distance from estimated origin/i)).toBeInTheDocument()
-    expect(screen.getByText(/Distance from raw detection location/i)).toBeInTheDocument()
+    expect(screen.getByText(/Closest distance to the slick's position at that time/i)).toBeInTheDocument()
+    expect(screen.getByText(/Distance to the slick as seen in the image/i)).toBeInTheDocument()
     // data-confidence badge (data-quality confidence, distinct from the score itself)
     expect(screen.getByText(new RegExp(`${top.confidence_level} data confidence`, 'i'))).toBeInTheDocument()
   }, 10000)

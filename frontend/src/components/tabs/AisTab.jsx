@@ -77,7 +77,7 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel, on
       <div className="panel" style={{ marginBottom: 'var(--sp-5)' }}>
         {fixedFilters ? (
           <p className="caveat-note" style={{ marginTop: 0 }}>
-            Search radius {radius} km, time window ±{window} h. These cannot be changed for an uploaded image,
+            Search radius {radius} km, from {window} h before the oldest traced point up to the image. These cannot be changed for an uploaded image,
             because a ship file is deleted after the check.
           </p>
         ) : <div className="filter-row">
@@ -86,7 +86,7 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel, on
             <input id="ais-radius-slider" type="range" min="10" max="150" step="5" value={radius} onChange={e => setRadius(+e.target.value)} />
           </div>
           <div className="filter-field">
-            <label htmlFor="ais-window-slider">Time window <b>±{window} h</b></label>
+            <label htmlFor="ais-window-slider">Hours before the oldest traced point <b>{window} h</b></label>
             <input id="ais-window-slider" type="range" min="2" max="30" step="1" value={window} onChange={e => setWindowH(+e.target.value)} />
           </div>
           <button className="btn-secondary" onClick={applyFilters} disabled={loading}>

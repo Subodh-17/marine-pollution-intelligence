@@ -213,6 +213,7 @@ export default function RoutePlannerTab({ investigation }) {
       })
       .catch(err => {
         console.error('Route calculation error:', err)
+        setRoutePlan(null) // never leave the previous route on screen under an error
         setError(err.response?.data?.detail || 'Failed to calculate optimal route.')
         setLoading(false)
       })

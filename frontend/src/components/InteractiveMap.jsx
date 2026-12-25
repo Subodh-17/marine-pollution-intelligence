@@ -226,9 +226,10 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
               <Circle key={i} center={[p.lat, p.lon]} radius={(Number.isFinite(p?.uncertainty_km) && p.uncertainty_km > 0 ? p.uncertainty_km : 1) * 1000}
                 pathOptions={{ color: 'var(--signal-amber)', weight: 1, fillOpacity: 0.04, opacity: 0.35 }} />
             ))}
-            <Marker position={[origin.lat, origin.lon]} icon={pinIcon('var(--signal-amber)')} alt="Probable spill origin" title="Probable spill origin">
+            <Marker position={[origin.lat, origin.lon]} icon={pinIcon('var(--signal-amber)')} alt="Oldest traced slick position" title="Oldest traced slick position">
               <Popup>
-                <b>Probable origin</b><br />
+                <b>Oldest traced position</b><br />
+                The oil may have been released at any time since.<br />
                 {origin.timestamp}<br />
                 Confidence: {drift.origin_confidence}
               </Popup>
