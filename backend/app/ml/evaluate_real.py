@@ -42,7 +42,7 @@ except ImportError:  # pragma: no cover
     TORCH_AVAILABLE = False
 
 from app.config import get_settings
-from app.evaluation.metrics import binary_mask_metrics, confusion_matrix
+from app.evaluation.metrics import binary_mask_metrics
 from app.ml import dataset as ds_mod
 from app.ml.dataset import DatasetNotFoundError
 

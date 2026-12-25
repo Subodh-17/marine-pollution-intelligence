@@ -27,7 +27,6 @@ from scipy.ndimage import zoom
 from app.ml.calibration import (
     evaluate_calibration,
     fit_temperature,
-    temperature_scale,
 )
 from app.satellite.real_image import normalize_sar_band
 from app.ml.paths import portable_path

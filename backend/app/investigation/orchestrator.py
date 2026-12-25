@@ -37,8 +37,6 @@ from app.satellite.detection import detect_oil_slick, normalize_verdict_label
 from app.satellite.characterization import characterize_slick
 from app.satellite.age import estimate_age
 from app.satellite.visualization import (
-    render_grayscale,
-    render_detection_overlay,
     render_grayscale_bytes,
     render_detection_overlay_bytes,
 )

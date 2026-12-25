@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from app.ais.pipeline import VesselTrajectory
-from app.ais.behavior import analyze_behavior, behavior_score, BehaviorFlag
+from app.ais.behavior import analyze_behavior, behavior_score
 from app.config import get_settings
 from app.routing.geometry import initial_bearing_deg
 

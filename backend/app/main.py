@@ -12,7 +12,6 @@ import tempfile
 import time
 import uuid
 import hashlib
-import numpy as np
 from contextlib import asynccontextmanager
 from functools import lru_cache
 
@@ -43,7 +42,6 @@ from app.persistence import db as _persistence_db
 from app.request_limits import RequestSizeLimitMiddleware
 from app.persistence import jobs as jobs_module
 from app.login_throttle import (
-    enforce_login_allowed,
     get_login_throttle,
     is_https_request,
     reserve_login_attempt,
@@ -2778,9 +2776,7 @@ from app.routing.models import (
     RoutePlanRequest,
     RoutePlanResponse,
     SpillAvoidanceZone,
-    VesselProfileResponse,
 )
-from app.routing.vessel_specs import list_vessel_profiles
 from app.routing.ports import list_ports
 from app.routing.spill_provider import (
     HAZARD_CONFIRMED_OIL, HAZARD_PRECAUTIONARY, HazardDataUnavailable, classify_navigation_hazard, resolve_active_spill_zones,

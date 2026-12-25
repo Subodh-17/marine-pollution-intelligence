@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import os
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 import numpy as np
 import scipy.ndimage as ndi
@@ -21,7 +21,6 @@ import tifffile
 import torch
 import torch.nn.functional as F
 
-from app.evaluation.metrics import binary_mask_metrics
 from app.ml.architectures import SpillUNet
 from app.satellite.real_image import normalize_sar_band
 

@@ -30,19 +30,16 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import sys
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import scipy.ndimage as ndi
 
 from app.config import get_settings
-from app.evaluation.metrics import binary_mask_metrics
 from app.ml.detector import get_ml_engine
-from app.ml.paths import portable_path
-from app.ml.tiling import stitch_multiscale_segmentation, stitch_tiled_segmentation
+from app.ml.tiling import stitch_multiscale_segmentation
 
 
 def _score_binary_prediction(pred_prob: np.ndarray, gt_mask: np.ndarray, threshold: float = 0.5) -> Dict[str, Any]:

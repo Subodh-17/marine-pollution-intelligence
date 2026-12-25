@@ -23,7 +23,6 @@ Exit code is non-zero if any check that actually ran failed.
 from __future__ import annotations
 
 import os
-import sys
 
 import numpy as np
 

@@ -6,11 +6,10 @@ optimal avoidance trajectories maintaining mandatory environmental safety buffer
 from __future__ import annotations
 
 import math
-from typing import List, Dict, Tuple, Sequence, Optional
+from typing import List, Sequence
 
 from app.routing.geometry import (
     haversine_distance_nm,
-    haversine_distance_km,
     initial_bearing_deg,
     segment_intersects_polygon,
     point_in_polygon,
@@ -19,11 +18,10 @@ from app.routing.geometry import (
 )
 from app.routing.vessel_specs import VesselProfile, get_vessel_profile
 from app.routing.land import land_crossed
-from app.routing.fuel_engine import calculate_fuel_consumption, FuelAnalysis
+from app.routing.fuel_engine import calculate_fuel_consumption
 from app.routing.maritime_graph import (
     build_base_maritime_graph,
     connect_custom_point,
-    find_nearest_navigable_node,
 )
 from app.routing.models import (
     GeoPoint,

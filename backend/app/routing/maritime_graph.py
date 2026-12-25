@@ -5,12 +5,10 @@ Implemented in pure Python using Dijkstra / A* priority queue algorithm with zer
 from __future__ import annotations
 
 import heapq
-import math
-from typing import Dict, List, Tuple, Sequence, Set, Any, Iterator
+from typing import Dict, List, Tuple, Set, Any
 
 from app.routing.geometry import (
     haversine_distance_nm,
-    segment_intersects_polygon,
 )
 from app.routing.land import land_crossed
 
