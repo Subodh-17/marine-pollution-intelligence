@@ -200,15 +200,16 @@ PostgreSQL integration tests.
 ### Free plan: sleeping and waking
 
 A free Render service stops after 15 minutes without requests, and starting again takes about a minute.
-Since late 2026 the host may also hold back automated requests to a sleeping service (HTTP 429 with
-`cf-mitigated: challenge`), including the website's own background requests. Opening `/health` in a browser
+Since late 2026 the host may also hold back automated requests to a sleeping service (HTTP 429, with or
+without `cf-mitigated: challenge`), including the website's own background requests. Opening `/health` in a browser
 tab wakes it; the website shows visitors a button for that. Only a paid plan removes the sleep. A keep-alive
 ping is deliberately not used: free hours are shared by all services in the account.
 
 ### Monitoring and going back
 
 - **Uptime check:** `.github/workflows/uptime.yml` runs every six hours. It fails, and GitHub sends a
-  notification, when the website is down or the API returns an error. A sleeping API is only a warning.
+  notification, when the website is down or the API returns an error. A sleeping or held-back API
+  is only a warning, so a green run with that warning does not confirm that the API is up.
   GitHub pauses scheduled checks after 60 days without repository activity.
 - **Logs and memory:** the Render dashboard. Every request is logged with an id, status and duration.
 - **Go back, API:** Render dashboard, the service, *Deploys*, choose the last good one, *Rollback*.
