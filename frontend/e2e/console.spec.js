@@ -126,6 +126,39 @@ test.describe('Marine Pollution Intelligence E2E Suite', () => {
     expect(pageErrors).toEqual([])
   })
 
+  test('shows the regions the oil could have come from on the map and in the report', async ({ page }) => {
+    const errors = []
+    page.on('pageerror', (err) => errors.push(err.message))
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await signInFresh(page)
+    const answer = page.waitForResponse(r => /\/api\/(spill\/detect|demo)/.test(r.url()) && r.ok())
+    await page.getByRole('button', { name: /RUN ANALYSIS/i }).first().click()
+    const inv = await (await answer).json()
+    const { drift } = inv.investigation ?? inv
+    const oldest = drift.probable_origin
+    expect(oldest.region_90_km2).toBeGreaterThan(oldest.region_50_km2)
+    expect(drift.ensemble.validated_against_drifters).toBe(false)
+
+    const areas = page.locator('path.origin-region')
+    await expect(areas).toHaveCount(2, { timeout: 30_000 })
+    const region = await areas.first().boundingBox(), map = await page.locator('.leaflet-container').first().boundingBox()
+    expect(region.y, 'the first view shows the whole region').toBeGreaterThanOrEqual(map.y)
+    expect(region.y + region.height).toBeLessThanOrEqual(map.y + map.height)
+    await page.locator('.leaflet-marker-icon[title="Oldest traced slick position"]').scrollIntoViewIfNeeded()
+    for (const { width, height } of [{ width: 1440, height: 900 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize({ width, height })
+      await page.waitForTimeout(300)
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      expect(over, `${width}px`).toBeLessThanOrEqual(1)
+      if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/origin_${width}.png`, fullPage: true })
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.locator('nav.sidebar').getByRole('button', { name: 'Report', exact: true }).click()
+    await expect(page.locator('main')).toContainText(`${Math.round(oldest.region_90_km2)} km² holds 90% of 2000 model runs`, { timeout: 15_000 })
+    await expect(page.locator('main')).toContainText('not checked against real drifters')
+    expect(errors).toEqual([])
+  })
+
   test('triggers Wikimedia fallback tile provider when primary tiles fail and matches vercel CSP', async ({ page }) => {
     const requestedUrls = []
     await page.route('https://*.tile.openstreetmap.org/**', (route) => {

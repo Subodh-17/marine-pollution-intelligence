@@ -129,14 +129,24 @@ def _temporal_fraction(time_delta_hours: float, window_hours: float) -> float:
     return max(0.0, 1.0 - (time_delta_hours / window_hours))
 
 
+# A slick position known only to within more than this many km says little about one ship.
+_USEFUL_RANGE_KM = 20.0
+
+
+def _useful_range_km(traj: VesselTrajectory) -> float:
+    """Knowing less about the drift must not earn a ship points, so missing currents and very wide ranges do not widen this."""
+    return min(traj.uncertainty_km, traj.known_range_km or traj.uncertainty_km, _USEFUL_RANGE_KM)
+
+
 def _trajectory_consistency_fraction(traj: VesselTrajectory) -> tuple[float, str]:
-    """1 when the ship came inside the estimated position range of the slick at that time, 0 at twice that range."""
+    """1 when the ship came inside the estimated position range of the slick at that time, 0 at twice that range.
+    The range is the one of _useful_range_km."""
     unc = traj.uncertainty_km
     if unc is None or unc <= 0:
         if traj.min_distance_km <= 0:
             return 1.0, "Closest position matches the slick's estimated position (uncertainty unavailable)."
         return 0.0, "Slick position uncertainty is unavailable or zero; cannot determine whether the track fell inside the position range."
-    frac = max(0.0, min(1.0, 2.0 - traj.min_distance_km / unc))
+    frac = max(0.0, min(1.0, 2.0 - traj.min_distance_km / _useful_range_km(traj)))
     where = "inside" if traj.min_distance_km <= unc else "outside"
     return frac, f"Closest position is {where} the slick's estimated position range at that time (\u00b1{unc:.1f} km)."
 
@@ -312,7 +322,11 @@ def score_candidate(
     evidence = [f"Came within {traj.min_distance_km:.1f} km of where the slick is estimated to have been at that time."]
     if traj.uncertainty_km is not None and traj.uncertainty_km > 0:
         if traj.min_distance_km <= traj.uncertainty_km:
-            evidence.append(f"Its track crosses the slick's estimated position range (\u00b1{traj.uncertainty_km:.1f} km).")
+            evidence.append(
+                f"It came within the \u00b1{traj.uncertainty_km:.1f} km range of that position."
+                if traj.uncertainty_km <= min(_USEFUL_RANGE_KM, 1.5 * (traj.known_range_km or traj.uncertainty_km)) else
+                f"The slick's position at that time is only known to \u00b1{traj.uncertainty_km:.1f} km. Many ships fit so wide a range, so this alone says little."
+            )
         elif traj.min_distance_km > 2 * traj.uncertainty_km:
             evidence.append(f"This is far outside the slick's estimated position range (\u00b1{traj.uncertainty_km:.1f} km): a weak match.")
     if time_delta_hours:
@@ -368,5 +382,5 @@ def rank_candidates(
         score_candidate(t, search_radius_km, time_window_hours, weights, detection_time)
         for t in trajectories
     ]
-    candidates.sort(key=lambda c: c.final_score, reverse=True)
+    candidates.sort(key=lambda c: (-c.final_score, c.min_distance_km))
     return candidates

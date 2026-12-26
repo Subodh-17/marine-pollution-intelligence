@@ -203,7 +203,7 @@ def read_ship_file(path: str | Path, slick: SlickPath, radius_km: float, window_
             total += 1
             km = slick.distance_km(r)
             nearest_km = min(nearest_km, km)
-            if km > radius_km:
+            if not slick.is_near(r, radius_km):
                 continue
             in_place += 1
             outside = max((start - r.timestamp).total_seconds(), (r.timestamp - end).total_seconds()) / 3600

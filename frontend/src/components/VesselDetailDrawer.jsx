@@ -29,7 +29,7 @@ export default function VesselDetailDrawer({ investigation, mmsi, rank, onClose 
         <button className="drawer__close" onClick={onClose} aria-label="Close">×</button>
 
         <div className="drawer__header">
-          <div className="rank-tag">{rank === 0 ? 'Highest-priority candidate' : `Candidate #${rank + 1}`}</div>
+          <div className="rank-tag">{rank === 0 && c.final_score > 0 ? 'Highest-priority candidate' : `Candidate #${rank + 1}`}</div>
           <h2>{c.vessel_name || 'Unnamed vessel'}</h2>
           <div className="mmsi">MMSI {c.mmsi} {c.imo && `· IMO ${c.imo}`} {c.vessel_type && `· ${c.vessel_type}`}</div>
         </div>

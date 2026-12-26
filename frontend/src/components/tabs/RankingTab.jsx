@@ -111,7 +111,7 @@ export default function RankingTab({ investigation, onSelectVessel }) {
                     onChange={(e) => setSortBy(e.target.value)}
                   >
                     <option value="score_desc">Highest Index</option>
-                    <option value="distance_asc">Closest to Origin (km)</option>
+                    <option value="distance_asc">Closest to the slick (km)</option>
                     <option value="time_asc">Closest Time Delta (h)</option>
                   </select>
                 </div>

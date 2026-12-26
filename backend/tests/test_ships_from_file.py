@@ -207,6 +207,14 @@ def test_too_many_positions_are_refused_with_a_reason(image, origin, monkeypatch
     _assert_not_run(r.json(), r.text, "too many positions")
 
 
+def test_a_ship_inside_a_wide_position_range_is_read_from_the_file(tmp_path):
+    when = datetime(2019, 1, 1, 5, 0)
+    path = tmp_path / "wide.csv"
+    path.write_text(HEADER + f"419000111,2019-01-01T05:00:00,{19.0 + 55 / 111.195:.5f},71.0,10,90,90,MV WIDE,Tanker,1\n", encoding="utf-8")
+    assert len(ais_adapters.read_ship_file(path, SlickPath.point(19.0, 71.0, when, 57.8), 50.0, 2.0).records) == 1
+    assert not ais_adapters.read_ship_file(path, SlickPath.point(19.0, 71.0, when, 5.0), 50.0, 2.0).records
+
+
 def test_too_many_scanned_rows_are_refused_with_a_reason(tmp_path, monkeypatch):
     monkeypatch.setattr(ais_adapters, "MAX_CSV_ROWS_SCANNED", 5)
     when = datetime(2019, 1, 1, 5, 0)
