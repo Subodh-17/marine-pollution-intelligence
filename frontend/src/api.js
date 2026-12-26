@@ -137,15 +137,24 @@ async function refuseTooLarge(...files) {
   throw Object.assign(new Error(detail), { response: { status: 413, data: { detail } } })
 }
 
+function serverRootUrl(path) {
+  const root = API_BASE_URL.replace(/\/api\/?$/, '')
+  return `${root}${path}`
+}
+
 export const api = {
   generateIdempotencyKey,
 
   // A sleeping server needs up to a minute to start.
   health: () => client.get('/health', { timeout: 75000 }).then(r => r.data),
 
+  ready: () => axios.get(serverRootUrl('/ready'), { timeout: 25000 }).then(r => r.data),
+
   getConfig: () => client.get('/config').then(r => r.data),
 
   healthUrl: apiUrl('/health'),
+
+  readyUrl: serverRootUrl('/ready'),
 
   login: async (username, password) => {
     const res = await client.post('/auth/login', { username, password })
