@@ -167,3 +167,19 @@ def test_scoring_explanation_matches_capped_useful_range() -> None:
     frac, explanation = _trajectory_consistency_fraction(traj)
     assert frac == 0.0
     assert "outside" in explanation and "15.0 km" in explanation
+
+
+def test_a_very_large_slick_keeps_its_size_and_an_unusable_size_gets_the_usual_one(monkeypatch):
+    _env(monkeypatch)
+    assert run_drift(19.0, 71.0, WHEN, slick_radius_km=150.0).observed.uncertainty_km == 150.0   # a cap would understate where the oil can have been
+    for unusable in (None, 0.0, -5.0, float("nan"), float("inf")):
+        assert run_drift(19.0, 71.0, WHEN, slick_radius_km=unusable).observed.uncertainty_km == model.START_RADIUS_KM
+
+
+def test_the_range_with_known_currents_follows_the_same_times_as_the_position():
+    from datetime import timedelta
+    from app.ais.pipeline import SlickPath
+    row = lambda h, unc, known: {"timestamp": (WHEN - timedelta(hours=h)).isoformat(), "lat": 19.0, "lon": 71.0, "uncertainty_km": unc, "uncertainty_if_known_km": known}
+    path = SlickPath.from_drift({"backward_track": [row(24, 60.0, 20.0), row(12, 30.0, 10.0)], "observed": row(0, 2.0, None)})
+    for hours, known in ((30, 20.0), (24, 20.0), (18, 15.0), (12, 10.0), (6, 6.0), (0, 2.0), (-3, 2.0)):
+        assert path.known_range_km(WHEN - timedelta(hours=hours)) == known

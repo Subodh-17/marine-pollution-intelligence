@@ -61,6 +61,15 @@ function pinIcon(color) {
   })
 }
 
+/** Leaflet draws 179° and -179° a whole world apart, so positions are moved to the slick's side of the date line. */
+const nearLon = (lon, ref) => (Number.isFinite(lon) && Number.isFinite(ref) ? lon + 360 * Math.round((ref - lon) / 360) : lon)
+const nearSlick = (p, ref) => p && {
+  ...p,
+  lon: nearLon(p.lon, ref),
+  region_50: p.region_50?.map(([lat, lon]) => [lat, nearLon(lon, ref)]),
+  region_90: p.region_90?.map(([lat, lon]) => [lat, nearLon(lon, ref)]),
+}
+
 /** Region that holds 90% of the drift ensemble; cases saved before the ensemble existed have a circle only. */
 function UncertaintyArea({ point, pathOptions }) {
   if (point.region_90) return <Polygon positions={point.region_90} pathOptions={pathOptions} />
@@ -139,8 +148,14 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
 
   const sat = investigation.satellite
   const geo = sat.geometry
-  const drift = investigation.drift
-  const candidates = investigation.candidates
+  const slickLon = investigation.drift.observed?.lon
+  const drift = {
+    ...investigation.drift,
+    probable_origin: nearSlick(investigation.drift.probable_origin, slickLon),
+    backward_track: investigation.drift.backward_track?.map(p => nearSlick(p, slickLon)),
+    forward_track: investigation.drift.forward_track?.map(p => nearSlick(p, slickLon)),
+  }
+  const candidates = investigation.candidates?.map(c => ({ ...c, trajectory_points: c.trajectory_points?.map(p => nearSlick(p, slickLon)) }))
   const searchRadiusKm = investigation.ais_summary.search_radius_km
   const provenanceInfo = getProvenanceInfo(sat.detector_provenance)
 
@@ -183,16 +198,7 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
 
   // The origin region can lie outside the scene, and it is the area to search, so the first view includes it.
   const viewBounds = sceneBounds || (geo ? [[geo.centroid_lat - 0.3, geo.centroid_lon - 0.3], [geo.centroid_lat + 0.3, geo.centroid_lon + 0.3]] : null)
-  const fitBounds = viewBounds && (() => {
-    const refLon = viewBounds[0][1]
-    const unwrappedOrigin = (origin?.region_90 || []).map(([lat, lon]) => {
-      let adjLon = lon
-      while (adjLon - refLon > 180) adjLon -= 360
-      while (adjLon - refLon < -180) adjLon += 360
-      return [lat, adjLon]
-    })
-    return [...viewBounds, ...unwrappedOrigin]
-  })()
+  const fitBounds = viewBounds && [...viewBounds, ...(origin?.region_90 || [])]
 
   return (
     <div className="map-wrap" style={{ height }}>
