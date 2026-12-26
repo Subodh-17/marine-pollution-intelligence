@@ -8,7 +8,7 @@ Enforces fail-closed safeguards across all investigation pipelines and API endpo
 SCIENTIFIC CONTRACT (SIH-26143 ML Audit §3 & Phase 2 Priority 5):
 Ungated attribution falsely flagged 34% of Lookalike/No-Oil scenes with accused vessels.
 This policy guarantees fail-closed abstention when:
-1. Scene classifier indicates Lookalike or No-Oil (on the held-out test scenes the whole app still called 7% of the scenes without oil "Oil")
+1. Scene classifier indicates Lookalike or No-Oil (on the held-out test scenes the whole app still called 4.0% [12 of 300] of the scenes without oil "Oil")
 2. Mask is empty, malformed, or below configurable minimum area threshold
 3. Temporal correlation timestamps are missing or stale
 4. The scene lacks a positive oil verdict (LIKELY_OIL with P(Oil) >= 0.50), routing to human review

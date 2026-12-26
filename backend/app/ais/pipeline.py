@@ -6,7 +6,7 @@ brief.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from math import radians, sin, cos, sqrt, atan2
 
 from app.ais.schema import AISRecord
@@ -39,6 +39,11 @@ def clean_records(records: list[AISRecord]) -> list[AISRecord]:
     return out
 
 
+def _to_utc_naive(dt: datetime) -> datetime:
+    """Normalize aware datetimes to naive UTC to match AISRecord timestamps."""
+    return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt.tzinfo else dt
+
+
 @dataclass(frozen=True)
 class SlickPath:
     """Where the slick was estimated to be, from the oldest point traced back up to the image.
@@ -51,11 +56,22 @@ class SlickPath:
     def from_drift(cls, drift: dict) -> "SlickPath":
         # Some old saved cases hold only the oldest point.
         rows = [p for p in (*(drift.get("backward_track") or [drift.get("probable_origin")]), drift.get("observed")) if p]
-        return cls(tuple(sorted((datetime.fromisoformat(p["timestamp"]), p["lat"], p["lon"], p.get("uncertainty_km", 5.0)) for p in rows)))
+        if not rows:
+            raise ValueError("Drift data contains no positions to build a slick path.")
+        parsed = []
+        for p in rows:
+            unc = p.get("uncertainty_km")
+            parsed.append((
+                _to_utc_naive(datetime.fromisoformat(p["timestamp"])),
+                float(p["lat"]),
+                float(p["lon"]),
+                float(unc) if unc is not None else 5.0,
+            ))
+        return cls(tuple(sorted(parsed, key=lambda item: item[0])))
 
     @classmethod
     def point(cls, lat: float, lon: float, when: datetime, uncertainty_km: float = 5.0) -> "SlickPath":
-        return cls(((when, lat, lon, uncertainty_km),))
+        return cls(((_to_utc_naive(when), lat, lon, uncertainty_km),))
 
     @property
     def start(self) -> datetime:
@@ -66,17 +82,22 @@ class SlickPath:
         return self.points[-1][0]
 
     def hours_outside(self, when: datetime) -> float:
-        return max(0.0, (self.start - when).total_seconds(), (when - self.end).total_seconds()) / 3600.0
+        w = _to_utc_naive(when)
+        return max(0.0, (self.start - w).total_seconds(), (w - self.end).total_seconds()) / 3600.0
 
     def at(self, when: datetime) -> tuple[float, float, float]:
         """(lat, lon, uncertainty_km) at that time; held at the first or last point outside the path."""
-        if when <= self.start:
+        w = _to_utc_naive(when)
+        if w <= self.start:
             return self.points[0][1:]
-        for (t0, *a), (t1, *b) in zip(self.points, self.points[1:]):
-            if when <= t1:
-                f = (when - t0) / (t1 - t0)
-                # shortcut: straight line in degrees, wrong for a slick crossing 180 degrees longitude.
-                return tuple(x + f * (y - x) for x, y in zip(a, b))
+        for (t0, lat0, lon0, u0), (t1, lat1, lon1, u1) in zip(self.points, self.points[1:]):
+            if w <= t1:
+                if t1 == t0:
+                    return (lat1, lon1, u1)
+                f = (w - t0) / (t1 - t0)
+                dlon = ((lon1 - lon0 + 540.0) % 360.0) - 180.0
+                lon = ((lon0 + f * dlon + 540.0) % 360.0) - 180.0
+                return (lat0 + f * (lat1 - lat0), lon, u0 + f * (u1 - u0))
         return self.points[-1][1:]
 
     def distance_km(self, r: AISRecord) -> float:
