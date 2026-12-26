@@ -32,13 +32,13 @@ def analyze_behavior(traj: VesselTrajectory) -> list[BehaviorFlag]:
         if delta < 0:
             flags.append(BehaviorFlag(
                 code="SPEED_DROP",
-                description=f"Speed reduced by {abs(delta):.1f} kn near {t.isoformat()} - possible slow-down/discharge behaviour.",
+                description=f"Speed reduced by {abs(delta):.1f} kn near {t.isoformat()} - ships slow down for many reasons.",
                 severity="notable",
             ))
         else:
             flags.append(BehaviorFlag(
                 code="SPEED_INCREASE",
-                description=f"Speed increased by {delta:.1f} kn near {t.isoformat()} - possible evasive departure.",
+                description=f"Speed increased by {delta:.1f} kn near {t.isoformat()} - no cause is known.",
                 severity="notable",
             ))
 
@@ -53,14 +53,14 @@ def analyze_behavior(traj: VesselTrajectory) -> list[BehaviorFlag]:
     if len(slow_points) >= max(2, len(traj.points) * 0.3) and len(traj.points) >= 3:
         flags.append(BehaviorFlag(
             code="LOITERING",
-            description=f"Vessel held speed <= {LOITER_SPEED_KNOTS} kn for {len(slow_points)} of {len(traj.points)} recorded pings - possible loitering/discharge.",
+            description=f"Vessel held speed <= {LOITER_SPEED_KNOTS} kn for {len(slow_points)} of {len(traj.points)} recorded pings - ships wait for many reasons.",
             severity="high",
         ))
 
     if traj.max_gap_minutes >= AIS_GAP_ANOMALY_MINUTES:
         flags.append(BehaviorFlag(
             code="AIS_GAP",
-            description=f"AIS transmission gap of {traj.max_gap_minutes:.0f} minutes detected - transponder may have been disabled.",
+            description=f"AIS transmission gap of {traj.max_gap_minutes:.0f} minutes detected - reception, coverage or the transponder can cause this.",
             severity="high",
         ))
 

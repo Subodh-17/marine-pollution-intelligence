@@ -109,7 +109,7 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel, on
           <div className="ais-funnel__arrow">→</div>
           <div className="ais-funnel__step"><div className="n">{live ? live.cleaned_records : ais.cleaned_records}</div><div className="l">Cleaned</div></div>
           <div className="ais-funnel__arrow">→</div>
-          <div className="ais-funnel__step"><div className="n">{live ? live.within_spatial_filter : ais.within_spatial_filter}</div><div className="l">Within radius</div></div>
+          <div className="ais-funnel__step"><div className="n">{live ? live.within_spatial_filter : ais.within_spatial_filter}</div><div className="l">Near the slick</div></div>
           <div className="ais-funnel__arrow">→</div>
           <div className="ais-funnel__step"><div className="n">{data.vessel_count}</div><div className="l">Candidate vessels</div></div>
         </div>

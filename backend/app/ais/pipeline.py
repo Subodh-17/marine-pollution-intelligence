@@ -51,6 +51,7 @@ class SlickPath:
     The oil may have been released at any time along this path, so a ship is compared with the
     slick's position at the ship's own time and not only with the oldest point."""
     points: tuple  # ((time, lat, lon, uncertainty_km), ...), oldest first
+    known_ranges: tuple = ()  # for each point: the uncertainty it would have if no current were missing; empty when none was
 
     @classmethod
     def from_drift(cls, drift: dict) -> "SlickPath":
@@ -67,7 +68,12 @@ class SlickPath:
                 float(p["lon"]),
                 float(unc) if unc is not None else 5.0,
             ))
-        return cls(tuple(sorted(parsed, key=lambda item: item[0])))
+        parsed, rows = zip(*sorted(zip(parsed, rows), key=lambda item: item[0][0]))
+        known = tuple(
+            float(p["uncertainty_if_known_km"]) if p.get("uncertainty_if_known_km") is not None else q[3]
+            for p, q in zip(rows, parsed)
+        )
+        return cls(parsed, known if any(k != q[3] for k, q in zip(known, parsed)) else ())
 
     @classmethod
     def point(cls, lat: float, lon: float, when: datetime, uncertainty_km: float = 5.0) -> "SlickPath":
@@ -100,9 +106,26 @@ class SlickPath:
                 return (lat0 + f * (lat1 - lat0), lon, u0 + f * (u1 - u0))
         return self.points[-1][1:]
 
+    def known_range_km(self, when: datetime) -> float:
+        w = _to_utc_naive(when)
+        ranges = self.known_ranges
+        if not ranges:
+            return self.at(w)[2]
+        if w <= self.start:
+            return ranges[0]
+        for (t0, _, _, _), r0, (t1, _, _, _), r1 in zip(self.points, ranges, self.points[1:], ranges[1:]):
+            if w <= t1:
+                return r1 if t1 == t0 else r0 + ((w - t0) / (t1 - t0)) * (r1 - r0)
+        return ranges[-1]
+
     def distance_km(self, r: AISRecord) -> float:
         lat, lon, _ = self.at(r.timestamp)
         return haversine_km(lat, lon, r.lat, r.lon)
+
+    def is_near(self, r: AISRecord, radius_km: float) -> bool:
+        """Within the search radius, or within the slick's own position range where that is wider."""
+        lat, lon, unc = self.at(r.timestamp)
+        return haversine_km(lat, lon, r.lat, r.lon) <= max(radius_km, unc or 0.0)
 
 
 def _summarize_exclusions(
@@ -118,11 +141,11 @@ def _summarize_exclusions(
     out = []
     for mmsi, pts in by_mmsi.items():
         min_distance_km = min(path.distance_km(p) for p in pts)
-        in_radius = min_distance_km <= radius_km
+        in_radius = any(path.is_near(p, radius_km) for p in pts)
         if any(window_start <= p.timestamp <= window_end for p in pts):
             reason = (
                 f"sent AIS positions in the investigated period, but never came within {radius_km:.0f} km "
-                "of where the slick is estimated to have been at that time."
+                "of where the slick is estimated to have been at that time, or within the range of that estimate."
             )
         elif in_radius and all(p.timestamp > window_end for p in pts):
             reason = "was only recorded after the image was taken, so it cannot have released oil that the image shows."
@@ -169,6 +192,7 @@ class VesselTrajectory:
     # of vessel behaviour - see app/ais/behavior.py's POSITION_JUMP flag for
     # how it's surfaced with that distinction made explicit.
     position_jumps: list = field(default_factory=list)
+    known_range_km: float | None = None  # uncertainty_km as it would be if no current were missing
     # Distance to the slick as seen in the image, where min_distance_km uses the slick's position at the ship's time.
     min_distance_to_detection_km: float | None = None
     closest_approach_to_detection_time: datetime | None = None
@@ -300,6 +324,7 @@ def reconstruct_trajectories(
             points=pts,
             min_distance_km=distances[min_idx],
             uncertainty_km=uncertainty_km,
+            known_range_km=path.known_range_km(pts[min_idx].timestamp),
             slick_lat=slick_lat,
             slick_lon=slick_lon,
             time_delta_hours=path.hours_outside(pts[min_idx].timestamp),
@@ -335,7 +360,7 @@ def match_ships(records: list[AISRecord], path: SlickPath, radius_km: float, win
     a ship that came later cannot have released oil that the image already shows."""
     start, end = path.start - timedelta(hours=window_hours), path.end
     cleaned = clean_records(records)
-    in_place = [r for r in cleaned if path.distance_km(r) <= radius_km]
+    in_place = [r for r in cleaned if path.is_near(r, radius_km)]
     in_window = [r for r in in_place if start <= r.timestamp <= end]
     trajectories = reconstruct_trajectories(in_window, path, *path.points[-1][1:3])
     excluded = _summarize_exclusions(cleaned, {t.mmsi for t in trajectories}, path, radius_km, start, end)

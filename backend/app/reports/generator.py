@@ -97,7 +97,24 @@ def _data_used(sat: dict, env: dict | None, drift: dict, ais: dict, unknown: str
     return lines
 
 
+def _origin_regions(drift: dict) -> str:
+    """The origin regions and what they rest on; empty for cases saved before the ensemble existed."""
+    e, p = drift.get("ensemble"), drift["probable_origin"]
+    if not e or p.get("region_50_km2") is None or p.get("region_90_km2") is None:
+        return ""
+    low, high = e["wind_factor_range"]
+    unknown = f" ({e['current_unknown_ms']} m/s for the {e['hours_without_current']:g} h traced back without a current of their own)" if e.get("hours_without_current") else ""
+    return (
+        f"**Origin region if released then:** {p['region_50_km2']:.0f} km² holds 50% and {p['region_90_km2']:.0f} km² holds 90% of {e['members']} model runs  \n"
+        f"**What varies between runs:** wind factor {low:.0%} to {high:.0%}, turn {e['deflection_range_deg'][0]:.0f}° to {e['deflection_range_deg'][1]:.0f}°, "
+        f"current error {e['current_error_ms']} m/s{unknown}, wind error {e['wind_error_ms']} m/s (standard deviations), spreading {e['diffusion_m2s']:.0f} m²/s  \n"
+        "**Limit:** the regions show the spread of the model. They were not checked against real drifters or spills and are not a measured probability.  \n"
+    )
+
+
 def _fmt_pt(p: dict) -> str:
+    if p["label"] == "OBSERVED":
+        return f"OBSERVED ({p['timestamp']}): {p['lat']:.4f}, {p['lon']:.4f}"
     return f"{p['label']} ({p['timestamp']}): {p['lat']:.4f}, {p['lon']:.4f}  [uncertainty ~{p['uncertainty_km']} km]"
 
 
@@ -369,7 +386,7 @@ def generate_markdown_report(inv: Investigation) -> str:
         lines.append("Backward trajectory (oldest to observed):\n")
         for p in drift["backward_track"]:
             lines.append(f"- {_fmt_pt(p)}")
-        lines.append(f"- {_fmt_pt(drift['observed'])}")
+        lines.append(f"- {_fmt_pt(drift['observed'])}" + (f"  [slick radius ~{drift['observed']['uncertainty_km']} km]" if drift.get("ensemble") else ""))
     else:
         lines.append("Not computed — " + (unknown if unknown else "environmental data unavailable." if sat.get("geometry") else "no slick was detected to hindcast from."))
     for note in drift.get("notes", []):
@@ -382,6 +399,7 @@ def generate_markdown_report(inv: Investigation) -> str:
             f"**Position:** {origin['lat']}°, {origin['lon']}°  \n"
             f"**Time:** {origin['timestamp']}. The model traces back no further; the oil may have been released at any time since.  \n"
             f"**Confidence:** {drift['origin_confidence']} (falls with the number of hours traced back)  \n"
+            + _origin_regions(drift) +
             f"**Environment data source used for drift:** {_LABELS.get(drift['environment_source'], drift['environment_source'])}"
         )
     else:
@@ -402,7 +420,7 @@ def generate_markdown_report(inv: Investigation) -> str:
             f"- AIS source: **{ais['ais_source']}** (reference: {ais['reference_dataset']})\n"
             f"- Raw records ingested: {ais['total_raw_records']}\n"
             f"- After cleaning: {ais['cleaned_records']}\n"
-            f"- Within {ais['search_radius_km']} km of the slick's position at that time: {ais['within_spatial_filter']}\n"
+            f"- Within {ais['search_radius_km']} km of the slick's position at that time, or inside its position range where that is wider: {ais['within_spatial_filter']}\n"
             f"- Of those, in the investigated period: {ais['within_final_filter']}\n"
             f"- Unique vessels in final candidate pool: {ais['unique_vessels_in_window']}\n"
             f"- Investigated period: {ais['window_start']} -> {ais['window_end']}"
@@ -432,7 +450,7 @@ def generate_markdown_report(inv: Investigation) -> str:
             lines.append(f"  - {e}")
 
     lines.append("\n## 12. Vessel Ranking")
-    lines.append("| Rank | Vessel | MMSI | Distance (origin) | Time delta | Score | Confidence | Data completeness |")
+    lines.append("| Rank | Vessel | MMSI | Distance to the slick at that time | Time delta | Score | Confidence | Data completeness |")
     lines.append("|---|---|---|---|---|---|---|---|")
     for i, c in enumerate(candidates, start=1):
         cd = c.to_dict()
@@ -443,8 +461,10 @@ def generate_markdown_report(inv: Investigation) -> str:
         )
 
     lines.append("\n## 13. Evidence Breakdown (Top Candidate)")
-    if candidates:
-        top = candidates[0].to_dict()
+    top = candidates[0].to_dict() if candidates else None
+    if top and not top["final_score"]:
+        lines.append("No top candidate: no ship came close enough to the slick's position to score.")
+    elif top:
         lines.append(f"**{_plain_md(top['vessel_name'] or top['mmsi'])} - Final Score: {top['final_score']}/100**\n")
         for b in top["breakdown"]:
             lines.append(f"- {b['component'].replace('_',' ').title()}: {b['points']}/{b['max_points']} — {b['explanation']}")
@@ -454,9 +474,9 @@ def generate_markdown_report(inv: Investigation) -> str:
         "Attribution scores are a **transparent, weighted spatio-temporal correlation index**, "
         "not a statistical probability of guilt and not a legal finding. **AIS-based vessel "
         "ranking is probabilistic investigative assistance** intended to prioritise which vessels "
-        "warrant further human investigation - it is not a determination of fault. The "
-        "highest-ranked vessel is described as the **highest-priority candidate** for further "
-        "investigation, based on the available evidence."
+        "warrant further human investigation - it is not a determination of fault."
+        + (" The highest-ranked vessel is described as the **highest-priority candidate** for further "
+           "investigation, based on the available evidence." if top and top["final_score"] else "")
     )
 
     lines.append("\n## 15. Limitations")
@@ -465,7 +485,8 @@ def generate_markdown_report(inv: Investigation) -> str:
         f"- Detection confidence for this investigation is a {_confidence_wording(detector_provenance)} "
         "(not the chance that it is right); classical scores are a plausibility index from "
         "shape/texture, model scores are the classifier's own output.\n"
-        "- The drift model is a simplified advection model (centroid transport only; no spreading/diffusion).\n"
+        "- The drift model is a simplified advection model (centroid transport; no waves or coastline)."
+        + (" Its origin regions show the spread of the model and were not checked against real drifters or spills." if drift.get("ensemble") else "") + "\n"
         + "".join(f"- {line}\n" for line in _data_used(sat, env, drift, ais, unknown)) +
         "- Spill age is a low-confidence, single-scene heuristic.\n"
         "- AIS data can contain gaps, spoofing, or errors; absence of AIS proximity does not exonerate a vessel, "
@@ -536,8 +557,8 @@ def generate_csv_report(inv: Investigation) -> str:
             "AIS-based vessel ranking is probabilistic investigative assistance, not a legal or "
             "statistical determination of fault.",
         ),
-        ("top_candidate_vessel", (inv.candidates[0].to_dict()["vessel_name"] or inv.candidates[0].to_dict()["mmsi"]) if inv.candidates else "n/a"),
-        ("top_candidate_score", inv.candidates[0].to_dict()["final_score"] if inv.candidates else "n/a"),
+        ("top_candidate_vessel", (inv.candidates[0].to_dict()["vessel_name"] or inv.candidates[0].to_dict()["mmsi"]) if inv.candidates and inv.candidates[0].to_dict()["final_score"] else "n/a"),
+        ("top_candidate_score", inv.candidates[0].to_dict()["final_score"] if inv.candidates and inv.candidates[0].to_dict()["final_score"] else "n/a"),
     ]
 
     buf = io.StringIO()

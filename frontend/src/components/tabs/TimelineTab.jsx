@@ -79,7 +79,7 @@ export default function TimelineTab({ investigation, onSelectVessel }) {
               <div className={`timeline-node__dot ${n.kind}`} />
               <div className="timeline-node__label">{n.label || (n.t_offset_hours > 0 ? `T+${n.t_offset_hours}h` : `T${n.t_offset_hours}h`)}</div>
               <div className="timeline-node__time">{n.timestamp.slice(0, 16).replace('T', ' ')}</div>
-              {n.uncertainty_km !== undefined && <div className="timeline-node__unc">±{n.uncertainty_km} km</div>}
+              {n.uncertainty_km !== undefined && (n.kind !== 'observed' || drift.ensemble) && <div className="timeline-node__unc">{n.kind === 'observed' ? 'slick radius ' : '±'}{n.uncertainty_km} km</div>}
             </div>
           ))}
         </div>

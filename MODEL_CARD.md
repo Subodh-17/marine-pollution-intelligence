@@ -9,7 +9,7 @@ the JSON files in [`backend/data/ml_checkpoints/`](backend/data/ml_checkpoints/)
 | Slick outline | `SpillUNet`, a small U-Net | Yes | 450 held-out scenes |
 | Single-band images | Classical dark-spot detection | No | Never above "needs human review" |
 | Age | Rule from shape and wind | No | Not validated |
-| Drift | 3% of wind plus surface current | No | Not validated against real drift tracks |
+| Drift | 3% of wind plus surface current, with an ensemble for the origin regions | No | Not validated against real drift tracks |
 | Ship score | Eight weighted rules | No | Behaviour tests only; no real cases with a known source |
 
 ## Detection
@@ -50,15 +50,35 @@ These are clean, artificial images. On the real test set the classical method go
 ## Drift
 
 The slick's centre is moved with the surface current plus 3% of the wind, turned 15 degrees, in 30-minute steps: back 24 hours and
-forward 48 hours. There is no spreading, no waves and no coastline. The turn is to the right of the wind north of the equator and to the left south of it. The shown range
-(0.8 km plus 0.55 km per hour) is a rule of thumb, not a measured error.
+forward 48 hours. There are no waves and no coastline. The turn is to the right of the wind north of the equator and to the left south of it.
+
+**Origin regions.** 2,000 copies of the slick are moved with inputs that differ as in this table, and the map shows the regions that
+hold 50% and 90% of them. The shown range (±km) is the distance from the main track that holds 90% of them; at the image time it is the
+radius of the slick. Each copy keeps its values for the whole run. Wind and current are read at the slick's position in the image for every
+hour, so changes along the track are not included.
+
+| Input | Values | Basis |
+| :--- | :--- | :--- |
+| Wind factor | 1% to 4%, the same during one run | [NOAA GNOME](https://gnome.orr.noaa.gov/doc/pygnome/tech_notes.html) |
+| Spreading (diffusion) | 10 m²/s | NOAA GNOME, for coastal water |
+| Turn from the wind | 0° to 30° | Assumption |
+| Error in the current | Standard deviation 0.10 m/s in each direction; 0.30 m/s for hours without a current of their own | Assumption |
+| Error in the wind | Standard deviation 1.5 m/s in each direction | Assumption |
+| Start position | Evenly over a circle as wide as the slick is long | Measured slick length |
+
+`backend/tests/test_origin_regions.py` checks the calculation against cases with a known answer: steady wind and current, pure diffusion and
+a constant current error. **The regions were not checked against real drifters or spills.** "90%" means 90% of the model runs, not a 90% chance.
 
 **The time of release is unknown.** The "oldest traced point" is 24 hours before the image because the model stops there, not
 because the oil was released then. Ships are therefore compared with the whole path.
 
 ## Ship score
 
-`backend/app/scoring/attribution.py` compares each ship position with where the slick was at that same hour.
+`backend/app/scoring/attribution.py` compares each ship position with where the slick was at that same hour. Ships inside the search radius
+are compared, and also ships inside the slick's own position range where that is wider. The distance is measured to the main track, while the
+map shows regions that lean to one side, so a ship can be inside one and outside the other. The range used for the
+score never exceeds 20 km and is never wider than it would be with currents for every hour, so not knowing the drift earns no points for
+being inside it. A wide range can still add a few points in a rare case, because it lets more positions of a ship count (sharp turns, for example).
 
 | Factor | Weight |
 | :--- | ---: |

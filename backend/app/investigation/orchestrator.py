@@ -409,8 +409,7 @@ def _drift_result_to_dict(dr) -> dict:
     def pt(p):
         if p is None:
             return None
-        return {"t_offset_hours": p.t_offset_hours, "timestamp": p.timestamp, "lat": p.lat, "lon": p.lon,
-                "uncertainty_km": p.uncertainty_km, "label": p.label}
+        return {k: v for k, v in vars(p).items() if v is not None}
     return {
         "observed": pt(dr.observed),
         "backward_track": [pt(p) for p in dr.backward_track],
@@ -422,6 +421,7 @@ def _drift_result_to_dict(dr) -> dict:
         "wind_deflection_deg": dr.wind_deflection_deg,
         "drift_status": getattr(dr, "drift_status", "COMPLETED"),
         "notes": dr.notes,
+        "ensemble": dr.ensemble,
     }
 
 
@@ -1029,6 +1029,7 @@ def run_investigation(
                     forward_hours=settings.drift_forward_hours,
                     allow_synthetic=(mode != "real_satellite"),
                     mode=mode,
+                    slick_radius_km=geometry.length_km / 2,
                 )
                 log("Hindcast completed")
                 log("Spill origin estimated")
@@ -1107,7 +1108,7 @@ def run_investigation(
             raw_records, ais_source_tag, ais_reference_dataset = resolve_ais_records(
                 origin_lat, origin_lon,
                 # wide enough to cover the slick's whole path, not only its oldest point
-                search_radius_km + haversine_km(origin_lat, origin_lon, geometry.centroid_lat, geometry.centroid_lon),
+                max(search_radius_km, *(p[3] for p in slick_path.points)) + haversine_km(origin_lat, origin_lon, geometry.centroid_lat, geometry.centroid_lon),
                 window_start_probe, window_end_probe,
                 fallback_records=synthetic_fleet,
                 fallback_source_tag="SYNTHETIC_DEMO",

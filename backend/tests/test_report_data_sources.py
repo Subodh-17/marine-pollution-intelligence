@@ -112,7 +112,10 @@ def _drift(monkeypatch, current_for_step):
 
 def test_missing_currents_leave_the_track_unchanged_but_are_stated(monkeypatch):
     zero, missing = _drift(monkeypatch, lambda _: 0.0), _drift(monkeypatch, lambda _: None)
-    assert (missing.backward_track, missing.forward_track) == (zero.backward_track, zero.forward_track)
+    path = lambda d: [(p.timestamp, p.lat, p.lon) for p in d.backward_track + d.forward_track]
+    assert path(missing) == path(zero)
+    # Unknown currents are not the same as measured zero currents, so the region to search grows.
+    assert missing.backward_track[0].region_90_km2 > zero.backward_track[0].region_90_km2
     assert (zero.drift_status, missing.drift_status) == ("COMPLETED", "DEGRADED_PARTIAL_WIND")
     assert "Ocean currents were not available and are not included in this drift" in missing.notes[-1]
 

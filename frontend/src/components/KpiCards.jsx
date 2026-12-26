@@ -16,7 +16,7 @@ export default function KpiCards({ investigation }) {
   const geo = investigation.satellite.geometry
   const age = investigation.satellite.age_estimate
   const origin = investigation.drift.probable_origin
-  const top = investigation.candidates[0]
+  const top = investigation.candidates.find((c) => c.final_score > 0) // sorted by score
   const provenanceInfo = getConfidencePresentation(investigation.satellite)
   const areaNote = investigation.satellite.detector_provenance === DETECTOR_PROVENANCE.ML_REAL ? ' · usually an underestimate' : ''
   const locationUnknown = isLocationUnknown(investigation)
@@ -72,7 +72,7 @@ export default function KpiCards({ investigation }) {
       <Card
         label="Top candidate"
         value={top ? (top.vessel_name || top.mmsi) : '—'}
-        sub={top ? `Attribution score ${top.final_score}/100` : 'No candidates'}
+        sub={top ? `Attribution score ${top.final_score}/100` : investigation.candidates.length ? 'No ship came close enough to score' : 'No candidates'}
         accent="var(--signal-coral)"
       />
     </div>
