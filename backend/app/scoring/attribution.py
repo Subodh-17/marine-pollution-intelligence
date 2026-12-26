@@ -131,9 +131,14 @@ def _temporal_fraction(time_delta_hours: float, window_hours: float) -> float:
 
 def _trajectory_consistency_fraction(traj: VesselTrajectory) -> tuple[float, str]:
     """1 when the ship came inside the estimated position range of the slick at that time, 0 at twice that range."""
-    frac = max(0.0, min(1.0, 2.0 - traj.min_distance_km / traj.uncertainty_km))
-    where = "inside" if traj.min_distance_km <= traj.uncertainty_km else "outside"
-    return frac, f"Closest position is {where} the slick's estimated position range at that time (\u00b1{traj.uncertainty_km:.1f} km)."
+    unc = traj.uncertainty_km
+    if unc is None or unc <= 0:
+        if traj.min_distance_km <= 0:
+            return 1.0, "Closest position matches the slick's estimated position (uncertainty unavailable)."
+        return 0.0, "Slick position uncertainty is unavailable or zero; cannot determine whether the track fell inside the position range."
+    frac = max(0.0, min(1.0, 2.0 - traj.min_distance_km / unc))
+    where = "inside" if traj.min_distance_km <= unc else "outside"
+    return frac, f"Closest position is {where} the slick's estimated position range at that time (\u00b1{unc:.1f} km)."
 
 
 # Below this speed the reported course is noise: an anchored ship swings in every direction.
@@ -305,10 +310,11 @@ def score_candidate(
         breakdown.append(ScoreBreakdown(component=name, weight=w, raw_fraction=frac, points=pts, max_points=w, explanation=expl))
 
     evidence = [f"Came within {traj.min_distance_km:.1f} km of where the slick is estimated to have been at that time."]
-    if traj.min_distance_km <= traj.uncertainty_km:
-        evidence.append(f"Its track crosses the slick's estimated position range (\u00b1{traj.uncertainty_km:.1f} km).")
-    elif traj.min_distance_km > 2 * traj.uncertainty_km:
-        evidence.append(f"This is far outside the slick's estimated position range (\u00b1{traj.uncertainty_km:.1f} km): a weak match.")
+    if traj.uncertainty_km is not None and traj.uncertainty_km > 0:
+        if traj.min_distance_km <= traj.uncertainty_km:
+            evidence.append(f"Its track crosses the slick's estimated position range (\u00b1{traj.uncertainty_km:.1f} km).")
+        elif traj.min_distance_km > 2 * traj.uncertainty_km:
+            evidence.append(f"This is far outside the slick's estimated position range (\u00b1{traj.uncertainty_km:.1f} km): a weak match.")
     if time_delta_hours:
         evidence.append(f"Its closest position is {time_delta_hours:.1f} h outside the traced drift period.")
     if head_frac > 0.6:

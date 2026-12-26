@@ -394,7 +394,7 @@ def _public_artifact_warning(summary: dict) -> str | None:
         return "owner_lock_probe_failed"
     if summary.get("long_lived_owner_pins", 0) > 0:
         return "long_lived_owner_lease_active"
-    if isinstance(reason, str) and reason:
+    if isinstance(reason, str) and reason and all(ch.isalnum() or ch == "_" for ch in reason) and reason.islower():
         return reason
     if summary.get("warning") == "DATABASE_URL is configured without durable ARTIFACTS_DIR; keeping SAR images inline in DB JSON.":
         return summary.get("warning")
@@ -410,23 +410,17 @@ def _public_artifact_warning(summary: dict) -> str | None:
 def _sanitize_public_artifact_summary(art_summary: dict, *, auth_enabled: bool) -> dict:
     """Strips lease IDs, worker PIDs, filesystem paths, and raw internal warnings from public `/ready`."""
     safe_warning = _public_artifact_warning(art_summary)
-    if auth_enabled:
-        return {
-            "status": art_summary.get("status"),
-            "durable": art_summary.get("durable"),
-            "decoupling_active": art_summary.get("decoupling_active"),
-            "retention_blocked": art_summary.get("retention_blocked", False),
-            "integrity_mode": art_summary.get("integrity_mode"),
-            "over_capacity": art_summary.get("over_capacity", False),
-            "long_lived_owner_pins": art_summary.get("long_lived_owner_pins", 0),
-            "owner_lock_probe_errors": art_summary.get("owner_lock_probe_errors", 0),
-            "warning": safe_warning,
-        }
-    redacted = dict(art_summary)
-    redacted.pop("offending_lease_file", None)
-    redacted.pop("warnings", None)
-    redacted["warning"] = safe_warning
-    return redacted
+    return {
+        "status": art_summary.get("status"),
+        "durable": art_summary.get("durable"),
+        "decoupling_active": art_summary.get("decoupling_active"),
+        "retention_blocked": art_summary.get("retention_blocked", False),
+        "integrity_mode": art_summary.get("integrity_mode"),
+        "over_capacity": art_summary.get("over_capacity", False),
+        "long_lived_owner_pins": art_summary.get("long_lived_owner_pins", 0),
+        "owner_lock_probe_errors": art_summary.get("owner_lock_probe_errors", 0),
+        "warning": safe_warning,
+    }
 
 
 @lru_cache(maxsize=1)  # the scene never changes, and anyone can call /ready

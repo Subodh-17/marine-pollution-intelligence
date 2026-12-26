@@ -21,7 +21,7 @@ export default function TimelineTab({ investigation, onSelectVessel }) {
           <p style={{ color: 'var(--text-secondary)', fontSize: 13.5 }}>
             {isLocationUnknown(investigation) ? LOCATION_UNKNOWN_TEXT : isTimeUnknown(investigation) ? TIME_UNKNOWN_TEXT : isMetoceanUnavailable
               ? 'Drift reconstruction unavailable: real metocean data (wind and ocean currents) could not be retrieved. To maintain scientific validity, synthetic trajectories are refused for satellite observations.'
-              : 'No slick was detected in this scene, so there is no drift trajectory or probable origin to build a timeline from.'}
+              : 'No slick was detected in this scene, so there is no drift trajectory or oldest traced point to build a timeline from.'}
           </p>
         </div>
       </div>

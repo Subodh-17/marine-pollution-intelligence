@@ -167,7 +167,7 @@ export default function ReportTab({ investigation, onUpdateInvestigation }) {
         <span><strong>Incident:</strong> #{investigation.id}</span>
         <span><strong>Mode:</strong> {investigation.mode || 'investigation'}</span>
         <span><strong>Verdict:</strong> {investigation.satellite?.scene_classification?.label || 'Unknown'}</span>
-        <span><strong>Attribution:</strong> {investigation.ais_summary?.attribution_status || 'Evaluated'}</span>
+        <span><strong>Attribution:</strong> {investigation.ais_summary?.attribution_status || 'Unknown'}</span>
       </div>
 
       <div className="report-toolbar">
