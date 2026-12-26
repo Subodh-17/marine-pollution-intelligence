@@ -16,7 +16,7 @@ hackathon prototype:
   - R(theta): rotation applied to the wind vector to approximate the
     empirically observed deflection of wind-driven drift from the pure
     downwind direction (Ekman-type effect); default 15 deg in this build
-    (configurable; sign should invert for southern-hemisphere deployments)
+    (configurable), to the right north of the equator and to the left south of it
 
 The model is integrated with simple forward Euler steps over a
 configurable time step, re-sampling environment conditions at the current
@@ -47,6 +47,11 @@ EARTH_RADIUS_M = 6_371_000.0
 # Uncertainty growth: radius (km) = BASE_UNCERTAINTY_KM + GROWTH_KM_PER_HOUR * |t_hours|
 BASE_UNCERTAINTY_KM = 0.8
 GROWTH_KM_PER_HOUR = 0.55
+
+
+def _wind_deflection_deg(lat: float) -> float:
+    """The Coriolis force turns the drift right of the wind in the north and left of it in the south."""
+    return WIND_DEFLECTION_DEG if lat >= 0 else -WIND_DEFLECTION_DEG
 
 
 @dataclass
@@ -143,7 +148,7 @@ def _step_position(
     wind_speed = env.wind_speed_ms if env.wind_speed_ms is not None else 0.0
     wind_dir = env.wind_dir_deg if env.wind_dir_deg is not None else 0.0
     wind_toward_deg = (wind_dir + 180) % 360
-    deflected = (wind_toward_deg + WIND_DEFLECTION_DEG) % 360
+    deflected = (wind_toward_deg + _wind_deflection_deg(q_lat)) % 360
     wind_rad = math.radians(deflected)
     wind_u = WIND_DRIFT_FACTOR * wind_speed * math.sin(wind_rad)
     wind_v = WIND_DRIFT_FACTOR * wind_speed * math.cos(wind_rad)
@@ -291,6 +296,7 @@ def run_drift(
         probable_origin=origin,
         origin_confidence=origin_confidence,
         environment_source=back_src,
+        wind_deflection_deg=_wind_deflection_deg(observed_lat),
         drift_status=drift_status,
         notes=notes,
     )

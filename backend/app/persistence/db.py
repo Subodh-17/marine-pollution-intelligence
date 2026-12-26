@@ -53,6 +53,7 @@ import pathlib
 import re
 import sqlite3
 import threading
+import time
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -65,6 +66,7 @@ _log = get_logger("persistence.db")
 
 _initialized_paths: set[str] = set()
 _SCHEMA_INIT_LOCK = threading.RLock()
+SCHEMA_CREATION_WAIT_SECONDS = 1.0
 _WRITE_SEQ_LOCK = threading.Lock()
 _DB_WRITE_SEQ: int = 0
 _FALLBACK_WRITE_SEQ: int = 0
@@ -1050,6 +1052,24 @@ def _check_sqlite_write_capability(
                 pass
 
 
+def _await_schema_from_other_process(conn: sqlite3.Connection, path: str) -> None:
+    """Wait briefly while another process that has just created this file adds its tables.
+
+    `_SCHEMA_INIT_LOCK` covers threads of one process only. A file older than a few seconds is not
+    being created, so an old empty or foreign database is still refused at once.
+    """
+    if get_settings().database_mandatory:
+        return  # created under a temporary name and linked in whole, so never seen half-built
+    deadline = time.monotonic() + SCHEMA_CREATION_WAIT_SECONDS
+    while time.monotonic() < deadline and not _sqlite_schema_ready_readonly(conn):
+        try:
+            if time.time() - os.path.getmtime(path) > SCHEMA_CREATION_WAIT_SECONDS:
+                return
+        except OSError:
+            return
+        time.sleep(0.05)
+
+
 def _validate_sqlite_application_schema(
     conn: sqlite3.Connection,
     *,
@@ -1527,6 +1547,7 @@ def _connect_sqlite(
             and path not in _initialized_paths
         )
         if validate_existing:
+            _await_schema_from_other_process(conn, path)
             _validate_sqlite_application_schema(
                 conn,
                 mandatory=get_settings().database_mandatory,

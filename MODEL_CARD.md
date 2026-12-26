@@ -50,7 +50,7 @@ These are clean, artificial images. On the real test set the classical method go
 ## Drift
 
 The slick's centre is moved with the surface current plus 3% of the wind, turned 15 degrees, in 30-minute steps: back 24 hours and
-forward 48 hours. There is no spreading, no waves and no coastline. The turn is meant for the northern hemisphere. The shown range
+forward 48 hours. There is no spreading, no waves and no coastline. The turn is to the right of the wind north of the equator and to the left south of it. The shown range
 (0.8 km plus 0.55 km per hour) is a rule of thumb, not a measured error.
 
 **The time of release is unknown.** The "oldest traced point" is 24 hours before the image because the model stops there, not
