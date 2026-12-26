@@ -140,3 +140,30 @@ def test_regions_stay_valid_across_the_date_line(monkeypatch):
     p = run_drift(10.0, 179.45, WHEN).backward_track[0]
     assert p.lon < 0 and np.ptp([v[1] for v in p.region_90]) < 2 and any(v[1] < -180 for v in p.region_90)   # one piece, not a band around the world
     assert destination_point(p.lat, p.lon, 0, 1)[0] > p.lat
+
+
+def test_summarize_rejects_non_finite_offsets() -> None:
+    import numpy as np
+    import pytest
+    from app.drift.ensemble import summarize
+
+    with pytest.raises(ValueError, match="Non-finite"):
+        summarize(np.array([[np.nan, 0.0], [1.0, 2.0]]), 10.0, 72.0)
+    with pytest.raises(ValueError, match="Non-finite"):
+        summarize(np.array([[np.inf, 0.0], [1.0, 2.0]]), 10.0, 72.0)
+
+
+def test_origin_regions_report_skips_none_areas() -> None:
+    from app.reports.generator import _origin_regions
+
+    assert _origin_regions({"ensemble": {"members": 10}, "probable_origin": {"region_50_km2": None, "region_90_km2": None}}) == ""
+
+
+def test_scoring_explanation_matches_capped_useful_range() -> None:
+    from types import SimpleNamespace
+    from app.scoring.attribution import _trajectory_consistency_fraction
+
+    traj = SimpleNamespace(min_distance_km=40.0, uncertainty_km=58.0, known_range_km=15.0)
+    frac, explanation = _trajectory_consistency_fraction(traj)
+    assert frac == 0.0
+    assert "outside" in explanation and "15.0 km" in explanation

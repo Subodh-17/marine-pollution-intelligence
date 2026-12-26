@@ -69,7 +69,10 @@ class SlickPath:
                 float(unc) if unc is not None else 5.0,
             ))
         parsed, rows = zip(*sorted(zip(parsed, rows), key=lambda item: item[0][0]))
-        known = tuple(p.get("uncertainty_if_known_km") or q[3] for p, q in zip(rows, parsed))
+        known = tuple(
+            float(p["uncertainty_if_known_km"]) if p.get("uncertainty_if_known_km") is not None else q[3]
+            for p, q in zip(rows, parsed)
+        )
         return cls(parsed, known if any(k != q[3] for k, q in zip(known, parsed)) else ())
 
     @classmethod
@@ -104,7 +107,16 @@ class SlickPath:
         return self.points[-1][1:]
 
     def known_range_km(self, when: datetime) -> float:
-        return SlickPath(tuple((*p[:3], k) for p, k in zip(self.points, self.known_ranges or [p[3] for p in self.points]))).at(when)[2]
+        w = _to_utc_naive(when)
+        ranges = self.known_ranges
+        if not ranges:
+            return self.at(w)[2]
+        if w <= self.start:
+            return ranges[0]
+        for (t0, _, _, _), r0, (t1, _, _, _), r1 in zip(self.points, ranges, self.points[1:], ranges[1:]):
+            if w <= t1:
+                return r1 if t1 == t0 else r0 + ((w - t0) / (t1 - t0)) * (r1 - r0)
+        return ranges[-1]
 
     def distance_km(self, r: AISRecord) -> float:
         lat, lon, _ = self.at(r.timestamp)

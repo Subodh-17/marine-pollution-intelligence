@@ -219,7 +219,8 @@ def run_drift(
         observed_lat, observed_lon, observed_time, allow_synthetic=allow_synthetic, mode=mode
     )
 
-    start_radius_km = max(0.1, slick_radius_km or START_RADIUS_KM)
+    raw_radius = slick_radius_km if slick_radius_km is not None and math.isfinite(slick_radius_km) and slick_radius_km > 0 else START_RADIUS_KM
+    start_radius_km = max(0.1, min(100.0, raw_radius))
     ensemble = Ensemble(start_radius_km, WIND_DRIFT_FACTOR, _wind_deflection_deg(observed_lat))
 
     all_sources: set[str] = set()

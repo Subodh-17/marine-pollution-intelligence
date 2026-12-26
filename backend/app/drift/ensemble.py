@@ -64,6 +64,8 @@ def _wind_matrix(factor: np.ndarray, deflection_deg: np.ndarray) -> np.ndarray:
 
 def summarize(offsets: np.ndarray, lat: float, lon: float) -> dict:
     """The 90% distance from the main track, and the ellipses that hold 50% and 90% of the copies, as map outlines."""
+    if not np.isfinite(offsets).all():
+        raise ValueError("Non-finite drift ensemble offsets")
     mean, cov = offsets.mean(0), np.cov(offsets.T) + np.eye(2) * 1e-9
     axes = np.linalg.cholesky(cov)
     reach = np.linalg.norm(np.linalg.solve(axes, (offsets - mean).T), axis=0)

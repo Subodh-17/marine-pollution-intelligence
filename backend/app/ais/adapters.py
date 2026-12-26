@@ -223,7 +223,7 @@ def read_ship_file(path: str | Path, slick: SlickPath, radius_km: float, window_
             not_covered = "has no usable positions. Each needs an MMSI, a date with a time (UTC), a latitude and a longitude."
         elif not in_place:
             not_covered = (f"does not cover this place: its nearest position is {nearest_km:,.0f} km from the slick's "
-                           f"estimated position, and the search radius is {radius_km:.0f} km.")
+                           f"estimated position, and the search radius is {radius_km:.0f} km (or the slick's position range where wider).")
         else:
             not_covered = (f"does not cover this time: its nearest position is {nearest_hours:,.1f} hours outside "
                            f"{start:%Y-%m-%d %H:%M} to {end:%Y-%m-%d %H:%M} UTC, when the oil was probably released.")

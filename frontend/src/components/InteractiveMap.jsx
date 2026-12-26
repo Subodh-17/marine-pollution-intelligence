@@ -183,7 +183,16 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
 
   // The origin region can lie outside the scene, and it is the area to search, so the first view includes it.
   const viewBounds = sceneBounds || (geo ? [[geo.centroid_lat - 0.3, geo.centroid_lon - 0.3], [geo.centroid_lat + 0.3, geo.centroid_lon + 0.3]] : null)
-  const fitBounds = viewBounds && [...viewBounds, ...(origin?.region_90 || [])]
+  const fitBounds = viewBounds && (() => {
+    const refLon = viewBounds[0][1]
+    const unwrappedOrigin = (origin?.region_90 || []).map(([lat, lon]) => {
+      let adjLon = lon
+      while (adjLon - refLon > 180) adjLon -= 360
+      while (adjLon - refLon < -180) adjLon += 360
+      return [lat, adjLon]
+    })
+    return [...viewBounds, ...unwrappedOrigin]
+  })()
 
   return (
     <div className="map-wrap" style={{ height }}>
@@ -231,7 +240,9 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
           <>
             <Polyline positions={backwardLine} pathOptions={{ color: 'var(--signal-amber)', weight: 2, dashArray: '5 5' }} />
             {(drift.backward_track || []).map((p, i) => (
-              <UncertaintyArea key={i} point={p} pathOptions={{ color: 'var(--signal-amber)', weight: 1, fillOpacity: 0.04, opacity: 0.35 }} />
+              drift.ensemble && p.timestamp === origin.timestamp ? null : (
+                <UncertaintyArea key={i} point={p} pathOptions={{ color: 'var(--signal-amber)', weight: 1, fillOpacity: 0.04, opacity: 0.35 }} />
+              )
             ))}
             {drift.ensemble && [origin.region_90, origin.region_50].map((region, i) => region && (
               <Polygon key={i} positions={region} pathOptions={{ className: 'origin-region', color: 'var(--signal-amber)', weight: i ? 2 : 1.5, fillOpacity: i ? 0.22 : 0.12 }}>

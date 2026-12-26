@@ -146,8 +146,11 @@ def _trajectory_consistency_fraction(traj: VesselTrajectory) -> tuple[float, str
         if traj.min_distance_km <= 0:
             return 1.0, "Closest position matches the slick's estimated position (uncertainty unavailable)."
         return 0.0, "Slick position uncertainty is unavailable or zero; cannot determine whether the track fell inside the position range."
-    frac = max(0.0, min(1.0, 2.0 - traj.min_distance_km / _useful_range_km(traj)))
-    where = "inside" if traj.min_distance_km <= unc else "outside"
+    useful = _useful_range_km(traj)
+    frac = max(0.0, min(1.0, 2.0 - traj.min_distance_km / useful))
+    where = "inside" if traj.min_distance_km <= useful else "outside"
+    if useful < unc:
+        return frac, f"Closest position is {where} the scoring range (\u00b1{useful:.1f} km; slick position range \u00b1{unc:.1f} km)."
     return frac, f"Closest position is {where} the slick's estimated position range at that time (\u00b1{unc:.1f} km)."
 
 

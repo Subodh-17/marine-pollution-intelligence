@@ -100,7 +100,7 @@ def _data_used(sat: dict, env: dict | None, drift: dict, ais: dict, unknown: str
 def _origin_regions(drift: dict) -> str:
     """The origin regions and what they rest on; empty for cases saved before the ensemble existed."""
     e, p = drift.get("ensemble"), drift["probable_origin"]
-    if not e:
+    if not e or p.get("region_50_km2") is None or p.get("region_90_km2") is None:
         return ""
     low, high = e["wind_factor_range"]
     unknown = f" ({e['current_unknown_ms']} m/s for the {e['hours_without_current']:g} h traced back without a current of their own)" if e.get("hours_without_current") else ""
@@ -558,7 +558,7 @@ def generate_csv_report(inv: Investigation) -> str:
             "statistical determination of fault.",
         ),
         ("top_candidate_vessel", (inv.candidates[0].to_dict()["vessel_name"] or inv.candidates[0].to_dict()["mmsi"]) if inv.candidates and inv.candidates[0].to_dict()["final_score"] else "n/a"),
-        ("top_candidate_score", inv.candidates[0].to_dict()["final_score"] if inv.candidates else "n/a"),
+        ("top_candidate_score", inv.candidates[0].to_dict()["final_score"] if inv.candidates and inv.candidates[0].to_dict()["final_score"] else "n/a"),
     ]
 
     buf = io.StringIO()
