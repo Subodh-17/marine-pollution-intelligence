@@ -109,7 +109,7 @@ class MarineCadastreAISAdapter:
     source_tag = "MARINECADASTRE_AIS"
 
     def read(self, path: str | Path) -> list[AISRecord]:
-        return list(_read_csv_generic(path, self.source_tag))
+        return list(_read_csv_generic(path, self.source_tag, max_rows_scanned=MAX_CSV_ROWS_SCANNED))
 
 
 class GenericCSVAISAdapter:
@@ -118,7 +118,7 @@ class GenericCSVAISAdapter:
     source_tag = "GENERIC_CSV_AIS"
 
     def read(self, path: str | Path) -> list[AISRecord]:
-        return list(_read_csv_generic(path, self.source_tag))
+        return list(_read_csv_generic(path, self.source_tag, max_rows_scanned=MAX_CSV_ROWS_SCANNED))
 
 
 def _read_csv_generic(path: str | Path, source_tag: str, *, max_rows_scanned: int | None = None) -> Iterable[AISRecord]:
