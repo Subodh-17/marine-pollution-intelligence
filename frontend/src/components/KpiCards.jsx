@@ -58,7 +58,7 @@ export default function KpiCards({ investigation }) {
         accent="var(--signal-amber)"
       />
       <Card
-        label="Probable origin"
+        label="Oldest traced point"
         value={origin ? `${origin.lat.toFixed(3)}°` : 'N/A'}
         sub={originSub}
         accent="var(--signal-violet)"

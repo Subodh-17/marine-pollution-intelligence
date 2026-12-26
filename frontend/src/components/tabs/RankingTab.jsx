@@ -21,7 +21,7 @@ export default function RankingTab({ investigation, onSelectVessel }) {
   const sat = investigation.satellite || {}
   const gating = sat.attribution_gating || {
     gated: aisSummary.attribution_gated || false,
-    status: aisSummary.attribution_status || 'CONFIRMED_OIL_ATTRIBUTION',
+    status: aisSummary.attribution_status || 'UNREVIEWED',
     reason: aisSummary.attribution_decision_reason || '',
   }
 
@@ -51,8 +51,8 @@ export default function RankingTab({ investigation, onSelectVessel }) {
           <h1 className="page-title">Candidate Vessel Ranking & Safety Attribution</h1>
         </div>
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <span className={`bento-badge ${gating.gated ? 'bento-badge--coral' : 'bento-badge--green'}`}>
-            POLICY: {gating.status || (candidates.length > 0 ? 'CONFIRMED' : 'NO_CANDIDATES')}
+          <span className={`bento-badge ${gating.gated ? 'bento-badge--coral' : (!gating.status || gating.status === 'UNREVIEWED') ? 'bento-badge--amber' : 'bento-badge--green'}`}>
+            POLICY: {gating.status || (candidates.length > 0 ? 'UNREVIEWED' : 'NO_CANDIDATES')}
           </span>
           <span className="bento-badge bento-badge--cyan">
             RADIUS: {aisSummary.search_radius_km ?? 50} KM
@@ -191,7 +191,7 @@ export default function RankingTab({ investigation, onSelectVessel }) {
                         </td>
                         <td>
                           {c.vessel_name || '—'}
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{c.vessel_type || 'Commercial Vessel'}</div>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{c.vessel_type || 'Type not given'}</div>
                         </td>
                         <td className="mmsi-cell">{c.mmsi}</td>
                         <td>{c.min_distance_km} km</td>

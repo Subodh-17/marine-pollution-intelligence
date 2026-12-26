@@ -8,7 +8,7 @@ import json
 import os
 import sys
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 # Ensure backend root is on sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
@@ -76,7 +76,7 @@ def evaluate_validation_candidate(
 
     device = torch.device("cpu")
     model = SpillUNet(2, 1)
-    model.load_state_dict(torch.load(checkpoint_path, map_location=device)["model_state_dict"])
+    model.load_state_dict(torch.load(checkpoint_path, map_location=device, weights_only=True)["model_state_dict"])
     model.eval()
 
     # Metrics collectors

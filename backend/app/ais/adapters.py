@@ -25,11 +25,23 @@ CSV schema so a real extract can be dropped into
 from __future__ import annotations
 
 import csv
-from datetime import datetime
+import math
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterable
 
+from app.ais.pipeline import SlickPath
 from app.ais.schema import AISRecord
+
+# shortcut: a larger set would fill a small server's memory, thin out each ship's track if real files reach this.
+MAX_SHIP_POSITIONS = 30_000
+# Hard cap on total CSV rows scanned so an out-of-area or malformed file cannot exhaust CPU/timeout.
+MAX_CSV_ROWS_SCANNED = 250_000
+
+
+class _CSVRowLimitExceeded(ValueError):
+    pass
 
 # common alias table for generic / unknown CSV sources
 _ALIASES = {
@@ -63,9 +75,11 @@ def _parse_timestamp(raw: str) -> datetime | None:
     if not raw:
         return None
     raw = raw.strip()
+    if ":" not in raw:
+        return None  # a date alone does not say when the ship was there
     fmts = (
         "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%d %H:%M:%S",
-        "%Y-%m-%dT%H:%M:%S.%f", "%m/%d/%Y %H:%M:%S", "%Y-%m-%d",
+        "%Y-%m-%dT%H:%M:%S.%f", "%m/%d/%Y %H:%M:%S",
     )
     for fmt in fmts:
         try:
@@ -73,16 +87,18 @@ def _parse_timestamp(raw: str) -> datetime | None:
         except ValueError:
             continue
     try:
-        return datetime.fromisoformat(raw.replace("Z", ""))
+        when = datetime.fromisoformat(raw.replace("Z", ""))
     except ValueError:
         return None
+    return when.astimezone(timezone.utc).replace(tzinfo=None) if when.tzinfo else when
 
 
 def _safe_float(raw) -> float | None:
     try:
         if raw in (None, "", "N/A"):
             return None
-        return float(raw)
+        value = float(raw)
+        return value if math.isfinite(value) else None
     except (ValueError, TypeError):
         return None
 
@@ -105,8 +121,9 @@ class GenericCSVAISAdapter:
         return list(_read_csv_generic(path, self.source_tag))
 
 
-def _read_csv_generic(path: str | Path, source_tag: str) -> Iterable[AISRecord]:
-    with open(path, newline="", encoding="utf-8") as f:
+def _read_csv_generic(path: str | Path, source_tag: str, *, max_rows_scanned: int | None = None) -> Iterable[AISRecord]:
+    # utf-8-sig: Excel starts its CSV files with a marker that would otherwise hide the first column.
+    with open(path, newline="", encoding="utf-8-sig", errors="replace") as f:
         reader = csv.DictReader(f)
         colmap = _build_column_map(reader.fieldnames or [])
         missing = [k for k in ("mmsi", "timestamp", "lat", "lon") if k not in colmap]
@@ -125,7 +142,11 @@ def _read_csv_generic(path: str | Path, source_tag: str) -> Iterable[AISRecord]:
                 f"The AIS CSV is missing required columns for: {missing}. "
                 f"Columns found in the file: {reader.fieldnames or []}"
             )
-        for row in reader:
+        for rows_scanned, row in enumerate(reader, start=1):
+            if max_rows_scanned is not None and rows_scanned > max_rows_scanned:
+                raise _CSVRowLimitExceeded(
+                    f"has more than {max_rows_scanned:,} rows to scan. Upload a smaller file covering only the relevant place and time."
+                )
             ts = _parse_timestamp(row.get(colmap["timestamp"], ""))
             lat = _safe_float(row.get(colmap["lat"]))
             lon = _safe_float(row.get(colmap["lon"]))
@@ -149,3 +170,63 @@ def _read_csv_generic(path: str | Path, source_tag: str) -> Iterable[AISRecord]:
                 status=row.get(colmap.get("status", ""), None),
                 source=source_tag,
             )
+
+
+def check_ship_file(path: str | Path) -> None:
+    """Raises ValueError when the file cannot be read as a table of ship positions."""
+    try:
+        next(iter(_read_csv_generic(path, GenericCSVAISAdapter.source_tag, max_rows_scanned=MAX_CSV_ROWS_SCANNED)), None)
+    except _CSVRowLimitExceeded as e:
+        raise ValueError(f"The AIS CSV {e}") from None
+    except csv.Error as e:
+        raise ValueError(f"The AIS CSV could not be read: {e}") from None
+
+
+@dataclass
+class ShipFile:
+    """The positions of the user's file that are near a slick's origin in place and time, or why there are none."""
+    records: list[AISRecord]
+    not_covered: str | None
+    total: int
+    in_place: int
+
+
+def read_ship_file(path: str | Path, slick: SlickPath, radius_km: float, window_hours: float) -> ShipFile:
+    """Reads the file line by line and keeps only what can be compared. Never puts a ship's name in the reason."""
+    start, end = slick.start - timedelta(hours=window_hours), slick.end
+    records: list[AISRecord] = []
+    total = in_place = 0
+    nearest_km = nearest_hours = float("inf")
+    not_covered = None
+    try:
+        for r in _read_csv_generic(path, GenericCSVAISAdapter.source_tag, max_rows_scanned=MAX_CSV_ROWS_SCANNED):
+            total += 1
+            km = slick.distance_km(r)
+            nearest_km = min(nearest_km, km)
+            if km > radius_km:
+                continue
+            in_place += 1
+            outside = max((start - r.timestamp).total_seconds(), (r.timestamp - end).total_seconds()) / 3600
+            nearest_hours = min(nearest_hours, outside)
+            if outside > 0:
+                continue
+            records.append(r)
+            if len(records) > MAX_SHIP_POSITIONS:
+                not_covered = "has too many positions near this place and time. Upload a file for a shorter period, or with fewer positions per ship."
+                break
+    except _CSVRowLimitExceeded as exc:
+        not_covered = str(exc)
+    except (ValueError, csv.Error):
+        not_covered = "could not be read to the end."
+    if not_covered is None and not records:
+        if not total:
+            not_covered = "has no usable positions. Each needs an MMSI, a date with a time (UTC), a latitude and a longitude."
+        elif not in_place:
+            not_covered = (f"does not cover this place: its nearest position is {nearest_km:,.0f} km from the slick's "
+                           f"estimated position, and the search radius is {radius_km:.0f} km.")
+        else:
+            not_covered = (f"does not cover this time: its nearest position is {nearest_hours:,.1f} hours outside "
+                           f"{start:%Y-%m-%d %H:%M} to {end:%Y-%m-%d %H:%M} UTC, when the oil was probably released.")
+    if not_covered:
+        return ShipFile([], f"Your ship file {not_covered} No ships were compared, which does not mean that no ship was there.", total, in_place)
+    return ShipFile(records, None, total, in_place)

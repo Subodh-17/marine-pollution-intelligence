@@ -2478,7 +2478,7 @@ def load_investigation(investigation_id: str) -> dict | None:
         return None
 
 
-def list_investigations(owner: str | None = None, limit: int = 100) -> list[dict]:
+def list_investigations(owner: str | None = None, limit: int = 100, strict: bool = False) -> list[dict]:
     """Lightweight listing (no full JSON payload) - id/created_at/mode/owner/
     detector/candidate count only."""
     if not get_settings().database_enabled:
@@ -2500,6 +2500,8 @@ def list_investigations(owner: str | None = None, limit: int = 100) -> list[dict
             return [dict(r) for r in rows]
     except Exception as e:  # pragma: no cover - defensive
         _log.warning("investigation_list_failed", extra={"error": str(e)})
+        if strict:
+            raise
         return []
 
 
@@ -2767,7 +2769,8 @@ def summarize_investigations(
                 f"""SELECT id, created_at, mode, detector_provenance, candidate_count,
                            {status} AS attribution_status,
                            {_json_text_expr('satellite', 'geometry', 'area_km2')} AS area_km2,
-                           {_json_text_expr('satellite', 'geometry', 'slick_quartile')} AS slick_quartile
+                           {_json_text_expr('satellite', 'geometry', 'slick_quartile')} AS slick_quartile,
+                           {"(data_json::jsonb #>> '{decisions,0}')" if _using_postgres() else "json_extract(data_json, '$.decisions[0]')"} AS latest_decision
                     FROM investigations{where} ORDER BY created_at DESC LIMIT ?""",
                 params + (recent_limit,),
             ).fetchall()
@@ -2802,6 +2805,7 @@ def summarize_investigations(
                 "attribution_status": r["attribution_status"],
                 "candidate_count": int(r["candidate_count"] or 0),
                 "slick_quartile": r["slick_quartile"],
+                "latest_decision": json.loads(r["latest_decision"]) if r["latest_decision"] else None,
             })
         by_status: dict = {}
         for status_name, _, _, n in groups:

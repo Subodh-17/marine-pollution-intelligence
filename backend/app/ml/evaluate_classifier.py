@@ -92,7 +92,7 @@ def _load_classifier_checkpoint(checkpoint_path: str, device: "torch.device"):
             "`python -m app.ml.train --models classifier --dataset-root <path>` "
             "(see docs/DATASET_SETUP.md)."
         )
-    raw = torch.load(checkpoint_path, map_location=device, weights_only=False)
+    raw = torch.load(checkpoint_path, map_location=device, weights_only=True)
     sd = raw.get("model_state_dict") if isinstance(raw, dict) else None
     if sd is None:
         raise ValueError(f"Checkpoint at {checkpoint_path} is not a recognized {{'model_state_dict': ...}} wrapper.")

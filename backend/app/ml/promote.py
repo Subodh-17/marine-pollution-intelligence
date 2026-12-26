@@ -35,7 +35,6 @@ import json
 import os
 import shutil
 import sys
-from datetime import datetime, timezone
 
 
 def _evaluation_report_looks_real(report_path: str) -> tuple[bool, str]:

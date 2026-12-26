@@ -69,6 +69,17 @@ describe('the console always says where vessel data came from', () => {
     expect(screen.getAllByText(NO_AIS).length).toBeGreaterThan(0)
   })
 
+  it('ranking never defaults missing gating metadata to CONFIRMED', () => {
+    const missingGating = {
+      ...inv('SYNTHETIC_DEMO'),
+      satellite: { ...inv('SYNTHETIC_DEMO').satellite, attribution_gating: undefined },
+      ais_summary: { ...inv('SYNTHETIC_DEMO').ais_summary, attribution_status: undefined },
+    }
+    render(<RankingTab investigation={missingGating} onSelectVessel={() => {}} />)
+    expect(screen.getByText('POLICY: UNREVIEWED')).toBeInTheDocument()
+    expect(screen.queryByText(/CONFIRMED/i)).toBeNull()
+  })
+
   it('AIS tab does not claim traffic was checked when it was not', () => {
     render(<AisTab investigation={realSceneWithoutAis()} onSelectVessel={() => {}} />)
     expect(screen.queryByText(/every vessel that appeared in the raw AIS traffic/i)).toBeNull()

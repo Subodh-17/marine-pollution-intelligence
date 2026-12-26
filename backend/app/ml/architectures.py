@@ -6,7 +6,6 @@ PyTorch Neural Network Architectures for SIH26143
 
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
 
 class DoubleConv(nn.Module):
     def __init__(self, in_ch: int, out_ch: int):

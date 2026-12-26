@@ -28,7 +28,7 @@ from app.investigation.policy import (
     STATUS_PERMITTED,
 )
 from app.ais.schema import AISRecord
-from app.ais.pipeline import reconstruct_trajectories, VesselTrajectory
+from app.ais.pipeline import SlickPath, reconstruct_trajectories, VesselTrajectory
 from app.scoring.attribution import (
     score_candidate,
 )
@@ -163,15 +163,12 @@ def test_missing_ais_data_does_not_impute_guilt():
         AISRecord(mmsi="999888777", timestamp=t0, lat=19.04, lon=71.21, sog=None, cog=None),
         AISRecord(mmsi="999888777", timestamp=now, lat=19.05, lon=71.20, sog=None, cog=None),
     ]
-    trajs = reconstruct_trajectories(points, 19.05, 71.20)
+    trajs = reconstruct_trajectories(points, SlickPath.point(19.05, 71.20, t0))
     assert len(trajs) == 1
     traj = trajs[0]
 
     candidate = score_candidate(
         traj=traj,
-        origin_lat=19.05,
-        origin_lon=71.20,
-        origin_time=t0,
         search_radius_km=50.0,
         time_window_hours=12.0,
     )

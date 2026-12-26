@@ -565,7 +565,7 @@ export default function App() {
     }
   }, [])
 
-  const runRealSatellite = useCallback(async (file, { detector, centerLat, centerLon, observedTime, channelOrder, sampleName, allowFallback, idempotencyKey: providedKey } = {}) => {
+  const runRealSatellite = useCallback(async (file, { aisFile, detector, centerLat, centerLon, observedTime, channelOrder, sampleName, allowFallback, idempotencyKey: providedKey } = {}) => {
     if (satelliteUploadInFlightRef.current) {
       console.warn('runRealSatellite: upload already in flight, ignoring duplicate call')
       return
@@ -597,6 +597,7 @@ export default function App() {
         })
       } else {
         inv = await api.uploadSatelliteImage(file, {
+          aisFile,
           detector,
           centerLat,
           centerLon,
@@ -635,7 +636,7 @@ export default function App() {
       retryRef.current = {
         type: 'real_satellite',
         file,
-        params: { detector, centerLat, centerLon, observedTime, channelOrder, sampleName, allowFallback, idempotencyKey },
+        params: { aisFile, detector, centerLat, centerLon, observedTime, channelOrder, sampleName, allowFallback, idempotencyKey },
       }
       setCanRetry(true)
       setRunning(false)
@@ -743,12 +744,12 @@ export default function App() {
               <p>
                 This console runs Sentinel-1 SAR oil-slick detection, geometric characterisation,
                 and oceanographic/meteorological drift hindcasting when geolocation and capture time
-                are available. Candidate vessel ranking runs only in the illustrative demo scenario or
-                when matched AIS data is supplied. Uploaded satellite scenes do not rank vessels.
+                are available. Vessels are ranked in the simulated demo, and for your own satellite image
+                only when you add a ship (AIS) file that covers the same place and time.
               </p>
               <div className="empty-state__chain">
                 <span>SAR Detection</span><span>Spill Characterization</span><span>Drift Reconstruction</span>
-                <span>AIS Correlation (demo / matched data)</span><span>Human Review</span><span>Investigation Report</span>
+                <span>AIS Correlation (demo or your file)</span><span>Human Review</span><span>Investigation Report</span>
               </div>
               <button className="btn-run-demo" onClick={runDemo}>▶ RUN ANALYSIS</button>
             </div>
@@ -799,7 +800,7 @@ export default function App() {
               {activeTab === 'timeline' && (
                 <TimelineTab investigation={investigation} onSelectVessel={setSelectedMmsi} />
               )}
-              {activeTab === 'report' && <ReportTab investigation={investigation} />}
+              {activeTab === 'report' && <ReportTab investigation={investigation} onUpdateInvestigation={handleUpdateInvestigation} />}
             </>
           )}
         </ErrorBoundary>

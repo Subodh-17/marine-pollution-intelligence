@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 
 from app.ais.schema import AISRecord
 from app.ais.pipeline import (
-    clean_records, spatial_filter, temporal_filter, reconstruct_trajectories, haversine_km,
+    SlickPath, clean_records, haversine_km, match_ships, reconstruct_trajectories,
 )
 
 
@@ -41,7 +41,7 @@ def test_reconstruct_trajectories_omits_detection_distance_by_default():
     field was added (SIH requirement D, 'distance from detection location')."""
     t = datetime(2026, 8, 28, 0, 0)
     recs = [_rec("v1", 19.05, 71.20, t)]
-    traj = reconstruct_trajectories(recs, 19.05, 71.20)[0]
+    traj = reconstruct_trajectories(recs, SlickPath.point(19.05, 71.20, t))[0]
     assert traj.min_distance_to_detection_km is None
     assert traj.closest_approach_to_detection_time is None
     d = traj.to_dict()
@@ -59,7 +59,7 @@ def test_reconstruct_trajectories_computes_distinct_detection_distance():
 
     # This vessel sits right at the detection point but far from the origin.
     recs = [_rec("v1", detection_lat, detection_lon, t)]
-    traj = reconstruct_trajectories(recs, origin_lat, origin_lon, detection_lat, detection_lon)[0]
+    traj = reconstruct_trajectories(recs, SlickPath.point(origin_lat, origin_lon, t), detection_lat, detection_lon)[0]
 
     assert traj.min_distance_to_detection_km is not None
     assert traj.min_distance_to_detection_km < 1.0
@@ -68,20 +68,17 @@ def test_reconstruct_trajectories_computes_distinct_detection_distance():
     assert traj.closest_approach_to_detection_time == t
 
 
-def test_spatial_filter_keeps_only_nearby_vessels():
-    t = datetime(2026, 8, 28, 0, 0)
-    near = _rec("near", 19.05, 71.20, t)
-    far = _rec("far", 25.0, 80.0, t)
-    result = spatial_filter([near, far], 19.05, 71.20, radius_km=10)
-    assert [r.mmsi for r in result] == ["near"]
-
-
-def test_temporal_filter_keeps_only_records_in_window():
-    origin_t = datetime(2026, 8, 28, 6, 0)
-    inside = _rec("in", 19.0, 71.0, origin_t + timedelta(hours=2))
-    outside = _rec("out", 19.0, 71.0, origin_t + timedelta(hours=30))
-    result = temporal_filter([inside, outside], origin_t - timedelta(hours=12), origin_t + timedelta(hours=12))
-    assert [r.mmsi for r in result] == ["in"]
+def test_only_nearby_ships_in_the_investigated_period_are_kept():
+    t = datetime(2026, 8, 28, 6, 0)
+    path = SlickPath.point(19.05, 71.20, t)
+    m = match_ships([
+        _rec("near", 19.05, 71.20, t - timedelta(hours=2)),
+        _rec("far", 25.0, 80.0, t),
+        _rec("early", 19.05, 71.20, t - timedelta(hours=30)),
+    ], path, radius_km=10, window_hours=12)
+    assert [r.mmsi for r in m.in_place] == ["near", "early"]
+    assert [x.mmsi for x in m.trajectories] == ["near"]
+    assert {e["mmsi"] for e in m.excluded} == {"far", "early"}
 
 
 def test_reconstruct_trajectories_computes_min_distance_and_closest_time():
@@ -92,7 +89,7 @@ def test_reconstruct_trajectories_computes_min_distance_and_closest_time():
         _rec("v1", 19.051, 71.201, t0 + timedelta(hours=1)),        # very close - closest approach
         _rec("v1", 19.30, 71.40, t0 + timedelta(hours=2)),          # farther again
     ]
-    trajs = reconstruct_trajectories(pts, origin_lat, origin_lon)
+    trajs = reconstruct_trajectories(pts, SlickPath.point(origin_lat, origin_lon, t0 + timedelta(hours=1)))
     assert len(trajs) == 1
     traj = trajs[0]
     assert traj.min_distance_km < 1.0
@@ -105,7 +102,7 @@ def test_reconstruct_trajectories_detects_gaps():
         _rec("v1", 19.0, 71.0, t0),
         _rec("v1", 19.0, 71.0, t0 + timedelta(hours=3)),  # 180 min gap
     ]
-    trajs = reconstruct_trajectories(pts, 19.0, 71.0)
+    trajs = reconstruct_trajectories(pts, SlickPath.point(19.0, 71.0, t0))
     assert trajs[0].max_gap_minutes == 180.0
 
 
@@ -119,7 +116,7 @@ def test_reconstruct_trajectories_flags_physically_impossible_position_jump():
         _rec("v1", 19.0, 71.0, t0),
         _rec("v1", 23.5, 71.0, t0 + timedelta(minutes=2)),  # ~500 km north in 2 min
     ]
-    trajs = reconstruct_trajectories(pts, 19.0, 71.0)
+    trajs = reconstruct_trajectories(pts, SlickPath.point(19.0, 71.0, t0))
     traj = trajs[0]
     assert len(traj.position_jumps) == 1
     jump_time, jump_km, implied_kn = traj.position_jumps[0]
@@ -139,7 +136,7 @@ def test_reconstruct_trajectories_does_not_flag_realistic_speed():
         _rec("v1", 19.0, 71.0, t0),
         _rec("v1", 19.05, 71.0, t0 + timedelta(minutes=20)),  # ~3 nm in 20 min = ~9 kn
     ]
-    trajs = reconstruct_trajectories(pts, 19.0, 71.0)
+    trajs = reconstruct_trajectories(pts, SlickPath.point(19.0, 71.0, t0))
     assert trajs[0].position_jumps == []
 
 
@@ -154,7 +151,7 @@ def test_position_jump_is_flagged_as_low_severity_data_quality_not_suspicious_be
         _rec("v1", 19.0, 71.0, t0, sog=10.0, cog=90.0),
         _rec("v1", 23.5, 71.0, t0 + timedelta(minutes=2), sog=10.0, cog=90.0),
     ]
-    traj = reconstruct_trajectories(pts, 19.0, 71.0)[0]
+    traj = reconstruct_trajectories(pts, SlickPath.point(19.0, 71.0, t0))[0]
     flags = analyze_behavior(traj)
     jump_flags = [f for f in flags if f.code == "POSITION_JUMP"]
     assert len(jump_flags) == 1

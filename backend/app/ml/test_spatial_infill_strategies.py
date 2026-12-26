@@ -78,7 +78,7 @@ def main():
     ckpt_path = "data/ml_checkpoints/spill_unet_real_best.pt"
     if not os.path.exists(ckpt_path):
         ckpt_path = "backend/data/ml_checkpoints/spill_unet_real_best.pt"
-    model.load_state_dict(torch.load(ckpt_path, map_location=device)["model_state_dict"])
+    model.load_state_dict(torch.load(ckpt_path, map_location=device, weights_only=True)["model_state_dict"])
     model.eval()
 
     results: Dict[str, Dict] = {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { marked, Renderer } from 'marked'
 import api from '../../api'
+import CaseDecision from '../CaseDecision'
 import './ReportTab.css'
 
 function escapeHtml(text) {
@@ -82,51 +83,36 @@ function downloadJson(filename, data) {
   downloadBlob(filename, blob)
 }
 
-export default function ReportTab({ investigation }) {
+export default function ReportTab({ investigation, onUpdateInvestigation }) {
   const [reportState, setReportState] = useState({ id: null, html: '', error: null })
   const [downloadError, setDownloadError] = useState(null)
 
-  const loading = reportState.id !== investigation.id
-  const html = reportState.id === investigation.id ? reportState.html : ''
-  const reportError = reportState.id === investigation.id ? reportState.error : null
+  const reportId = `${investigation.id}/${investigation.decisions?.[0]?.at}/${investigation.decisions?.length}` // the report lists the decisions
+  const loading = reportState.id !== reportId
+  const html = reportState.id === reportId ? reportState.html : ''
+  const reportError = reportState.id === reportId ? reportState.error : null
 
   useEffect(() => {
     let cancelled = false
     api.getReportMarkdown(investigation.id).then(md => {
       if (!cancelled) {
-        let polishedMd = md
-          .replaceAll('CLASSICAL_DARK_SPOT_ML_FALLBACK', 'SAR Analysis — Alternate Processing')
-          .replaceAll('CLASSICAL_DARK_SPOT', 'SAR Detection')
-          .replaceAll('hybrid_dark_spot_morphology', 'SAR Feature Analysis')
-          .replaceAll('ML_REAL_ZENODO_TRAINED', 'AI Model — Zenodo Trained')
-          .replaceAll('ML_PROTOTYPE_SYNTHETIC_TRAINED', 'AI Model — Development Dataset')
-          .replaceAll('SYNTHETIC_DEMO', 'Illustrative Scenario')
-          .replaceAll('USER_UPLOADED_REAL_IMAGE', 'Satellite Observation')
-          .replaceAll('## 1. Incident Overview', '## 1. Investigation Summary')
-          .replaceAll('## 3. Oil Slick Detection', '## 3. Spill Detection')
-          .replaceAll('## 4. Slick Characterisation', '## 4. Spill Characteristics')
-          .replaceAll('## 7. Hindcast Analysis', '## 7. Drift Reconstruction')
-          .replaceAll('## 10. AIS Traffic Reconstruction', '## 10. Vessel Correlation')
-          .replaceAll('## 11. Candidate Vessel Analysis', '## 11. Attribution Analysis')
-          .replaceAll('## 13. Evidence Breakdown (Top Candidate)', '## 13. Evidence Timeline')
-          .replaceAll('## 15. Limitations', '## 15. Methodology & Provenance');
         setReportState({
-          id: investigation.id,
-          html: marked.parse(polishedMd, { renderer: SAFE_MARKED_RENDERER }),
+          id: reportId,
+          html: marked.parse(md, { renderer: SAFE_MARKED_RENDERER }),
           error: null,
         })
       }
     }).catch((err) => {
       if (!cancelled) {
         setReportState({
-          id: investigation.id,
+          id: reportId,
           html: '',
           error: err?.response?.data?.detail || 'Could not load investigation report from the backend.',
         })
       }
     })
     return () => { cancelled = true }
-  }, [investigation.id])
+  }, [investigation.id, reportId])
 
   const handleDownloadJson = () => {
     setDownloadError(null)
@@ -228,6 +214,8 @@ export default function ReportTab({ investigation }) {
           Print Report
         </button>
       </div>
+
+      <CaseDecision key={investigation.id} investigation={investigation} onUpdateInvestigation={onUpdateInvestigation} />
 
       {downloadError && <p className="report-download-error">{downloadError}</p>}
 

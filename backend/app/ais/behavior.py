@@ -67,7 +67,7 @@ def analyze_behavior(traj: VesselTrajectory) -> list[BehaviorFlag]:
     if traj.min_distance_km <= 3.0:
         flags.append(BehaviorFlag(
             code="TRAJECTORY_THROUGH_ORIGIN",
-            description=f"Trajectory passed within {traj.min_distance_km:.1f} km of the estimated spill origin.",
+            description=f"Track passed within {traj.min_distance_km:.1f} km of the slick's estimated position at that time.",
             severity="high",
         ))
 

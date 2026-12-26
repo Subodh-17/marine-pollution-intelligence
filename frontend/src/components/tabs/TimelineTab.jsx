@@ -30,7 +30,7 @@ export default function TimelineTab({ investigation, onSelectVessel }) {
 
   const nodes = [
     ...drift.backward_track.map(p => ({ ...p, kind: 'past' })),
-    { ...drift.probable_origin, kind: 'origin', label: 'PROBABLE ORIGIN' },
+    { ...drift.probable_origin, kind: 'origin', label: 'OLDEST TRACED POINT' },
     { ...drift.observed, kind: 'observed', label: 'SATELLITE DETECTION' },
     ...drift.forward_track.map(p => ({ ...p, kind: 'future' })),
   ]
@@ -87,11 +87,11 @@ export default function TimelineTab({ investigation, onSelectVessel }) {
 
       <div className="panel" style={{ marginTop: 'var(--sp-4)' }}>
         <h2 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 14 }}>
-          Vessel closest-approach vs. estimated origin time
+          How far each ship's closest position is outside the traced drift period
         </h2>
         <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 0 }}>
-          Position along the axis shows how many hours each candidate's closest approach fell from
-          the estimated spill origin time (0h, dashed line).
+          Ships on the dashed line (0h) were closest to the slick while its drift could be traced. The
+          further right, the more hours before that period.
         </p>
         <div className="time-axis">
           <div className="time-axis__origin-line" style={{ left: `${((0 - minH) / span) * 100}%` }} />

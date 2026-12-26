@@ -8,7 +8,93 @@ causation) and Section 37 (states limitations explicitly).
 """
 from __future__ import annotations
 
+import re
+
 from app.investigation.orchestrator import Investigation
+
+# Plain wording for the codes stored with an investigation. The screen and the PDF both show this text.
+_LABELS = {
+    "SYNTHETIC_DEMO": "Simulated demonstration data",
+    "USER_UPLOADED_REAL_IMAGE": "Uploaded satellite image",
+    "USER_UPLOADED_CSV": "Uploaded AIS file",
+    "LIVE_AIS": "Live AIS provider",
+    "LIVE_AIS_UNAVAILABLE_FALLBACK_SYNTHETIC": "Simulated demonstration data (live AIS was not available)",
+    "NOT_RUN": "Not run",
+    "REAL_OPEN_METEO": "Open-Meteo",
+    "PARTIAL_REAL": "Open-Meteo (wind only)",
+    "REAL_MET_NORWAY": "MET Norway",
+    "REAL": "Configured weather provider",
+    "MIXED": "More than one source",
+    "UNAVAILABLE": "Not available",
+    "CLASSICAL_DARK_SPOT": "Classical dark-spot detection",
+    "CLASSICAL_DARK_SPOT_ML_FALLBACK": "Classical dark-spot detection (the trained model gave no usable result)",
+    "hybrid_dark_spot_morphology": "Dark-spot threshold and shape analysis",
+    "ML_REAL_ZENODO_TRAINED": "Model trained on real Sentinel-1 images (Zenodo)",
+    "ML_PROTOTYPE_SYNTHETIC_TRAINED": "Prototype model trained on simulated images",
+    "LIKELY_OIL": "Model prediction: likely oil (not human-confirmed)",
+    "NO_OIL": "Model prediction: no oil (not human-confirmed)",
+    "LOOKALIKE": "Model prediction: possible look-alike (not human-confirmed)",
+    "UNCERTAIN": "Model prediction: uncertain — needs human review",
+}
+# Codes also appear inside stored sentences. Single words such as REAL are left alone there.
+_CODE_IN_TEXT = re.compile(r"\b(" + "|".join(code for code in _LABELS if "_" in code) + r")\b")
+
+_PROVIDERS = {
+    "OPEN_METEO_NOAA_GFS_ECMWF": "Open-Meteo (NOAA GFS / ECMWF)",
+    "MET_NORWAY_ECMWF": "MET Norway (ECMWF)",
+    "OPEN_METEO_COPERNICUS_CMEMS": "Copernicus Marine, via Open-Meteo",
+    "COPERNICUS_CMEMS": "Copernicus Marine, via Open-Meteo",
+    "OPEN_METEO_MARINE": "Open-Meteo Marine",
+    "CUSTOM_LIVE_HTTP": "Configured weather provider",
+    "SYNTHETIC_TRIGONOMETRIC_DEMO": "Simulated demonstration data",
+}
+
+
+def _provider(code: str | None) -> str:
+    return _PROVIDERS.get(code, code or "source not recorded")
+
+
+def _reading(text: str, value: float | None, provider: str | None) -> str:
+    if value is None:
+        return "Not recorded" if provider == "NOT_RECORDED" else "Not available"
+    return f"{text} — {_provider(provider)}"
+
+
+def _valid_time(env: dict) -> str:
+    # MET Norway wind can be up to 3 hours away from the hour used for currents and waves.
+    wind_only = env.get("current_speed_ms") is None or env.get("wind_provider") == "MET_NORWAY_ECMWF"
+    valid = env.get("data_valid_time")
+    return f"{'Wind data' if wind_only else 'Data'} valid for: " + (f"{valid[:16].replace('T', ' ')} UTC" if valid else "not recorded")
+
+
+def _data_used(sat: dict, env: dict | None, drift: dict, ais: dict, unknown: str | None) -> list[str]:
+    lines = [f"Satellite scene: {_LABELS.get(sat['source'], sat['source'])}."]
+    if not env:
+        lines.append(f"Wind, current and wave data were not requested: {unknown or 'no slick was detected.'}")
+    elif env.get("wind_speed_ms") is None:
+        lines.append("Wind, current and wave data were not available, so no drift was calculated.")
+    else:
+        readings = [
+            (name, env.get(value), env.get(provider)) for name, value, provider in (
+                ("wind", "wind_speed_ms", "wind_provider"),
+                ("ocean currents", "current_speed_ms", "current_provider"),
+                ("wave height", "wave_height_m", "wave_provider"),
+            )
+        ]
+        lines.append(
+            "Weather and sea data used: "
+            + "; ".join(f"{name} from {_provider(provider)}" for name, value, provider in readings if value is not None)
+            + f". {_valid_time(env)}."
+        )
+        for state, wording in ((False, "Not available for this run"), (True, "Not recorded when this case was saved")):
+            names = [n for n, value, provider in readings if value is None and (provider == "NOT_RECORDED") is state]
+            if names:
+                lines.append(f"{wording}: {', '.join(names)}.")
+    if drift.get("drift_status") == "DEGRADED_PARTIAL_WIND":
+        lines.append("Ocean currents are missing from some or all of the drift track (see Section 7).")
+    source = ais.get("ais_source")
+    lines.append("Ship data: not used." if source == "NOT_RUN" else f"Ship data: {_LABELS.get(source, source)}.")
+    return lines
 
 
 def _fmt_pt(p: dict) -> str:
@@ -70,6 +156,24 @@ def _image_time(sat: dict) -> str:
     return f"{sat['observed_time'].replace('T', ' ')} UTC ({source})"
 
 
+_DECISIONS = {"OIL_CONFIRMED": "Oil spill confirmed", "NOT_OIL": "Not an oil spill", "MORE_CHECKS": "More checks needed"}
+_PUNCTUATION = r"([!-/:-@\[-`{-~])"
+
+
+def _decision_by(d: dict) -> str:
+    return f"{d['name']} ({'signed in' if d['name_verified'] else 'name not verified'})"
+
+
+def _plain_md(text: str) -> str:
+    # Typed by a visitor or read from an uploaded file, so none of it may act as formatting, a link, or a heading.
+    return re.sub(_PUNCTUATION, r"\\\1", " ".join(str(text).splitlines()))
+
+
+def _decision_line(d: dict) -> str:
+    note = f" Note: {_plain_md(d['note'])}" if d["note"] else ""
+    return f"**{_DECISIONS[d['decision']]}**, {_plain_md(_decision_by(d))}, {d['at'][:16].replace('T', ' ')} UTC.{note}"
+
+
 def generate_markdown_report(inv: Investigation) -> str:
     sat = inv.satellite
     geo = sat.get("geometry") or {}
@@ -86,10 +190,23 @@ def generate_markdown_report(inv: Investigation) -> str:
     lines.append(f"# MARINE POLLUTION INTELLIGENCE INVESTIGATION REPORT")
     lines.append(f"\n**Investigation ID:** {inv.id}  \n**Generated:** {inv.created_at} UTC  \n**Mode:** {inv.mode}\n")
 
+    lines.append("## Decision by a person")
+    if inv.decisions:
+        lines.append(_decision_line(inv.decisions[0]))
+        lines.append(
+            "\nThis is that person's opinion about the slick. It does not change the software's findings below, "
+            "and it is not a finding against any ship."
+        )
+        if inv.decisions[1:]:
+            lines.append("\nEarlier decisions:\n")
+            lines.extend(f"- {_decision_line(d)}" for d in inv.decisions[1:])
+    else:
+        lines.append("No person has recorded a decision on this case. No human review or confirmation has occurred; everything below comes from the software.")
+
     detector_provenance = sat.get("detector_provenance", "CLASSICAL_DARK_SPOT")
     scene_classification = sat.get("scene_classification")
 
-    lines.append("---\n## 1. Incident Overview")
+    lines.append("\n---\n## 1. Incident Overview")
     if scene_classification and scene_classification.get("oil_status") not in (None, "LIKELY_OIL"):
         # Phase 3 safety requirement: this must be impossible to miss, and
         # must appear even when a segmentation mask was also produced (see
@@ -103,7 +220,7 @@ def generate_markdown_report(inv: Investigation) -> str:
                           "or likely oil spill",
             "UNCERTAIN": "**NEEDS HUMAN REVIEW** - the detector could not "
                           "reliably assign any of Oil / No-Oil / Lookalike",
-        }.get(verdict, verdict)
+        }.get(verdict, _LABELS.get(verdict, verdict))
         lines.append(
             f"> **Scene classification verdict: {verdict_wording}** "
             f"(classifier: {scene_classification['label']}, {_confidence_wording(detector_provenance)} "
@@ -112,7 +229,7 @@ def generate_markdown_report(inv: Investigation) -> str:
         )
     if sat.get("geometry"):
         lines.append(
-            f"An oil-slick-like feature was detected in a {sat['source']} SAR scene "
+            f"An oil-slick-like feature was detected in this SAR scene (source: {sat['source']}) "
             f"with a {_confidence_wording(detector_provenance)} of **{sat['confidence']*100:.1f}%**. "
             f"This report documents the automated detection, drift reconstruction, "
             f"and AIS-based candidate-vessel analysis performed for this incident. "
@@ -128,7 +245,7 @@ def generate_markdown_report(inv: Investigation) -> str:
             )
     else:
         lines.append(
-            f"No oil-slick-like feature was detected in this {sat['source']} SAR scene above "
+            f"No oil-slick-like feature was detected in this SAR scene (source: {sat['source']}) above "
             f"the detector's plausibility threshold. No hindcast, origin estimate, or AIS "
             f"attribution analysis was performed, since none of those steps have a valid "
             f"location or time to anchor to without a detected slick. See Section 3 for "
@@ -140,7 +257,7 @@ def generate_markdown_report(inv: Investigation) -> str:
         f"- Data source: {sat['source']} (reference dataset: {sat['dataset_reference']})\n"
         f"- Detection method: {sat['method']}\n"
         f"- Geolocation source: **{sat.get('geolocation_source', 'assumed_center_coordinates')}**"
-        f"{' (assumed/approximate, not read from the file)' if sat.get('geolocation_is_assumed') else ' (read from the file' + chr(39) + 's embedded GeoTIFF tags)'}\n"
+        f"{' (set by the simulated scenario, not read from a file)' if sat.get('geolocation_source') == 'synthetic_demo_scene' else ' (assumed/approximate, not read from the file)' if sat.get('geolocation_is_assumed') else ' (read from the file' + chr(39) + 's embedded GeoTIFF tags)'}\n"
         f"- Image taken: **{_image_time(sat)}**\n"
         f"- Notes: " + "; ".join(sat.get("detection_notes", [])[:5])
     )
@@ -156,13 +273,15 @@ def generate_markdown_report(inv: Investigation) -> str:
         lines.append(
             f"Scene classification: **{scene_classification['label']}** "
             f"({_confidence_wording(detector_provenance)} {scene_classification['confidence']*100:.1f}%) -> "
-            f"**{scene_classification['oil_status']}**  \n"
+            f"**{_LABELS.get(scene_classification['oil_status'], scene_classification['oil_status'])}**  \n"
             f"Class scores: " + ", ".join(
                 f"{k} {v*100:.1f}%" for k, v in scene_classification["probabilities"].items()
             )
         )
         if scene_classification.get("score_reliability"):
             lines.append(f"\nHow reliable is this score? {scene_classification['score_reliability']}")
+    else:
+        lines.append("Scene classification: not available (no model verdict or human review recorded).")
 
     model_info = sat.get("model_provenance_info")
     if model_info:
@@ -229,14 +348,15 @@ def generate_markdown_report(inv: Investigation) -> str:
 
     lines.append("\n## 6. Environmental Conditions")
     if env:
-        wind_str = f"{env['wind_speed_ms']} m/s from {env['wind_dir_deg']}°" if env.get('wind_speed_ms') is not None else "Unavailable / Not measured"
-        current_str = f"{env['current_speed_ms']} m/s toward {env['current_dir_deg']}°" if env.get('current_speed_ms') is not None else "Unavailable / Not measured"
-        wave_str = f"{env['wave_height_m']} m" if env.get('wave_height_m') is not None else "Unavailable / Not measured"
+        wind_str = _reading(f"{env.get('wind_speed_ms')} m/s from {env.get('wind_dir_deg')}°", env.get("wind_speed_ms"), env.get("wind_provider"))
+        current_str = _reading(f"{env.get('current_speed_ms')} m/s toward {env.get('current_dir_deg')}°", env.get("current_speed_ms"), env.get("current_provider"))
+        wave_str = _reading(f"{env.get('wave_height_m')} m", env.get("wave_height_m"), env.get("wave_provider"))
         lines.append(
             f"- Wind: {wind_str}\n"
             f"- Current: {current_str}\n"
             f"- Wave height: {wave_str}\n"
-            f"- Data source: **{env['source']}**"
+            + (f"- {_valid_time(env)}\n" if env.get("wind_speed_ms") is not None else "")
+            + f"- Data source: **{_LABELS.get(env['source'], env['source'])}**"
             + (f" (retrieved: {env['retrieved_at']})" if env.get("retrieved_at") else "")
         )
         if env.get("fallback_reason"):
@@ -255,14 +375,14 @@ def generate_markdown_report(inv: Investigation) -> str:
     for note in drift.get("notes", []):
         lines.append(f"\n> {note}")
 
-    lines.append("\n## 8. Estimated Spill Origin")
+    lines.append("\n## 8. Oldest Traced Position")
     origin = drift.get("probable_origin")
     if origin:
         lines.append(
-            f"**Probable origin:** {origin['lat']}°, {origin['lon']}°  \n"
-            f"**Probable origin time:** {origin['timestamp']}  \n"
-            f"**Origin confidence:** {drift['origin_confidence']} (heuristic - shrinks with hindcast horizon length)  \n"
-            f"**Environment data source used for drift:** {drift['environment_source']}"
+            f"**Position:** {origin['lat']}°, {origin['lon']}°  \n"
+            f"**Time:** {origin['timestamp']}. The model traces back no further; the oil may have been released at any time since.  \n"
+            f"**Confidence:** {drift['origin_confidence']} (falls with the number of hours traced back)  \n"
+            f"**Environment data source used for drift:** {_LABELS.get(drift['environment_source'], drift['environment_source'])}"
         )
     else:
         lines.append("Not available — " + (unknown if unknown else "environmental data unavailable for drift reconstruction." if sat.get("geometry") else "no slick was detected in this scene."))
@@ -282,19 +402,21 @@ def generate_markdown_report(inv: Investigation) -> str:
             f"- AIS source: **{ais['ais_source']}** (reference: {ais['reference_dataset']})\n"
             f"- Raw records ingested: {ais['total_raw_records']}\n"
             f"- After cleaning: {ais['cleaned_records']}\n"
-            f"- Within {ais['search_radius_km']} km of estimated origin: {ais['within_spatial_filter']}\n"
-            f"- Within ±{ais['time_window_hours']} h investigation window: {ais['within_final_filter']}\n"
+            f"- Within {ais['search_radius_km']} km of the slick's position at that time: {ais['within_spatial_filter']}\n"
+            f"- Of those, in the investigated period: {ais['within_final_filter']}\n"
             f"- Unique vessels in final candidate pool: {ais['unique_vessels_in_window']}\n"
-            f"- Investigation window: {ais['window_start']} -> {ais['window_end']}"
+            f"- Investigated period: {ais['window_start']} -> {ais['window_end']}"
         )
 
     lines.append("\n## 11. Candidate Vessel Analysis")
     if not candidates:
         lines.append("No candidate vessels — AIS attribution was not run for this investigation." if ais.get("ais_source") == "NOT_RUN" else "No candidate vessels found within the search parameters.")
+    else:
+        lines.append("A high place in this list is a lead, not proof. Ships that are not in the AIS data are not listed.")
     for i, c in enumerate(candidates[:10], start=1):
         cd = c.to_dict()
-        lines.append(f"\n### {i}. {cd['vessel_name'] or cd['mmsi']} (MMSI {cd['mmsi']}) - Score {cd['final_score']}/100")
-        lines.append(f"- Distance to estimated origin: {cd['min_distance_km']} km  |  Time delta from origin: {cd['time_delta_hours']} h")
+        lines.append(f"\n### {i}. {_plain_md(cd['vessel_name'] or cd['mmsi'])} (MMSI {_plain_md(cd['mmsi'])}) - Score {cd['final_score']}/100")
+        lines.append(f"- Closest distance to the slick's position at that time: {cd['min_distance_km']} km  |  Hours outside the traced drift period: {cd['time_delta_hours']}")
         if cd.get("distance_from_detection_km") is not None:
             lines.append(
                 f"- Distance to raw detection location: {cd['distance_from_detection_km']} km  |  "
@@ -314,15 +436,16 @@ def generate_markdown_report(inv: Investigation) -> str:
     lines.append("|---|---|---|---|---|---|---|---|")
     for i, c in enumerate(candidates, start=1):
         cd = c.to_dict()
+        vessel_cell = _plain_md(cd['vessel_name']) if cd['vessel_name'] else '-'
         lines.append(
-            f"| {i} | {cd['vessel_name'] or '-'} | {cd['mmsi']} | {cd['min_distance_km']} km | "
+            f"| {i} | {vessel_cell} | {_plain_md(cd['mmsi'])} | {cd['min_distance_km']} km | "
             f"{cd['time_delta_hours']} h | {cd['final_score']} | {cd['confidence_level']} | {cd['data_completeness_pct']}% |"
         )
 
     lines.append("\n## 13. Evidence Breakdown (Top Candidate)")
     if candidates:
         top = candidates[0].to_dict()
-        lines.append(f"**{top['vessel_name'] or top['mmsi']} - Final Score: {top['final_score']}/100**\n")
+        lines.append(f"**{_plain_md(top['vessel_name'] or top['mmsi'])} - Final Score: {top['final_score']}/100**\n")
         for b in top["breakdown"]:
             lines.append(f"- {b['component'].replace('_',' ').title()}: {b['points']}/{b['max_points']} — {b['explanation']}")
 
@@ -343,9 +466,7 @@ def generate_markdown_report(inv: Investigation) -> str:
         "(not the chance that it is right); classical scores are a plausibility index from "
         "shape/texture, model scores are the classifier's own output.\n"
         "- The drift model is a simplified advection model (centroid transport only; no spreading/diffusion).\n"
-        "- Environmental and/or AIS data in this run may be synthetic or cached rather than live-sourced "
-        "(see Data Source Indicator above) - this build did not have network access to live Sentinel-1, "
-        "NOAA/Copernicus, or MarineCadastre endpoints.\n"
+        + "".join(f"- {line}\n" for line in _data_used(sat, env, drift, ais, unknown)) +
         "- Spill age is a low-confidence, single-scene heuristic.\n"
         "- AIS data can contain gaps, spoofing, or errors; absence of AIS proximity does not exonerate a vessel, "
         "and presence does not prove responsibility.\n"
@@ -359,7 +480,7 @@ def generate_markdown_report(inv: Investigation) -> str:
         "of fault or responsibility.**"
     )
 
-    return "\n".join(lines)
+    return _CODE_IN_TEXT.sub(lambda m: _LABELS[m[0]], "\n".join(lines))
 
 
 def csv_safe(value):
@@ -379,11 +500,16 @@ def generate_csv_report(inv: Investigation) -> str:
     sat = inv.satellite
     detector_provenance = sat.get("detector_provenance", "CLASSICAL_DARK_SPOT")
     model_info = sat.get("model_provenance_info") or {}
+    latest = next(iter(inv.decisions), None)
 
     rows = [
         ("investigation_id", inv.id),
         ("generated_at_utc", inv.created_at),
         ("mode", inv.mode),
+        ("human_decision", _DECISIONS[latest["decision"]] if latest else "none recorded"),
+        ("human_decision_by", _decision_by(latest) if latest else "n/a"),
+        ("human_decision_at_utc", latest["at"] if latest else "n/a"),
+        ("human_decision_note", latest["note"] if latest else "n/a"),
         ("image_taken_utc", _image_time(sat)),
         ("detector_provenance", detector_provenance),
         ("processing_method", sat.get("method", "n/a")),
@@ -424,7 +550,7 @@ def generate_csv_report(inv: Investigation) -> str:
 def generate_pdf_report(inv: Investigation, out_path: str) -> str:
     """Render the investigation to a PDF at `out_path`.
 
-    Portability note (Section 3 of the SIH hardening brief): `out_path` is
+    Portability note: `out_path` is
     used exactly as given via `pathlib.Path`, so both forward-slash and
     backslash-style paths work correctly on Windows, Linux, and macOS. The
     parent directory is created automatically if it doesn't exist yet -
@@ -453,13 +579,40 @@ def generate_pdf_report(inv: Investigation, out_path: str) -> str:
 
     doc = SimpleDocTemplate(out_path, pagesize=A4, topMargin=18 * mm, bottomMargin=18 * mm)
     story = []
+    escaped_punct = re.compile(r"\\" + _PUNCTUATION)
+
+    def _pdf_escape(text: str) -> str:
+        # Process escaped punctuation segment-by-segment so literal backslashes
+        # and Unicode PUA characters never collide with sentinel placeholders.
+        parts: list[str] = []
+        pos = 0
+        for m in escaped_punct.finditer(text):
+            chunk = text[pos:m.start()]
+            parts.append(
+                chunk.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("**", "")
+                .replace("*", "")
+            )
+            parts.append(f"&#{ord(m[1])};")
+            pos = m.end()
+        tail = text[pos:]
+        parts.append(
+            tail.replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("**", "")
+            .replace("*", "")
+        )
+        return "".join(parts)
+
     for raw_line in md.split("\n"):
         line = raw_line.strip()
         if not line:
             story.append(Spacer(1, 4))
             continue
-        safe = (line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-                    .replace("**", "").replace("*", ""))
+        safe = _pdf_escape(line)
         if line.startswith("# "):
             story.append(Paragraph(safe.lstrip("# "), h1))
         elif line.startswith("## "):

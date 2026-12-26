@@ -49,7 +49,7 @@ function Row({ label, value }) {
   )
 }
 
-// Four states per the SIH spec: NOT TRAINED / SYNTHETIC-TRAINED /
+// Four training states: NOT TRAINED / SYNTHETIC-TRAINED /
 // REAL ZENODO-TRAINED / UNAVAILABLE. Derived from the backend's own
 // verified metadata (checkpoint load booleans, load_errors, and the
 // provenance value it already computed via checkpoint/sidecar metadata) -
@@ -660,7 +660,13 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                             {qKey === 'Q4_largest' ? (
                               <span style={{ color: 'var(--signal-coral)', fontSize: '11px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
                                 <span>Under-segmentation: RF ~35–45px vs slicks 85–226px</span>
-                                <span style={{ color: 'var(--signal-cyan)', fontSize: '10px' }}>✓ Mitigated via 0.5x multiscale fusion at inference</span>
+                                <span style={{ color: 'var(--text-muted)', fontSize: '10px' }}>
+                                  {info.multiscale_enabled === true
+                                    ? 'Multiscale pass for large slicks: on (experimental)'
+                                    : info.multiscale_enabled === false
+                                      ? 'Not mitigated: the multiscale pass is off on this server'
+                                      : 'Multiscale setting not reported'}
+                                </span>
                               </span>
                             ) : (
                               <span style={{ color: 'var(--signal-green)', fontSize: '11px' }}>Nominal</span>

@@ -22,9 +22,9 @@ const DOT_CLASS = (val) => {
 // provenance remains available via the tooltip and in investigation
 // reports/exports (see app/reports/generator.py), never removed.
 const TAG_LABELS = {
-  SYNTHETIC_DEMO: 'Illustrative Scenario',
+  SYNTHETIC_DEMO: 'Simulated demonstration data',
   USER_UPLOADED_CSV: 'Uploaded CSV',
-  USER_UPLOADED_REAL_IMAGE: 'Satellite Observation',
+  USER_UPLOADED_REAL_IMAGE: 'Uploaded satellite image',
   LIVE_AIS: 'Live Feed',
   LIVE_AIS_UNAVAILABLE_FALLBACK_SYNTHETIC: 'Live Feed Unavailable — Demo Fleet Used',
   REAL: 'Live Feed',

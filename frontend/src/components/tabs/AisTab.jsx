@@ -18,6 +18,8 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel, on
     excluded_vessels: investigation.ais_summary.excluded_vessels,
   }
   const ais = investigation.ais_summary
+  // The server deletes the ship file of an uploaded image after the check, so it cannot compare again.
+  const fixedFilters = investigation.mode === 'real_satellite'
   const excludedVessels = data.excluded_vessels || []
 
   async function applyFilters() {
@@ -73,19 +75,24 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel, on
       </div>
 
       <div className="panel" style={{ marginBottom: 'var(--sp-5)' }}>
-        <div className="filter-row">
+        {fixedFilters ? (
+          <p className="caveat-note" style={{ marginTop: 0 }}>
+            Search radius {radius} km, from {window} h before the oldest traced point up to the image. These cannot be changed for an uploaded image,
+            because a ship file is deleted after the check.
+          </p>
+        ) : <div className="filter-row">
           <div className="filter-field">
             <label htmlFor="ais-radius-slider">Search radius <b>{radius} km</b></label>
             <input id="ais-radius-slider" type="range" min="10" max="150" step="5" value={radius} onChange={e => setRadius(+e.target.value)} />
           </div>
           <div className="filter-field">
-            <label htmlFor="ais-window-slider">Time window <b>±{window} h</b></label>
+            <label htmlFor="ais-window-slider">Hours before the oldest traced point <b>{window} h</b></label>
             <input id="ais-window-slider" type="range" min="2" max="30" step="1" value={window} onChange={e => setWindowH(+e.target.value)} />
           </div>
           <button className="btn-secondary" onClick={applyFilters} disabled={loading}>
             {loading ? 'Re-analyzing…' : 'Apply filters'}
           </button>
-        </div>
+        </div>}
         {filterError && (
           <p className="caveat-note" style={{ borderLeftColor: 'var(--signal-coral)', marginTop: 'var(--sp-3)', marginBottom: 0 }}>
             {filterError}
@@ -169,6 +176,8 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel, on
           <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>
             {ais.ais_source === 'NOT_RUN'
               ? 'No AIS traffic was evaluated for this scene.'
+              : fixedFilters
+              ? 'Ships in your file that were outside the search radius or the time window are not listed.'
               : 'No nearby vessels were excluded — every vessel that appeared in the raw AIS traffic near this spill either became a candidate or was never near the origin at all.'}
           </p>
         )}

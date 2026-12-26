@@ -42,7 +42,7 @@ except ImportError:  # pragma: no cover
     TORCH_AVAILABLE = False
 
 from app.config import get_settings
-from app.evaluation.metrics import binary_mask_metrics, confusion_matrix
+from app.evaluation.metrics import binary_mask_metrics
 from app.ml import dataset as ds_mod
 from app.ml.dataset import DatasetNotFoundError
 
@@ -54,7 +54,7 @@ def _load_segmenter_checkpoint(checkpoint_path: str, device: "torch.device"):
             f"Checkpoint not found at {checkpoint_path!r}. Train one first with "
             "`python -m app.ml.train --dataset-root <path>` (see docs/DATASET_SETUP.md)."
         )
-    raw = torch.load(checkpoint_path, map_location=device, weights_only=False)
+    raw = torch.load(checkpoint_path, map_location=device, weights_only=True)
     sd = raw.get("model_state_dict") if isinstance(raw, dict) else None
     if sd is None:
         raise ValueError(f"Checkpoint at {checkpoint_path} is not a recognized {{'model_state_dict': ...}} wrapper.")

@@ -47,6 +47,11 @@ CLASSICAL_REVIEW_NOTE = (
 )
 
 
+def has_ais_for_scene(mode: Optional[str], ais_source: Optional[str]) -> bool:
+    """An uploaded image has ship data only when the user's own file covers it."""
+    return mode != "real_satellite" or ais_source == "USER_UPLOADED_CSV"
+
+
 def is_real_ais_on_demo_scene(mode: Optional[str], ais_source: Optional[str]) -> bool:
     """Every mode except real_satellite analyses the built-in demo slick."""
     return mode != "real_satellite" and "SYNTHETIC" not in (ais_source or "")
@@ -102,6 +107,7 @@ def evaluate_attribution_eligibility(
     mask_pixels: Optional[int] = None,
     ais_available: bool = True,
     real_ais_on_demo_scene: bool = False,
+    no_ais_reason: str = NO_AIS_REASON,
 ) -> AttributionEligibility:
     """Evaluates whether vessel attribution is safe and permitted.
     Guarantees fail-closed behavior across all input modes.
@@ -220,7 +226,7 @@ def evaluate_attribution_eligibility(
         return AttributionEligibility(
             eligible=False,
             status=STATUS_NO_AIS,
-            reason=NO_AIS_REASON,
+            reason=no_ais_reason,
             mask_pixels=mask_pixels,
             min_required_pixels=min_px,
             oil_status=oil_status,
@@ -325,7 +331,7 @@ def apply_current_policy(data: Dict[str, Any]) -> None:
         scene_classification=classification,
         mask_pixels=int((sat.get("geometry") or {}).get("area_px") or 0),
         observed_time=observed_time,
-        ais_available=mode != "real_satellite",
+        ais_available=has_ais_for_scene(mode, ais.get("ais_source")),
         real_ais_on_demo_scene=is_real_ais_on_demo_scene(mode, ais.get("ais_source")),
     )
     if result.eligible:

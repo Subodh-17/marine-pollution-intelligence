@@ -104,9 +104,13 @@ columns — `GenericCSVAISAdapter` auto-detects common header aliases) via the "
 button; this is combined with the same synthetic SAR detection scene.
 
 An uploaded or bundled **real satellite scene** (`mode="real_satellite"`) is never paired with the
-synthetic fleet. No real AIS source is wired to that mode yet, so it reports `ais_source: "NOT_RUN"`,
-names no vessels, and returns `ABSTAINED_NO_AIS_DATA` when oil is confirmed (the slick itself stays a
-route hazard).
+synthetic fleet. No live AIS source is wired to that mode. `POST /api/satellite/upload` accepts an optional
+`ais_file` (CSV) with the image; image and file together must stay within `MAX_UPLOAD_SIZE_MB`. The file belongs
+to that one request and is deleted after the check. `app/ais/adapters.py::read_ship_file` keeps only positions
+within the search radius and time window of the slick's estimated origin. If there are none, or the origin is
+unknown, or any other safety gate withholds the ranking, the case reports `ais_source: "NOT_RUN"` with the
+reason and holds no ship from the file (`ABSTAINED_NO_AIS_DATA` when oil is confirmed; the slick itself stays
+a route hazard). Times without an offset are read as UTC; rows with a date but no time are skipped.
 
 ### 2a. Live AIS provider (`mode="live_ais"`, new this pass)
 
@@ -163,7 +167,7 @@ Every investigation response includes a `data_sources` block surfaced in the UI:
 
 ```json
 {
-  "satellite": "Zenodo Sentinel-1 SAR Oil Spill Dataset (reference) -> SYNTHETIC_DEMO scene used",
+  "satellite": "Zenodo Sentinel-1 SAR Oil Spill Dataset (reference) -> SYNTHETIC_DEMO",
   "ais": "MarineCadastre AIS (reference schema) -> SYNTHETIC_DEMO",
   "environment": "SYNTHETIC_DEMO",
   "detection_method": "Hybrid classical SAR dark-spot detection + morphology + texture filtering",

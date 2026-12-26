@@ -4,7 +4,6 @@ Implements the Admiralty coefficient cubic power-speed relationship and IMO carb
 """
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, asdict
 from typing import Dict, Any
 

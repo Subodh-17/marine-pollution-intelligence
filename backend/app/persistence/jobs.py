@@ -1057,13 +1057,6 @@ def submit_job(
     reserved_job: Job | None = None,
 ) -> Job:
     """Enqueues a background job under unified capacity enforcement."""
-    with _JOBS_LOCK:
-        total_active = sum(1 for j in _JOBS.values() if j.status in ACTIVE_STATUSES or j.worker_active)
-        if total_active >= MAX_CONCURRENT_ACTIVE_JOBS:
-            raise JobQueueCapacityExceeded(
-                f"Active job queue capacity reached ({MAX_CONCURRENT_ACTIVE_JOBS}); retry shortly."
-            )
-
     holds_slot = False
     if enforce_shared_capacity:
         holds_slot = try_acquire_execution_slot(timeout=0.05)
@@ -1108,8 +1101,14 @@ def submit_job(
                 _cancel_event=ctrl.cancel_event,
                 _control=ctrl,
             )
-            with _JOBS_LOCK:
-                _JOBS[jid] = job
+        with _JOBS_LOCK:    # count and add in one step, or simultaneous submissions can all take the last place
+            total_active = sum(1 for j in _JOBS.values() if j.status in ACTIVE_STATUSES or j.worker_active)
+            if total_active >= MAX_CONCURRENT_ACTIVE_JOBS:
+                raise JobQueueCapacityExceeded(
+                    f"Active job queue capacity reached ({MAX_CONCURRENT_ACTIVE_JOBS}); retry shortly."
+                )
+            _JOBS[job.id] = job
+        if reserved_job is None:
             _persist(job)
         job._future = _get_executor().submit(_run, job, fn, holds_exec_slot=holds_slot)
         return job

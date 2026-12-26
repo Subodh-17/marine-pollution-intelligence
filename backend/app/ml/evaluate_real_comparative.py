@@ -10,7 +10,6 @@ import argparse
 import hashlib
 import json
 import os
-import sys
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -63,7 +62,7 @@ def evaluate_comparative(
     if not os.path.exists(checkpoint_path):
         raise FileNotFoundError(f"Checkpoint not found at {checkpoint_path}")
 
-    raw_checkpoint = torch.load(checkpoint_path, map_location=torch_device, weights_only=False)
+    raw_checkpoint = torch.load(checkpoint_path, map_location=torch_device, weights_only=True)
     sd = raw_checkpoint.get("model_state_dict") if isinstance(raw_checkpoint, dict) else None
     if sd is None:
         raise ValueError("Invalid checkpoint dictionary")

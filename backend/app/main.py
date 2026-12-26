@@ -12,16 +12,17 @@ import tempfile
 import time
 import uuid
 import hashlib
-import numpy as np
 from contextlib import asynccontextmanager
 from functools import lru_cache
 
 import json
-from typing import Optional
+from datetime import datetime, timezone
+from typing import Literal, Optional
 from fastapi import FastAPI, UploadFile, File, Header, HTTPException, Query, Request, Depends
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
+from pydantic import BaseModel, Field, field_validator
 from starlette.background import BackgroundTask
 
 from app.investigation.orchestrator import (
@@ -33,6 +34,7 @@ from app.investigation.orchestrator import (
 from app.reports.generator import csv_safe, generate_markdown_report, generate_pdf_report, generate_csv_report
 from app.satellite.image_time import parse_image_time, time_from_name
 from app.scoring.attribution import DEFAULT_WEIGHTS, SEARCH_RADIUS_KM_DEFAULT, TIME_WINDOW_HOURS_DEFAULT, rank_candidates
+from app.ais.adapters import check_ship_file
 from app.config import get_settings, INSECURE_DEFAULT_AUTH_SECRET_KEY
 from app.logging_config import configure_logging, get_logger
 from app.auth import get_current_user, check_ownership
@@ -40,7 +42,6 @@ from app.persistence import db as _persistence_db
 from app.request_limits import RequestSizeLimitMiddleware
 from app.persistence import jobs as jobs_module
 from app.login_throttle import (
-    enforce_login_allowed,
     get_login_throttle,
     is_https_request,
     reserve_login_attempt,
@@ -106,7 +107,7 @@ async def _lifespan(app: FastAPI):
                 raise RuntimeError(f"DATABASE_MANDATORY is true but database initialization failed: {e}") from e
 
     # Same "warn loudly, never crash the demo" philosophy as the database
-    # check above - a hackathon judge clicking through a local demo with
+    # check above - a reviewer clicking through a local demo with
     # AUTH_ENABLED left at its default (false) should never see this; a
     # real deployer who flips AUTH_ENABLED=true without also setting a
     # real AUTH_SECRET_KEY needs to know immediately, in a place they will
@@ -582,6 +583,7 @@ def _summarize_in_memory_investigations(store: dict, owner: str | None, recent_l
             "attribution_status": _persistence_db.resolve_attribution_status({"satellite": sat}) or "NOT_RUN",
             "candidate_count": len(getattr(inv, "candidates", []) or []),
             "slick_quartile": geo.get("slick_quartile"),
+            "latest_decision": next(iter(inv.decisions), None),
         })
     return {"total": len(invs), "by_status": by_status, "groups": groups, "recent": recent}
 
@@ -823,26 +825,29 @@ def command_center(current_user: str = Depends(get_current_user)):
         "honest_metrics": honest_metrics,
     }
 
-    data_sources = {
+    data_sources = {  # this route contacts none of the first three, so it cannot say that they work
         "satellite": {
-            "provider": "Sentinel-1 SAR C-Band (ESA Copernicus)",
-            "status": "OPERATIONAL",
+            "provider": "Sentinel-1 SAR C-Band (ESA Copernicus), uploaded by the user",
+            "status": "NOT_CHECKED",
             "mode": "Dual-Pol VV+VH / Single-Pol VV",
-            "latency": "< 3h NRT",
+            "latency": None,
         },
         "ais": {
-            "provider": "MarineCadastre AIS (NOAA / USCG)",
-            "status": "OPERATIONAL",
-            "refresh_rate": "Dynamic (AtoN + Class A/B)",
+            "provider": "MarineCadastre AIS (NOAA / USCG) format, uploaded by the user",
+            "status": "NOT_CHECKED",
+            "refresh_rate": None,
         },
         "drift": {
-            "provider": "Copernicus Marine / HYCOM + ECMWF",
-            "status": "OPERATIONAL",
+            "provider": "Copernicus Marine + ECMWF / NOAA GFS",
+            "status": "NOT_CHECKED",
             "method": "Physics-based advection (current + wind leeway)",
         },
         "persistence": persistence_health,
         "artifacts": (
-            __import__("app.persistence.artifacts", fromlist=["get_artifact_health_summary"]).get_artifact_health_summary()
+            _sanitize_public_artifact_summary(
+                __import__("app.persistence.artifacts", fromlist=["get_artifact_health_summary"]).get_artifact_health_summary(),
+                auth_enabled=bool(live_settings.auth_enabled),
+            )
             if persistence_health.get("status") == "OPERATIONAL"
             else {
                 "status": "SKIPPED_DB_DEGRADED" if live_settings.database_enabled else "IN_MEMORY_MODE",
@@ -1087,13 +1092,22 @@ def _resolve_idempotent_submission(
     return resp
 
 
+def _remove_files(*paths: str | None) -> None:
+    for path in paths:
+        if path:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+
+
 async def _run_bounded_sync_investigation(
     *args,
     operation_type: str = "investigation",
     idempotency_scope: str | None = None,
     idempotency_key: str | None = None,
     request_fingerprint: str | None = None,
-    cleanup_file_path: str | None = None,
+    cleanup_file_paths: tuple[str | None, ...] = (),
     reserved_op: jobs_module.Job | None = None,
     **kwargs,
 ):
@@ -1105,11 +1119,7 @@ async def _run_bounded_sync_investigation(
         if _SYNC_INFLIGHT_COUNT >= MAX_CONCURRENT_SYNC_INFERENCE:
             if reserved_op is not None:
                 await asyncio.to_thread(jobs_module.release_unstarted_operation, reserved_op.id)
-            if cleanup_file_path:
-                try:
-                    os.unlink(cleanup_file_path)
-                except OSError:
-                    pass
+            _remove_files(*cleanup_file_paths)
             raise HTTPException(
                 429,
                 "Synchronous investigation capacity is busy. Retry shortly or submit with async_job=true.",
@@ -1123,11 +1133,7 @@ async def _run_bounded_sync_investigation(
             _SYNC_INFLIGHT_COUNT = max(0, _SYNC_INFLIGHT_COUNT - 1)
         if reserved_op is not None:
             await asyncio.to_thread(jobs_module.release_unstarted_operation, reserved_op.id)
-        if cleanup_file_path:
-            try:
-                os.unlink(cleanup_file_path)
-            except OSError:
-                pass
+        _remove_files(*cleanup_file_paths)
         raise HTTPException(
             429,
             "Inference capacity is busy across active workers. Retry shortly or poll existing operations.",
@@ -1182,11 +1188,7 @@ async def _run_bounded_sync_investigation(
                 error=err_str,
                 control=ctrl,
             )
-            if cleanup_file_path:
-                try:
-                    os.unlink(cleanup_file_path)
-                except OSError:
-                    pass
+            _remove_files(*cleanup_file_paths)
             jobs_module.release_execution_slot()
             with _SYNC_INFLIGHT_LOCK:
                 _SYNC_INFLIGHT_COUNT = max(0, _SYNC_INFLIGHT_COUNT - 1)
@@ -1426,6 +1428,7 @@ async def upload_ais(file: UploadFile = File(...), current_user: str = Depends(g
 @app.post("/api/satellite/upload")
 async def upload_satellite_image(
     file: UploadFile = File(...),
+    ais_file: UploadFile | None = File(None, description="Optional CSV of ship positions (MMSI, date and time in UTC, latitude, longitude). Used for this image only, and only if it covers the place and time of the slick's estimated origin. Deleted after the check."),
     detector: str = Query("auto", pattern="^(classical|ml|auto)$"),
     allow_fallback: bool | None = Query(None, description="Defaults to False for detector='ml' (strict) and True for detector='auto'. Explicit overrides apply."),
     center_lat: float = Query(19.05, ge=-90.0, le=90.0, description="Accepted for older clients. Without a position in the file, no location or area is reported."),
@@ -1472,13 +1475,34 @@ async def upload_satellite_image(
     taken_at = parse_image_time(observed_time) if observed_time else None
     if observed_time and taken_at is None:
         raise HTTPException(422, "The image time must be a full date and time in the past, for example 2019-01-01T05:12Z (UTC).")
+    ais_ext = os.path.splitext(ais_file.filename or "")[1].lower() if ais_file else None
+    if ais_ext is not None and ais_ext not in s.allowed_ais_extensions:
+        raise HTTPException(400, f"The ship file must be one of these types: {', '.join(s.allowed_ais_extensions)}")
+    ais_path = ais_sha256 = None
     tmp_path, upload_sha256 = await _save_upload_with_size_limit_async(file, ext, s.max_upload_size_bytes)
     handed_off_to_job = False
     try:
+        if ais_file:
+            image_bytes = await asyncio.to_thread(os.path.getsize, tmp_path)
+            remaining_bytes = max(0, s.max_upload_size_bytes - image_bytes)
+            try:
+                ais_path, ais_sha256 = await _save_upload_with_size_limit_async(ais_file, ais_ext, remaining_bytes)
+            except HTTPException as exc:
+                if exc.status_code == 413:
+                    raise HTTPException(
+                        413,
+                        f"Combined uploaded files exceed the maximum allowed size of {s.max_upload_size_bytes / (1024 * 1024):.0f} MB.",
+                    ) from None
+                raise
+            try:
+                await asyncio.to_thread(check_ship_file, ais_path)
+            except ValueError as e:
+                raise HTTPException(400, f"The ship file cannot be used. {e}")
         fp = _make_request_fingerprint(
             "satellite_upload",
             {
                 "sha256": upload_sha256,
+                "ais_sha256": ais_sha256,
                 "detector": detector,
                 "allow_fallback": eff_allow_fallback,
                 "center_lat": center_lat,
@@ -1515,6 +1539,7 @@ async def upload_satellite_image(
                 try:
                     return run_investigation(
                         mode="real_satellite",
+                        ais_csv_path=ais_path,
                         image_path=tmp_path,
                         detector=detector,
                         allow_fallback=eff_allow_fallback,
@@ -1538,10 +1563,7 @@ async def upload_satellite_image(
                     safe_msg = _sanitize_client_text(safe_msg) or safe_msg
                     raise RuntimeError(safe_msg) from None
                 finally:
-                    try:
-                        os.unlink(tmp_path)
-                    except OSError:
-                        pass
+                    _remove_files(tmp_path, ais_path)
 
             try:
                 job = await asyncio.to_thread(
@@ -1566,6 +1588,7 @@ async def upload_satellite_image(
         handed_off_to_job = True
         inv = await _run_bounded_sync_investigation(
             mode="real_satellite",
+            ais_csv_path=ais_path,
             image_path=tmp_path,
             detector=detector,
             allow_fallback=eff_allow_fallback,
@@ -1582,7 +1605,7 @@ async def upload_satellite_image(
             idempotency_scope="satellite_upload",
             idempotency_key=idem_key,
             request_fingerprint=fp,
-            cleanup_file_path=tmp_path,
+            cleanup_file_paths=(tmp_path, ais_path),
             reserved_op=reserved_op,
         )
     except _OperationCommittingAccepted as acc:
@@ -1623,10 +1646,7 @@ async def upload_satellite_image(
         raise HTTPException(422, f"Could not process uploaded image: {safe_detail}")
     finally:
         if not handed_off_to_job:
-            try:
-                os.unlink(tmp_path)
-            except OSError:
-                pass
+            _remove_files(tmp_path, ais_path)
     return inv.to_dict()
 
 
@@ -2166,6 +2186,52 @@ def get_spill(investigation_id: str, current_user: str = Depends(get_current_use
     return inv.to_dict()
 
 
+MAX_DECISIONS_PER_CASE = 100  # anyone may add one while sign-in is off, and all are stored in the case's row
+
+
+class CaseDecision(BaseModel):
+    decision: Literal["OIL_CONFIRMED", "NOT_OIL", "MORE_CHECKS"]
+    name: str = Field("", max_length=80)
+    note: str = Field("", max_length=1000)
+
+    @field_validator("name", "note")
+    @classmethod
+    def _plain_line(cls, text: str) -> str:
+        # PostgreSQL cannot read a NUL back from JSON. The two joiners are needed to write Hindi and other scripts.
+        return " ".join("".join(c for c in text if c.isprintable() or c.isspace() or c in "\u200c\u200d").split())
+
+
+@app.post("/api/spill/{investigation_id}/decisions")
+def record_decision(
+    investigation_id: str, body: CaseDecision, request: Request, current_user: str = Depends(get_current_user),
+):
+    """Adds a person's decision to a case. It does not change what the software found."""
+    inv = _require(investigation_id, current_user)
+    signed_in = get_settings().auth_enabled
+    if not signed_in and not body.name:
+        raise HTTPException(422, "Enter your name.")
+    entry = {
+        "decision": body.decision,
+        "name": current_user if signed_in else body.name,
+        "name_verified": signed_in,
+        "note": body.note,
+        "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    for _ in range(5):  # someone else may save at the same moment: add this decision to theirs
+        candidate, token = checkout_investigation_for_update(inv)
+        if len(candidate.decisions) >= MAX_DECISIONS_PER_CASE:
+            raise HTTPException(409, f"This case already has {MAX_DECISIONS_PER_CASE} decisions, the most it can hold.")
+        candidate.decisions.insert(0, entry)
+        outcome = commit_investigation_update(
+            candidate.id, token, candidate, save_fn=lambda c: _persistence_db.save_investigation(c),
+        )
+        if not outcome.get("conflict"):
+            break
+    if not outcome["ok"]:
+        return _build_update_failure_response(request, outcome, "the decision")
+    return _apply_persistence_fields({"decisions": candidate.decisions}, outcome)
+
+
 _DEEP_AUDIT_RATE_LOCK = None
 _LAST_DEEP_AUDIT_AT: dict[str, float] = {}
 
@@ -2331,8 +2397,8 @@ def analyze_ais(
     origin = candidate.drift["probable_origin"]
     if origin is None:
         raise HTTPException(409, _no_origin_reason(inv))
-    from datetime import datetime, timedelta
-    from app.ais.pipeline import clean_records, spatial_filter, temporal_filter, reconstruct_trajectories, summarize_exclusions
+    from datetime import datetime
+    from app.ais.pipeline import SlickPath, match_ships
     from app.demo.scenario import build_demo_ais_fleet
 
     origin_time = datetime.fromisoformat(origin["timestamp"])
@@ -2345,22 +2411,14 @@ def analyze_ais(
             raw = GenericCSVAISAdapter().read(custom_ais_path)
         except ValueError as e:
             raise HTTPException(400, f"Could not re-analyze AIS traffic: {e}")
-    elif candidate.mode == "real_satellite":
-        raw = []  # synthetic vessels are never paired with a real scene
     elif (candidate.ais_summary or {}).get("ais_source") in ("USER_UPLOADED_CSV", "LIVE_AIS"):
         raise HTTPException(409, "The AIS data used for this investigation is no longer available, so it cannot be re-analyzed. Upload the AIS file again and start a new investigation.")
+    elif candidate.mode == "real_satellite":
+        raw = []  # synthetic vessels are never paired with a real scene
     else:
         raw = build_demo_ais_fleet(origin["lat"], origin["lon"], origin_time)
 
-    cleaned = clean_records(raw)
-    spatial = spatial_filter(cleaned, origin["lat"], origin["lon"], search_radius_km)
-    window_start = origin_time - timedelta(hours=time_window_hours)
-    window_end = origin_time + timedelta(hours=time_window_hours)
-    filtered = temporal_filter(spatial, window_start, window_end)
-    trajectories = reconstruct_trajectories(
-        filtered, origin["lat"], origin["lon"],
-        detection_lat=observed.get("lat"), detection_lon=observed.get("lon"),
-    )
+    match = match_ships(raw, SlickPath.from_drift(candidate.drift), search_radius_km, time_window_hours)
     # Centralized Attribution Safety Policy enforcement (Priority 5)
     from app.investigation.policy import evaluate_attribution_eligibility, is_real_ais_on_demo_scene
     sat_dict = candidate.satellite or {}
@@ -2380,26 +2438,22 @@ def analyze_ais(
         candidates = []
     else:
         candidates = rank_candidates(
-            trajectories, origin["lat"], origin["lon"], origin_time,
+            match.trajectories,
             search_radius_km=search_radius_km, time_window_hours=time_window_hours,
             detection_time=detection_time,
         )
-    excluded_vessels = summarize_exclusions(
-        cleaned, {t.mmsi for t in trajectories},
-        origin["lat"], origin["lon"], search_radius_km, window_start, window_end,
-    )
 
     # Update ONLY the detached candidate first; publish into `_STORE` only after
     # persistence succeeds (or explicitly in configured memory-only mode).
     candidate.candidates = candidates
     candidate.ais_summary["search_radius_km"] = search_radius_km
     candidate.ais_summary["time_window_hours"] = time_window_hours
-    candidate.ais_summary["within_spatial_filter"] = len(spatial)
-    candidate.ais_summary["within_final_filter"] = len(filtered)
-    candidate.ais_summary["unique_vessels_in_window"] = len(trajectories)
-    candidate.ais_summary["window_start"] = window_start.isoformat()
-    candidate.ais_summary["window_end"] = window_end.isoformat()
-    candidate.ais_summary["excluded_vessels"] = excluded_vessels
+    candidate.ais_summary["within_spatial_filter"] = len(match.in_place)
+    candidate.ais_summary["within_final_filter"] = len(match.in_window)
+    candidate.ais_summary["unique_vessels_in_window"] = len(match.trajectories)
+    candidate.ais_summary["window_start"] = match.window_start.isoformat()
+    candidate.ais_summary["window_end"] = match.window_end.isoformat()
+    candidate.ais_summary["excluded_vessels"] = match.excluded
 
     try:
         outcome = commit_investigation_update(
@@ -2425,11 +2479,11 @@ def analyze_ais(
             "search_radius_km": search_radius_km,
             "time_window_hours": time_window_hours,
             "total_raw_records": len(raw),
-            "cleaned_records": len(cleaned),
-            "within_spatial_filter": len(spatial),
-            "vessel_count": len(trajectories),
+            "cleaned_records": match.cleaned,
+            "within_spatial_filter": len(match.in_place),
+            "vessel_count": len(match.trajectories),
             "candidates": [c.to_dict() for c in candidates],
-            "excluded_vessels": excluded_vessels,
+            "excluded_vessels": match.excluded,
         },
         outcome,
     )
@@ -2498,8 +2552,8 @@ def attribution_analyze(
     if origin is None:
         raise HTTPException(409, _no_origin_reason(inv))
 
-    from datetime import datetime, timedelta
-    from app.ais.pipeline import clean_records, spatial_filter, temporal_filter, reconstruct_trajectories
+    from datetime import datetime
+    from app.ais.pipeline import SlickPath, match_ships
     from app.demo.scenario import build_demo_ais_fleet
 
     origin_time = datetime.fromisoformat(origin["timestamp"])
@@ -2516,22 +2570,14 @@ def attribution_analyze(
             raw = GenericCSVAISAdapter().read(custom_ais_path)
         except ValueError as e:
             raise HTTPException(400, f"Could not re-analyze AIS traffic: {e}")
-    elif candidate.mode == "real_satellite":
-        raw = []  # synthetic vessels are never paired with a real scene
     elif (candidate.ais_summary or {}).get("ais_source") in ("USER_UPLOADED_CSV", "LIVE_AIS"):
         raise HTTPException(409, "The AIS data used for this investigation is no longer available, so it cannot be re-analyzed. Upload the AIS file again and start a new investigation.")
+    elif candidate.mode == "real_satellite":
+        raw = []  # synthetic vessels are never paired with a real scene
     else:
         raw = build_demo_ais_fleet(origin["lat"], origin["lon"], origin_time)
 
-    cleaned = clean_records(raw)
-    spatial = spatial_filter(cleaned, origin["lat"], origin["lon"], radius)
-    window_start = origin_time - timedelta(hours=window_hours)
-    window_end = origin_time + timedelta(hours=window_hours)
-    filtered = temporal_filter(spatial, window_start, window_end)
-    trajectories = reconstruct_trajectories(
-        filtered, origin["lat"], origin["lon"],
-        detection_lat=observed.get("lat"), detection_lon=observed.get("lon"),
-    )
+    match = match_ships(raw, SlickPath.from_drift(candidate.drift), radius, window_hours)
 
     # Attribution Safety Gating check (Centralized Attribution Policy enforcement)
     from app.investigation.policy import evaluate_attribution_eligibility, is_real_ais_on_demo_scene
@@ -2582,7 +2628,7 @@ def attribution_analyze(
         )
 
     candidates = rank_candidates(
-        trajectories, origin["lat"], origin["lon"], origin_time,
+        match.trajectories,
         search_radius_km=radius, time_window_hours=window_hours,
         weights=normalized,
         detection_time=detection_time,
@@ -2730,14 +2776,17 @@ from app.routing.models import (
     RoutePlanRequest,
     RoutePlanResponse,
     SpillAvoidanceZone,
-    VesselProfileResponse,
 )
-from app.routing.vessel_specs import list_vessel_profiles
 from app.routing.ports import list_ports
 from app.routing.spill_provider import (
-    HAZARD_CONFIRMED_OIL, HAZARD_PRECAUTIONARY, classify_navigation_hazard, resolve_active_spill_zones,
+    HAZARD_CONFIRMED_OIL, HAZARD_PRECAUTIONARY, HazardDataUnavailable, classify_navigation_hazard, resolve_active_spill_zones,
 )
-from app.routing.avoidance_engine import plan_maritime_route
+from app.routing.avoidance_engine import NoSeaRoute, plan_maritime_route
+
+
+@app.exception_handler(HazardDataUnavailable)
+def _hazards_unavailable(_request, _exc):
+    return JSONResponse({"detail": "The saved slicks could not be checked, so no hazard information is shown. Please try again."}, status_code=503)
 
 
 @app.get("/api/routes/ports")
@@ -2799,17 +2848,20 @@ def plan_route(req: RoutePlanRequest, current_user: str = Depends(get_current_us
         for sz in spill_zones:
             sz.buffer_nm = req.spill_buffer_nm
 
-    return plan_maritime_route(
-        origin=req.origin,
-        destination=req.destination,
-        vessel_type=req.vessel_type,
-        custom_speed_knots=req.custom_speed_knots,
-        current_fuel_mt=req.current_fuel_mt,
-        spill_buffer_nm=req.spill_buffer_nm,
-        avoid_spills=req.avoid_spills,
-        spill_zones=spill_zones,
-        bunker_price_usd_per_mt=req.bunker_price_usd_per_mt,
-    )
+    try:
+        return plan_maritime_route(
+            origin=req.origin,
+            destination=req.destination,
+            vessel_type=req.vessel_type,
+            custom_speed_knots=req.custom_speed_knots,
+            current_fuel_mt=req.current_fuel_mt,
+            spill_buffer_nm=req.spill_buffer_nm,
+            avoid_spills=req.avoid_spills,
+            spill_zones=spill_zones,
+            bunker_price_usd_per_mt=req.bunker_price_usd_per_mt,
+        )
+    except NoSeaRoute as e:
+        raise HTTPException(422, str(e))
 
 
 @app.post("/api/routes/compare")

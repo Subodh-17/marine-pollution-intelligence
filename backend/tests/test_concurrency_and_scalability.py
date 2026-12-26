@@ -131,10 +131,21 @@ class TestJobQueueBounding:
             stop_event.set()
             jobs_module.MAX_CONCURRENT_ACTIVE_JOBS = saved_cap
 
-    def test_synchronized_simultaneous_submissions_cannot_exceed_capacity(self):
+    def test_refused_job_gives_its_processing_slot_back(self, monkeypatch):
+        monkeypatch.setattr(jobs_module, "MAX_CONCURRENT_ACTIVE_JOBS", 0)
+        before = jobs_module._ACTIVE_EXEC_SLOTS
+        with pytest.raises(jobs_module.JobQueueCapacityExceeded):
+            jobs_module.submit_job("refused_test", lambda: None, job_id="refused-job", enforce_shared_capacity=True)
+        assert jobs_module._ACTIVE_EXEC_SLOTS == before
+        assert "refused-job" not in jobs_module._JOBS
+
+    def test_synchronized_simultaneous_submissions_cannot_exceed_capacity(self, monkeypatch):
         """Uses a threading.Barrier to release multiple threads simultaneously,
         proving that atomic capacity checking prevents concurrent jobs from exceeding
         configured capacity."""
+        # Creating a job takes a moment, so counting the jobs and adding the new one in two steps always fails here.
+        real_job = jobs_module.Job
+        monkeypatch.setattr(jobs_module, "Job", lambda **kw: (time.sleep(0.02), real_job(**kw))[1])
         saved_cap = jobs_module.MAX_CONCURRENT_ACTIVE_JOBS
         target_cap = 3
         jobs_module.MAX_CONCURRENT_ACTIVE_JOBS = target_cap

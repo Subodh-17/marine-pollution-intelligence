@@ -27,7 +27,6 @@ on every AISRecord. It must never be described as a real AIS extract.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-import math
 import random
 
 from app.ais.schema import AISRecord

@@ -347,7 +347,7 @@ class TestTorchOnnxParity:
             for filename, _prov in candidates:
                 path = os.path.join(CKPT_DIR, filename)
                 if os.path.exists(path):
-                    raw = torch.load(path, map_location="cpu", weights_only=False)
+                    raw = torch.load(path, map_location="cpu", weights_only=True)
                     if out_name == "classifier":
                         arch = raw.get("architecture", "SceneClassifier") if isinstance(raw, dict) else "SceneClassifier"
                         model = _CLASSIFIER_ARCHITECTURE_CLASSES.get(arch, SceneClassifier)(in_channels=2, num_classes=3)

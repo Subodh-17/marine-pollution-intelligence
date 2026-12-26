@@ -121,7 +121,7 @@ class TestTrainingPipelineSmoke:
         assert os.path.exists(os.path.join(ckpt_dir, "spill_unet_real_dataset_manifest.json"))
         assert os.path.exists(os.path.join(ckpt_dir, "spill_unet_real_model_metadata.json"))
 
-        ckpt = torch.load(os.path.join(ckpt_dir, "spill_unet_real_best.pt"), weights_only=False)
+        ckpt = torch.load(os.path.join(ckpt_dir, "spill_unet_real_best.pt"), weights_only=True)
         assert ckpt["trained_on"] == "REAL_ZENODO_SENTINEL1_SAR_OIL_SPILL_DATASET"
         assert ckpt["input_channels"] == 2
         assert "model_state_dict" in ckpt
@@ -142,7 +142,7 @@ class TestTrainingPipelineSmoke:
         assert summary["completed"] is True
         for epoch_record in summary["history"]:
             assert 0.0 <= epoch_record["val"]["accuracy"] <= 1.0
-        ckpt = torch.load(os.path.join(ckpt_dir, "classifier_real_best.pth"), weights_only=False)
+        ckpt = torch.load(os.path.join(ckpt_dir, "classifier_real_best.pth"), weights_only=True)
         assert ckpt["class_mapping"] == {0: "Oil", 1: "No-Oil", 2: "Lookalike"}
 
     def test_checkpoints_are_deterministic_with_same_seed(self, fixture_dataset_with_manifests, tmp_path):
@@ -153,8 +153,8 @@ class TestTrainingPipelineSmoke:
                               epochs=1, batch_size=2, image_size=16, seed=123, checkpoint_dir=ckpt_dir1)
         trainmod.train_model(dataset_root=root, model_kind="segmenter", manifest_dir=manifest_dir,
                               epochs=1, batch_size=2, image_size=16, seed=123, checkpoint_dir=ckpt_dir2)
-        ckpt1 = torch.load(os.path.join(ckpt_dir1, "spill_unet_real_last.pt"), weights_only=False)
-        ckpt2 = torch.load(os.path.join(ckpt_dir2, "spill_unet_real_last.pt"), weights_only=False)
+        ckpt1 = torch.load(os.path.join(ckpt_dir1, "spill_unet_real_last.pt"), weights_only=True)
+        ckpt2 = torch.load(os.path.join(ckpt_dir2, "spill_unet_real_last.pt"), weights_only=True)
         sd1 = ckpt1["model_state_dict"]
         sd2 = ckpt2["model_state_dict"]
         for key in sd1:
