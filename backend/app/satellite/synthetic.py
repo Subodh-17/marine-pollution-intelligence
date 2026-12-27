@@ -48,11 +48,11 @@ class SceneGeoTransform:
         lon = self.origin_lon + col * self.pixel_size_deg_lon
         return lat, lon
 
-    def pixel_size_m(self) -> tuple[float, float]:
-        """Approximate (height, width) of a pixel, using the latitude of the scene's top edge."""
+    def pixel_size_m(self, lat: float | None = None) -> tuple[float, float]:
+        """Approximate (height, width) of a pixel at a latitude, by default that of the scene's top edge."""
         return (
             abs(self.pixel_size_deg_lat) * 111_320.0,
-            abs(self.pixel_size_deg_lon) * 111_320.0 * np.cos(np.deg2rad(self.origin_lat)),
+            abs(self.pixel_size_deg_lon) * 111_320.0 * np.cos(np.deg2rad(self.origin_lat if lat is None else lat)),
         )
 
     def latlon_to_pixel(self, lat: float, lon: float) -> tuple[float, float]:

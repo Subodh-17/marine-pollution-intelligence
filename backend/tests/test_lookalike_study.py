@@ -1,5 +1,4 @@
 import pytest
-import math
 
 try:
     import torch
@@ -7,7 +6,6 @@ try:
 except (ImportError, OSError) as _torch_err:
     pytest.skip(f"torch unavailable: {_torch_err}", allow_module_level=True)
 
-import numpy as np
 
 from app.ml.train import (
     focal_loss_fn,

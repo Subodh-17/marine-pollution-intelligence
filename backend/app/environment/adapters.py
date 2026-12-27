@@ -139,15 +139,6 @@ class RealWeatherOceanAdapter:
             raise EnvironmentDataUnavailable(f"Live provider response had non-numeric field(s): {e}")
 
 
-class CachedEnvironmentAdapter:
-    """Would read a locally cached prior pull of real data (e.g. a small
-    GRIB/NetCDF snapshot bundled with the app). No cache file is bundled in
-    this prototype build, so it also falls through."""
-
-    def fetch(self, lat: float, lon: float, timestamp) -> EnvironmentConditions:
-        raise EnvironmentDataUnavailable("No cached environmental snapshot bundled for this scenario.")
-
-
 class SyntheticEnvironmentAdapter:
     """
     Deterministic, seeded synthetic wind/current field for the offline demo.
@@ -220,22 +211,18 @@ def resolve_environment_conditions(
                 adapters.append(MetNorwayWeatherAdapter())
         except ImportError as e:
             reasons.append(f"MetNorwayWeatherAdapter import failed: {e}")
-        adapters.append(CachedEnvironmentAdapter())
     elif provider == "met_norway":
         try:
             from app.environment.met_norway import MetNorwayWeatherAdapter
             adapters.append(MetNorwayWeatherAdapter())
         except ImportError as e:
             reasons.append(f"MetNorwayWeatherAdapter import failed: {e}")
-        adapters.append(CachedEnvironmentAdapter())
     elif provider == "custom_live" or settings.env_live_provider_url:
         adapters.append(RealWeatherOceanAdapter())
-        adapters.append(CachedEnvironmentAdapter())
     else:
         # Default / unconfigured live provider: exercise RealWeatherOceanAdapter
         # so its configuration status is recorded in fallback reasons
         adapters.append(RealWeatherOceanAdapter())
-        adapters.append(CachedEnvironmentAdapter())
 
     for adapter in adapters:
         try:

@@ -9,12 +9,9 @@ duplicating any existing test.
 from __future__ import annotations
 
 import contextlib
-import io
 import logging
-import os
 
 import numpy as np
-import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app

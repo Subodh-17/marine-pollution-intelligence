@@ -516,7 +516,7 @@ def main():
     with open(out_md, "w", encoding="utf-8") as f:
         f.write(format_comparative_markdown(report))
 
-    print(f"\nComparative Evaluation Complete!")
+    print("\nComparative Evaluation Complete!")
     print(f"Gate Status: {report['real_data_accuracy_gate']['status']}")
     print(f"Reports saved to:\n  {out_json}\n  {out_md}")
 

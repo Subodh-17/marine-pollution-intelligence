@@ -6,7 +6,6 @@ from __future__ import annotations
 import math
 from datetime import datetime, timedelta, timezone
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -23,16 +22,15 @@ from app.routing.geometry import (
     distance_point_to_segment_nm,
     min_route_distance_to_polygon_nm,
 )
-from app.routing.vessel_specs import get_vessel_profile, list_vessel_profiles, PRESET_VESSELS
+from app.routing.vessel_specs import get_vessel_profile, list_vessel_profiles
 from app.routing.fuel_engine import calculate_fuel_consumption, IMO_CO2_EMISSION_FACTOR
 from app.routing.maritime_graph import (
     build_base_maritime_graph,
     find_nearest_navigable_node,
-    connect_custom_point,
 )
-from app.routing.models import GeoPoint, SpillAvoidanceZone, RoutePlanRequest
+from app.routing.models import GeoPoint, SpillAvoidanceZone
 from app.routing.avoidance_engine import plan_maritime_route, SOLAS_ADVISORY_DISCLAIMER
-from app.routing.ports import list_ports, get_port
+from app.routing.ports import list_ports
 from app.routing.spill_provider import resolve_active_spill_zones
 
 

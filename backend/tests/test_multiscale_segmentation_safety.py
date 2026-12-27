@@ -2,14 +2,11 @@
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
-from app.ml.detector import get_ml_engine
 from app.ml.tiling import (
     _generate_tile_weights,
     compute_tile_bounds,
     stitch_multiscale_segmentation,
-    stitch_tiled_segmentation,
 )
 
 
