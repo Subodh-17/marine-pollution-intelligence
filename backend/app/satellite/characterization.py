@@ -51,6 +51,11 @@ class SlickGeometry:
         )
 
 
+def _ellipse_outline(length: float, width: float) -> float:
+    """Ramanujan's approximation of the perimeter."""
+    return math.pi / 2 * (3 * (length + width) - math.sqrt((3 * length + width) * (length + 3 * width)))
+
+
 def characterize_slick(
     mask: np.ndarray,
     confidence: float,
@@ -95,21 +100,21 @@ def characterize_slick(
     lat_m_per_px, lon_m_per_px = gt.pixel_size_m()
     total_area_km2 = valid_area_px * ((lat_m_per_px * lon_m_per_px) / 1e6)
 
-    # approximate meters-per-pixel for length/width/perimeter
-    m_per_px = (lat_m_per_px + lon_m_per_px) / 2.0  # scene is near-square pixels by construction
-
-    # Length and width from primary component
-    length_km = (r.axis_major_length * m_per_px) / 1000.0
-    width_km = (r.axis_minor_length * m_per_px) / 1000.0
+    # Length, width and direction of the primary component, measured in metres north and east:
+    # away from the equator a pixel is taller than it is wide
+    rows, cols = np.nonzero(labeled == r.label)
+    length_m, width_m, tilt = gu.inertia_axes_and_orientation(rows * -lat_m_per_px, cols * lon_m_per_px)
+    length_km, width_km = length_m / 1000.0, width_m / 1000.0
     aspect_ratio = float(length_km / width_km) if (width_km > 0 and math.isfinite(width_km) and math.isfinite(length_km)) else 1.0
 
     # Sum perimeters across all valid components
     total_perimeter_px = sum(p.perimeter for p in valid_props)
+    # shortcut: metres per pixel around an ellipse the size of the largest patch, used for every patch; measure each outline if perimeter is ever used in a calculation
+    m_per_px = _ellipse_outline(length_m, width_m) / _ellipse_outline(r.axis_major_length, r.axis_minor_length)
     perimeter_km = (total_perimeter_px * m_per_px) / 1000.0
 
-    # orientation: skimage gives radians from vertical axis, convert to
-    # compass-style degrees (0 = north, clockwise) for UI readability
-    orientation_deg = float((90 - np.degrees(r.orientation)) % 180)
+    # compass direction, 0 = north, 90 = east
+    orientation_deg = float((90 - np.degrees(tilt)) % 180)
 
     # True area-weighted centroid across ALL valid components
     weighted_row = sum(p.area * p.centroid[0] for p in valid_props) / valid_area_px
