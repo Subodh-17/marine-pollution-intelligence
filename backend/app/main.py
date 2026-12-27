@@ -17,7 +17,7 @@ from functools import lru_cache
 
 import json
 from datetime import datetime, timezone
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 from fastapi import FastAPI, UploadFile, File, Header, HTTPException, Query, Request, Depends
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware

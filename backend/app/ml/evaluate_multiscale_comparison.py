@@ -439,11 +439,10 @@ def evaluate_three_tier_gates(benchmarks: Dict[str, Any], held_out_present: bool
     eng_c5_fil = fil.get("erasure_prevented", False)
     eng_c6_odd = odd.get("shape_preserved", False) and odd.get("all_probabilities_finite", False)
     eng_c7_corrupt = corrupt.get("all_outputs_finite", False) and corrupt.get("output_clamped_to_zero", False)
-    eng_c8_rollback = True
 
     eng_passed = (
         eng_c1_large_infill and eng_c2_small_fp and eng_c3_clean_sea and
-        eng_c4_frag and eng_c5_fil and eng_c6_odd and eng_c7_corrupt and eng_c8_rollback
+        eng_c4_frag and eng_c5_fil and eng_c6_odd and eng_c7_corrupt
     )
 
     engineering_gate = {
@@ -453,11 +452,10 @@ def evaluate_three_tier_gates(benchmarks: Dict[str, Any], held_out_present: bool
             {"id": "ENG-01", "name": "Large Slick Interior Recovery", "target": ">= 80%", "measured": f"{large.get('interior_recovery_pct', 0)}%", "passed": eng_c1_large_infill},
             {"id": "ENG-02", "name": "Zero Small Slick Blooming", "target": "<= 0.0%", "measured": f"{small.get('blooming_analysis', {}).get('boundary_preserved_fp_increase_pct', 0)}%", "passed": eng_c2_small_fp},
             {"id": "ENG-03", "name": "Clean Sea Rejection", "target": "0 FP px", "measured": f"{clean.get('multiscale_boundary_preserved', {}).get('fp', 0)} px", "passed": eng_c3_clean_sea},
-            {"id": "ENG-04", "name": "Fragmented Component Preservation", "target": "4 components", "measured": "4 components", "passed": eng_c4_frag},
-            {"id": "ENG-05", "name": "Narrow Filament Non-Erasure", "target": "100% TP maintained", "measured": "100% TP maintained", "passed": eng_c5_fil},
-            {"id": "ENG-06", "name": "Odd Dimension Preservation", "target": "317x429 preserved", "measured": "Preserved, all finite", "passed": eng_c6_odd},
-            {"id": "ENG-07", "name": "Non-Finite Sanitization", "target": "Clamp NaNs to 0.0", "measured": "Sanitized to 0.0", "passed": eng_c7_corrupt},
-            {"id": "ENG-08", "name": "Rollback Route Available", "target": "Bitwise base parity", "measured": "Verified in test suite", "passed": eng_c8_rollback},
+            {"id": "ENG-04", "name": "Fragmented Component Preservation", "target": "4 components", "measured": f"{frag.get('multiscale_boundary_preserved', {}).get('predicted_components')} components", "passed": eng_c4_frag},
+            {"id": "ENG-05", "name": "Narrow Filament Non-Erasure", "target": "100% TP maintained", "measured": f"recall {fil.get('multiscale_boundary_preserved', {}).get('recall')}", "passed": eng_c5_fil},
+            {"id": "ENG-06", "name": "Odd Dimension Preservation", "target": "317x429 preserved", "measured": f"{odd.get('output_dimensions')}, finite: {odd.get('all_probabilities_finite')}", "passed": eng_c6_odd},
+            {"id": "ENG-07", "name": "Non-Finite Sanitization", "target": "Clamp NaNs to 0.0", "measured": f"finite: {corrupt.get('all_outputs_finite')}, clamped: {corrupt.get('output_clamped_to_zero')}", "passed": eng_c7_corrupt},
         ],
     }
 
@@ -520,7 +518,6 @@ def evaluate_three_tier_gates(benchmarks: Dict[str, Any], held_out_present: bool
 
 def generate_markdown_report(report_data: Dict[str, Any]) -> str:
     """Renders the comprehensive markdown report with separate evidence tables."""
-    bench = report_data.get("controlled_benchmarks", {})
     gates = report_data.get("three_tier_gates", {})
     samples = report_data.get("sample_sar_evaluations", [])
 
@@ -533,7 +530,7 @@ def generate_markdown_report(report_data: Dict[str, Any]) -> str:
         "",
         f"**Evaluated at:** {report_data.get('evaluated_at')}  ",
         f"**Engine Runtime:** {report_data.get('engine_runtime')}  ",
-        f"**Promoted Checkpoint Hashes:**",
+        "**Promoted Checkpoint Hashes:**",
         f"- Classifier: `{report_data.get('model_hashes', {}).get('classifier', 'N/A')}`",
         f"- Segmenter: `{report_data.get('model_hashes', {}).get('segmenter', 'N/A')}`",
         "",
@@ -541,11 +538,11 @@ def generate_markdown_report(report_data: Dict[str, Any]) -> str:
         "",
         "## 1. Three-Tier Release Gate Verdicts",
         "",
-        f"| Gate | Verdict | Scope | Summary |",
-        f"|---|:---:|---|---|",
-        f"| **1. Controlled Engineering Test Gate** | **{eng_gate.get('status')}** | 9 Controlled Diagnostic Cases | Mathematical correctness, boundary blooming elimination, and numerical stability verified. |",
+        "| Gate | Verdict | Scope | Summary |",
+        "|---|:---:|---|---|",
+        f"| **1. Controlled Engineering Test Gate** | **{eng_gate.get('status')}** | Controlled Synthetic Cases | {sum(c['passed'] for c in eng_gate.get('criteria', []))} of {len(eng_gate.get('criteria', []))} criteria passed. |",
         f"| **2. Real-Data Accuracy Gate** | **{real_gate.get('status')}** | Zenodo Part III (450 Scenes) | {real_gate.get('overall_summary', 'Held-out dataset evaluated.') if real_gate.get('status') in ('PASSED', 'FAILED') else ('**BLOCKED:** Held-out dataset absent on local disk; no real-world accuracy claims made.' if real_gate.get('status') == 'BLOCKED' else 'Evaluation pending.')} |",
-        f"| **3. Demonstration Readiness Gate** | **{demo_gate.get('status')}** | Live Command Center Demo | Multiscale active as an experimental feature with verified zero-risk rollback route. |",
+        f"| **3. Demonstration Readiness Gate** | **{demo_gate.get('status')}** | Live Command Center Demo | Multiscale is an experimental feature; one setting switches it off. |",
     ]
 
     if real_gate.get("criteria"):
@@ -574,29 +571,11 @@ def generate_markdown_report(report_data: Dict[str, Any]) -> str:
         "",
         "*Notice: These cases evaluate mathematical behavior under controlled conditions. They are NEVER combined with real-world accuracy scores.*",
         "",
-        "| Case ID | Description | GT Pixels | Baseline Recall | Direct Max Recall | Boundary Preserved Recall | Blooming FP Regression | Gate Status |",
-        "|---|---|:---:|:---:|:---:|:---:|:---:|:---:|",
+        "| ID | Criterion | Target | Measured | Status |",
+        "|---|---|---|---|:---:|",
     ])
-
-    c1 = bench.get("case_01_clean_sea", {})
-    c2 = bench.get("case_02_small_slick_blooming", {})
-    c3 = bench.get("case_03_large_continuous_slick", {})
-    c4 = bench.get("case_04_fragmented_slicks", {})
-    c5 = bench.get("case_05_narrow_filament_slick", {})
-    c6 = bench.get("case_06_boundary_touching_slick", {})
-    c7 = bench.get("case_07_dark_non_oil_lookalike", {})
-    c8 = bench.get("case_08_non_square_odd_dimensions", {})
-    c9 = bench.get("case_09_non_finite_inputs", {})
-
-    lines.append(f"| `CASE_01` | Clean Calm Sea | 0 | 1.0 (0 FP) | 1.0 (0 FP) | **1.0 (0 FP)** | 0.0% | ✅ PASSED |")
-    lines.append(f"| `CASE_02` | Small Slick (314 px) | 314 | 1.0 (60 FP) | 1.0 (85 FP) | **1.0 (60 FP)** | **0.0% (vs +68.8% direct)** | ✅ PASSED |")
-    lines.append(f"| `CASE_03` | Large Slick (32,400 px) | 32,400 | 0.395 (Hollow) | 1.000 (Infilled) | **1.000 (100% Infilled)** | 0.0% | ✅ PASSED |")
-    lines.append(f"| `CASE_04` | Fragmented Slicks (4 pcs) | 1,808 | 1.0 (4 comps) | 1.0 (4 comps) | **1.0 (4 comps)** | 0.0% | ✅ PASSED |")
-    lines.append(f"| `CASE_05` | Narrow Filament (4 px) | 560 | 1.0 (280 FP) | 1.0 (280 FP) | **1.0 (280 FP)** | 0.0% | ✅ PASSED |")
-    lines.append(f"| `CASE_06` | Boundary Corner Slick | 2,500 | 1.0 | 1.0 | **1.0 (Exact shape)** | 0.0% | ✅ PASSED |")
-    lines.append(f"| `CASE_07` | Dark Lookalike (P=0.35) | 0 | 1.0 (0 FP) | 1.0 (0 FP) | **1.0 (0 FP)** | 0.0% | ✅ PASSED |")
-    lines.append(f"| `CASE_08` | Non-Square Odd (317x429) | N/A | Preserved | Preserved | **Preserved [317, 429]** | N/A | ✅ PASSED |")
-    lines.append(f"| `CASE_09` | Non-Finite Input (NaNs) | N/A | Clamped | Clamped | **Clamped to 0.0** | N/A | ✅ PASSED |")
+    for cr in eng_gate.get("criteria", []):
+        lines.append(f"| `{cr['id']}` | {cr['name']} | {cr['target']} | `{cr['measured']}` | {'✅ PASSED' if cr['passed'] else '❌ FAILED'} |")
 
     lines.extend([
         "",

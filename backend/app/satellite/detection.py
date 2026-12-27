@@ -415,7 +415,6 @@ def detect_oil_slick(
         all_areas = sorted([r.area for r in regions], reverse=True)
         max_scene_area = all_areas[0] if all_areas else 0
         second_scene_area = all_areas[1] if len(all_areas) > 1 else 0
-        second_area = second_scene_area
         total_candidates = len(scored)
         large_patches = sum(1 for r in regions if r.area >= 400)
 

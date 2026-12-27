@@ -8,14 +8,11 @@ import numpy as np
 import pytest
 
 from app.ml.tiling import (
-    compute_tile_bounds,
-    stitch_tiled_segmentation,
     stitch_multiscale_segmentation,
 )
 from app.ml.detector import (
     MLDetectorEngine,
     get_ml_engine,
-    RUNTIME_ONNX_CPU,
     CHECKPOINT_DIR,
 )
 from app.ml.onnx_engine import ONNX_AVAILABLE, MANIFEST_FILENAME

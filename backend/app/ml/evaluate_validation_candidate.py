@@ -103,7 +103,7 @@ def evaluate_validation_candidate(
     latencies_base = []
     latencies_cand = []
 
-    print(f"Evaluating 386 validation scenes for candidate 'size_gated_closure_100_25'...")
+    print("Evaluating 386 validation scenes for candidate 'size_gated_closure_100_25'...")
     t0 = time.time()
 
     with torch.no_grad():

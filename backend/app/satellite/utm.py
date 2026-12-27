@@ -40,5 +40,5 @@ class UtmGeoTransform:
     def pixel_to_latlon(self, row: float, col: float) -> tuple[float, float]:
         return utm_to_latlon(self.epsg, self.easting + col * self.pixel_m_x, self.northing + row * self.pixel_m_y)
 
-    def pixel_size_m(self) -> tuple[float, float]:
+    def pixel_size_m(self, lat: float | None = None) -> tuple[float, float]:
         return abs(self.pixel_m_y), abs(self.pixel_m_x)

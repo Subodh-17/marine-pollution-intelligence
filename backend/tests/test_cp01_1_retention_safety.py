@@ -8,7 +8,6 @@ All tests use disposable tmp_path SQLite files and artifact directories.
 """
 from __future__ import annotations
 
-import hashlib
 import io
 import json
 import os

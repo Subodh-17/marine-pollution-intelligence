@@ -2,7 +2,6 @@
 Unit tests for calibration and reliability metrics (ECE, Brier Score, Temperature Scaling, CIs).
 """
 import numpy as np
-import pytest
 
 from app.evaluation.calibration import (
     compute_ece,
