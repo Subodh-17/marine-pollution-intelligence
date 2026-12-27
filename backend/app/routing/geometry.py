@@ -184,7 +184,7 @@ def segment_intersects_polygon(
 
 
 def expand_polygon_buffer(
-    polygon: Sequence[Sequence[float]], buffer_nm: float
+    polygon: Sequence[Sequence[float]], buffer_nm: float, sides: int = 16
 ) -> List[List[float]]:
     """
     Expands a polygon outward by a safety buffer distance in Nautical Miles.
@@ -203,10 +203,10 @@ def expand_polygon_buffer(
         coords = coords[:-1]
 
     # The hull of a circle around every corner: never closer to the slick than asked. The circles are drawn as
-    # 16-sided shapes that lie just outside them.
+    # many-sided shapes that lie just outside them.
     # shortcut: a bay in the slick's outline is filled in, follow the outline if ships must pass through one.
-    angles = [2.0 * math.pi * k / 16 for k in range(16)]
-    r_deg = buffer_nm / 60.0 / math.cos(math.pi / 16)
+    angles = [2.0 * math.pi * k / sides for k in range(sides)]
+    r_deg = buffer_nm / 60.0 / math.cos(math.pi / sides)
     around = [
         (lat + r_deg * math.sin(a), lon + r_deg * math.cos(a) / max(0.01, math.cos(math.radians(lat))))
         for lat, lon in coords for a in angles

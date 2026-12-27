@@ -19,6 +19,7 @@ from app.routing.geometry import (
 from app.routing.vessel_specs import VesselProfile, get_vessel_profile
 from app.routing.land import land_crossed
 from app.routing.fuel_engine import calculate_fuel_consumption
+from app.routing.bypass import add_ways_around
 from app.routing.maritime_graph import (
     build_base_maritime_graph,
     connect_custom_point,
@@ -281,12 +282,13 @@ def plan_maritime_route(
     # Construct an avoidance graph where edges intersecting the buffered spill are removed or heavily penalized
     g_avoid = g_base.copy()
     # A slick that already surrounds the start or the destination cannot be avoided, only left or entered.
-    avoidable = [
-        poly for poly in buffered_polygons
-        if not any(point_in_polygon(p.lat, p.lon, poly) for p in (origin, destination))
-    ]
+    avoidable_slicks, avoidable = [], []
+    for slick, poly in zip(raw_polygons, buffered_polygons):
+        if not any(point_in_polygon(p.lat, p.lon, poly) for p in (origin, destination)):
+            avoidable_slicks.append(slick)
+            avoidable.append(poly)
 
-    # Penalize/remove all edges intersecting any buffered spill polygon
+    # Remove all edges intersecting any buffered spill polygon, then join their open ends around it
     edges_to_remove = []
     for u, v in g_avoid.edges():
         u_lat, u_lon = g_avoid.nodes[u]["lat"], g_avoid.nodes[u]["lon"]
@@ -299,6 +301,7 @@ def plan_maritime_route(
 
     for u, v in edges_to_remove:
         g_avoid.remove_edge(u, v)
+    add_ways_around(g_avoid, avoidable_slicks, avoidable, edges_to_remove, max(0.1, spill_buffer_nm))
 
     # Calculate shortest path on avoidance graph
     try:
