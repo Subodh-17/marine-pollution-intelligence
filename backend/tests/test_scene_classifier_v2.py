@@ -160,7 +160,7 @@ def v2_trained_checkpoint(tmp_path):
 class TestArchitectureIsRecordedAndReadBack:
     def test_train_py_records_architecture_in_checkpoint(self, v2_trained_checkpoint):
         _, _, _, best_path, _, _ = v2_trained_checkpoint
-        raw = torch.load(best_path, map_location="cpu", weights_only=False)
+        raw = torch.load(best_path, map_location="cpu", weights_only=True)
         assert raw["architecture"] == "SceneClassifierV2"
 
     def test_default_architecture_is_unchanged_original(self, tmp_path):
@@ -176,7 +176,7 @@ class TestArchitectureIsRecordedAndReadBack:
             dataset_root=root, model_kind="classifier", manifest_dir=manifest_dir,
             epochs=1, batch_size=2, image_size=32, seed=1, checkpoint_dir=ckpt_dir,
         )
-        raw = torch.load(os.path.join(ckpt_dir, "classifier_real_best.pth"), map_location="cpu", weights_only=False)
+        raw = torch.load(os.path.join(ckpt_dir, "classifier_real_best.pth"), map_location="cpu", weights_only=True)
         assert raw["architecture"] == "SceneClassifier"
 
     def test_evaluate_classifier_loads_v2_checkpoint_correctly(self, v2_trained_checkpoint):

@@ -33,7 +33,7 @@ and deterministic (the map's base tiles are the only piece that needs internet).
 
 3. **Dashboard tab loads automatically.** Point out:
    - The **Data Source Indicator** strip — call out that it honestly labels the SAR scene and
-     AIS feed as **"Demo Scenario"** (amber dot = synthetic; hover any chip for the full
+     AIS feed as **"Simulated demonstration data"** (amber dot = synthetic; hover any chip for the full
      technical provenance string, e.g. `SYNTHETIC_DEMO`), and explain in one sentence *why* (no
      network access to Zenodo/MarineCadastre from the dev sandbox — see `DATA_PIPELINE.md`).
    - The **KPI cards**: detection confidence, spill area, estimated age, probable origin,

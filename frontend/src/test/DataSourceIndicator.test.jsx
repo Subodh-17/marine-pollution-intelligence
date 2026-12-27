@@ -71,7 +71,7 @@ describe('DataSourceIndicator', () => {
     // as the mapped label, not the raw SNAKE_CASE string.
     const chip = screen.getByTitle('SYNTHETIC_DEMO')
     expect(chip).toBeInTheDocument()
-    expect(chip.textContent).toContain('Illustrative Scenario')
+    expect(chip.textContent).toContain('Simulated demonstration data')
     expect(chip.textContent).not.toContain('SYNTHETIC_DEMO')
   })
 

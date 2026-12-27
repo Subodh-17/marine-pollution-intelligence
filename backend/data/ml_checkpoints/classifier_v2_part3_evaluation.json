@@ -4571,5 +4571,5 @@
       }
     }
   ],
-  "_onnx_runtime_note": "Metrics recomputed from ONNX-exported model logits (classifier_logits_cache.npz). Production inference uses ONNX Runtime. PyTorch-runtime result was accuracy=0.7844 (353/450). The 4-sample difference (Oil FP: 6->3 corrected, Lookalike TP: 80->84) is due to PyTorch vs ONNX Runtime floating-point precision differences on borderline scenes. Both use the same checkpoint (sha256 prefix: 0f587cb7). Updated: 2026-10-30."
+  "_onnx_runtime_note": "The headline metrics come from the ONNX files, which production uses. The PyTorch run gave accuracy 0.7844 (353/450), and the per-scene predictions stored in this file are from that run. The difference comes from two different image-resize methods, not from floating-point precision (see docs/reports/historical/ONNX_PYTORCH_PARITY_REPORT.md)."
 }

@@ -8,7 +8,7 @@ Enforces fail-closed safeguards across all investigation pipelines and API endpo
 SCIENTIFIC CONTRACT (SIH-26143 ML Audit §3 & Phase 2 Priority 5):
 Ungated attribution falsely flagged 34% of Lookalike/No-Oil scenes with accused vessels.
 This policy guarantees fail-closed abstention when:
-1. Scene classifier indicates Lookalike or No-Oil (on the held-out test scenes the whole app still called 7% of the scenes without oil "Oil")
+1. Scene classifier indicates Lookalike or No-Oil (on the held-out test scenes the whole app still called 4.0% [12 of 300] of the scenes without oil "Oil")
 2. Mask is empty, malformed, or below configurable minimum area threshold
 3. Temporal correlation timestamps are missing or stale
 4. The scene lacks a positive oil verdict (LIKELY_OIL with P(Oil) >= 0.50), routing to human review
@@ -45,6 +45,11 @@ CLASSICAL_REVIEW_NOTE = (
     "Needs human review: only the trained model on a two-band (VV and VH) radar image can give an Oil verdict. "
     "The classical detector found an oil-like dark area, but it cannot confirm oil."
 )
+
+
+def has_ais_for_scene(mode: Optional[str], ais_source: Optional[str]) -> bool:
+    """An uploaded image has ship data only when the user's own file covers it."""
+    return mode != "real_satellite" or ais_source == "USER_UPLOADED_CSV"
 
 
 def is_real_ais_on_demo_scene(mode: Optional[str], ais_source: Optional[str]) -> bool:
@@ -102,6 +107,7 @@ def evaluate_attribution_eligibility(
     mask_pixels: Optional[int] = None,
     ais_available: bool = True,
     real_ais_on_demo_scene: bool = False,
+    no_ais_reason: str = NO_AIS_REASON,
 ) -> AttributionEligibility:
     """Evaluates whether vessel attribution is safe and permitted.
     Guarantees fail-closed behavior across all input modes.
@@ -220,7 +226,7 @@ def evaluate_attribution_eligibility(
         return AttributionEligibility(
             eligible=False,
             status=STATUS_NO_AIS,
-            reason=NO_AIS_REASON,
+            reason=no_ais_reason,
             mask_pixels=mask_pixels,
             min_required_pixels=min_px,
             oil_status=oil_status,
@@ -325,7 +331,7 @@ def apply_current_policy(data: Dict[str, Any]) -> None:
         scene_classification=classification,
         mask_pixels=int((sat.get("geometry") or {}).get("area_px") or 0),
         observed_time=observed_time,
-        ais_available=mode != "real_satellite",
+        ais_available=has_ais_for_scene(mode, ais.get("ais_source")),
         real_ais_on_demo_scene=is_real_ais_on_demo_scene(mode, ais.get("ais_source")),
     )
     if result.eligible:

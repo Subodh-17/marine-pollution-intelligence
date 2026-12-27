@@ -224,8 +224,9 @@ class MetNorwayWeatherAdapter:
         # 6. Optional coupling with Copernicus CMEMS currents from Open-Meteo Marine
         # If Open-Meteo Marine is reachable, include real CMEMS currents.
         # If Open-Meteo Marine is rate-limited or fails, gracefully proceed with wind leeway only.
-        current_speed = 0.0
-        current_dir = 0.0
+        current_speed = None
+        current_dir = None
+        wave_height = None
         current_provider = "UNAVAILABLE"
         coverage_status = "PARTIAL_WIND_ONLY"
         notes = [
@@ -263,6 +264,9 @@ class MetNorwayWeatherAdapter:
                     "Real atmospheric wind (ECMWF) retrieved from MET Norway; "
                     "ocean surface currents retrieved from Copernicus Marine Service (CMEMS 1/12°)."
                 ]
+            waves = hourly_marine.get("wave_height", [])
+            if 0 <= hour_idx < len(waves) and waves[hour_idx] is not None:
+                wave_height = float(waves[hour_idx])
         except Exception as e:
             _log.info(
                 "met_norway_marine_coupling_skipped",
@@ -272,9 +276,9 @@ class MetNorwayWeatherAdapter:
         return EnvironmentConditions(
             wind_speed_ms=round(wind_speed, 2),
             wind_dir_deg=round(wind_dir, 1),
-            current_speed_ms=round(current_speed, 3),
-            current_dir_deg=round(current_dir, 1),
-            wave_height_m=0.0,
+            current_speed_ms=round(current_speed, 3) if current_speed is not None else None,
+            current_dir_deg=round(current_dir, 1) if current_dir is not None else None,
+            wave_height_m=round(wave_height, 2) if wave_height is not None else None,
             source="REAL_MET_NORWAY",
             retrieved_at=now_utc.isoformat(),
             fallback_reason=None,
@@ -285,4 +289,5 @@ class MetNorwayWeatherAdapter:
             is_fallback=False,
             coverage_status=coverage_status,
             notes=notes,
+            wave_provider="OPEN_METEO_MARINE" if wave_height is not None else "UNAVAILABLE",
         )

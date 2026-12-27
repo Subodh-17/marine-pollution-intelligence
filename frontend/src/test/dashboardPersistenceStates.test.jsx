@@ -59,7 +59,7 @@ describe('DashboardTab command-center failure handling (F1)', () => {
     expect(alert.textContent).toContain('HTTP 503')
     expect(alert.textContent).toContain('Mandatory database persistence is currently unavailable.')
 
-    for (const label of ['TOTAL SCENES', 'CONFIRMED OIL', 'LOOKALIKES', 'REVIEW QUEUE']) {
+    for (const label of ['TOTAL SCENES', 'MODEL SAYS OIL (NOT REVIEWED)', 'LOOKALIKES', 'REVIEW QUEUE']) {
       expect(cardValue(label)).toBe('—')
     }
     expect(screen.queryByText('REAL-TIME')).toBeNull()
@@ -114,7 +114,7 @@ describe('DashboardTab persistence health (F2)', () => {
     vi.spyOn(api, 'getCommandCenter').mockResolvedValue(payload(OPERATIONAL))
     render(<DashboardTab investigation={inv} />)
     await waitFor(() => expect(cardValue('TOTAL SCENES')).toBe('7'))
-    expect(cardValue('CONFIRMED OIL')).toBe('3')
+    expect(cardValue('MODEL SAYS OIL (NOT REVIEWED)')).toBe('3')
     expect(screen.getByText('REAL-TIME')).toBeInTheDocument()
     expect(screen.queryByTestId('persistence-notice')).toBeNull()
     expect(screen.queryByTestId('command-center-error')).toBeNull()

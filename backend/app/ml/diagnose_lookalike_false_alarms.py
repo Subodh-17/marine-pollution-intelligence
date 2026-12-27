@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import os
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 import numpy as np
 import scipy.ndimage as ndi
@@ -21,7 +21,6 @@ import tifffile
 import torch
 import torch.nn.functional as F
 
-from app.evaluation.metrics import binary_mask_metrics
 from app.ml.architectures import SpillUNet
 from app.satellite.real_image import normalize_sar_band
 
@@ -53,7 +52,7 @@ def run_diagnosis(
                 break
 
     # Load SpillUNet
-    raw_checkpoint = torch.load(checkpoint_path, map_location=torch_device, weights_only=False)
+    raw_checkpoint = torch.load(checkpoint_path, map_location=torch_device, weights_only=True)
     sd = raw_checkpoint.get("model_state_dict") if isinstance(raw_checkpoint, dict) else None
     model = SpillUNet(in_channels=2, out_channels=1).to(torch_device)
     model.load_state_dict(sd, strict=True)

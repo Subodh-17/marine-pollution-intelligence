@@ -45,36 +45,6 @@
   line-height: 1.45;
 }
 
-.banner-badge-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-items: flex-end;
-  flex-shrink: 0;
-}
-
-.badge {
-  font-size: 10px;
-  font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 4px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.badge--solas {
-  background: rgba(63, 216, 196, 0.12);
-  color: var(--signal-cyan);
-  border: 1px solid rgba(63, 216, 196, 0.3);
-}
-
-.badge--advisory {
-  background: rgba(255, 184, 77, 0.12);
-  color: var(--signal-amber);
-  border: 1px solid rgba(255, 184, 77, 0.3);
-}
-
 /* Two-column layout */
 .route-planner-grid {
   display: grid;

@@ -80,6 +80,15 @@ def test_breakdown_matches_total_after_restart():
     assert by_id[base.id]["attribution_status"] == "ATTRIBUTION_PERMITTED"
 
 
+def test_sources_that_are_not_contacted_are_not_called_operational():
+    sources = TestClient(app).get("/api/command-center").json()["data_sources"]
+    for name in ("satellite", "ais", "drift"):
+        assert sources[name]["status"] == "NOT_CHECKED"
+    assert sources["satellite"]["latency"] is None
+    assert sources["ais"]["refresh_rate"] is None
+    assert "HYCOM" not in sources["drift"]["provider"]
+
+
 def test_breakdown_does_not_depend_on_rehydration():
     _seed_mixed()
     _STORE.clear()

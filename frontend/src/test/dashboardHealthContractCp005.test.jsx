@@ -121,7 +121,7 @@ describe('CP-00.5 DashboardTab health-contract and payload integrity', () => {
     })
     render(<DashboardTab investigation={inv} />)
     await waitFor(() => expect(cardValue('TOTAL SCENES')).toBe('0'))
-    for (const label of ['TOTAL SCENES', 'CONFIRMED OIL', 'LOOKALIKES', 'REVIEW QUEUE']) {
+    for (const label of ['TOTAL SCENES', 'MODEL SAYS OIL (NOT REVIEWED)', 'LOOKALIKES', 'REVIEW QUEUE']) {
       expect(cardValue(label)).toBe('0')
     }
     expect(screen.getByText('REAL-TIME')).toBeInTheDocument()

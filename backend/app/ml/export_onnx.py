@@ -133,7 +133,7 @@ def main(argv=None) -> int:
                   f"{[f for f, _ in candidates]} in {ckpt_dir}")
             continue
 
-        raw = torch.load(src_path, map_location="cpu", weights_only=False)
+        raw = torch.load(src_path, map_location="cpu", weights_only=True)
         state_dict = _extract_state_dict(raw)
         if state_dict is None:
             print(f"ERROR {role}: {src_name} is not a recognizable state_dict.", file=sys.stderr)

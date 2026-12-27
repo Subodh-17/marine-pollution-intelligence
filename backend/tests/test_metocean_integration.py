@@ -134,8 +134,8 @@ class TestOpenMeteoProvider:
         assert cond.coverage_status == "PARTIAL_WIND_ONLY"
         assert cond.wind_speed_ms == 7.5
         assert cond.wind_dir_deg == 180.0
-        assert cond.current_speed_ms == 0.0
-        assert cond.current_dir_deg == 0.0
+        assert cond.current_speed_ms is None
+        assert cond.current_dir_deg is None
         assert cond.current_provider == "UNAVAILABLE"
         assert any("wind leeway" in n.lower() for n in cond.notes)
 

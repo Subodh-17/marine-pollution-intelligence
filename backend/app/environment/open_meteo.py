@@ -16,7 +16,6 @@ Supports:
 """
 from __future__ import annotations
 
-import math
 import random
 import threading
 import time
@@ -467,6 +466,9 @@ class OpenMeteoOceanAdapter:
                 and m_cur_dirs[idx] is not None
             )
 
+            has_wave = idx < len(m_waves) and m_waves[idx] is not None
+            wave_h = float(m_waves[idx]) if has_wave else None
+
             notes = []
             if has_current:
                 cur_speed = float(m_cur_speeds[idx])
@@ -474,15 +476,13 @@ class OpenMeteoOceanAdapter:
                 if m_units.get("ocean_current_velocity", "km/h") == "km/h":
                     cur_speed = cur_speed / 3.6
                 cur_dir = float(m_cur_dirs[idx]) % 360.0
-                wave_h = float(m_waves[idx]) if (idx < len(m_waves) and m_waves[idx] is not None) else 0.0
                 coverage_status = "FULL_METOCEAN"
                 current_provider = "OPEN_METEO_COPERNICUS_CMEMS"
                 source = "REAL_OPEN_METEO"
                 notes.append("Real 10m wind (NOAA GFS/ECMWF) and surface current (Copernicus CMEMS) verified.")
             else:
-                cur_speed = 0.0
-                cur_dir = 0.0
-                wave_h = 0.0
+                cur_speed = None
+                cur_dir = None
                 coverage_status = "PARTIAL_WIND_ONLY"
                 current_provider = "UNAVAILABLE"
                 source = "PARTIAL_REAL"
@@ -495,9 +495,9 @@ class OpenMeteoOceanAdapter:
             result[hour] = EnvironmentConditions(
                 wind_speed_ms=round(wind_speed_ms, 2),
                 wind_dir_deg=round(wind_dir_deg, 1),
-                current_speed_ms=round(cur_speed, 3),
-                current_dir_deg=round(cur_dir, 1),
-                wave_height_m=round(wave_h, 2),
+                current_speed_ms=round(cur_speed, 3) if has_current else None,
+                current_dir_deg=round(cur_dir, 1) if has_current else None,
+                wave_height_m=round(wave_h, 2) if has_wave else None,
                 source=source,
                 retrieved_at=retrieved_at,
                 fallback_reason=None,
@@ -508,6 +508,7 @@ class OpenMeteoOceanAdapter:
                 is_fallback=False,
                 coverage_status=coverage_status,
                 notes=notes,
+                wave_provider="OPEN_METEO_MARINE" if has_wave else "UNAVAILABLE",
             )
 
         if not result:

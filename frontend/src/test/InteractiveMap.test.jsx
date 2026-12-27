@@ -29,6 +29,7 @@ import investigationFixture from './fixtures/investigation.json'
 // with in-flight image error events that were queued before React tore the
 // old <img> down.
 const capturedRenders = []
+const drawn = { lines: [], fitted: null }
 
 vi.mock('react-leaflet', () => {
   const React = require('react')
@@ -41,13 +42,13 @@ vi.mock('react-leaflet', () => {
     MapContainer: Passthrough,
     TileLayer: TileLayerStub,
     ImageOverlay: () => null,
-    Polygon: Passthrough,
-    Polyline: () => null,
+    Polygon: (props) => { drawn.lines.push(props.positions); return Passthrough(props) },
+    Polyline: (props) => { drawn.lines.push(props.positions); return null },
     Circle: () => null,
     CircleMarker: Passthrough,
     Marker: Passthrough,
     Popup: Passthrough,
-    useMap: () => ({ fitBounds: vi.fn() }),
+    useMap: () => ({ fitBounds: (b) => { drawn.fitted = b } }),
   }
 })
 
@@ -113,5 +114,24 @@ describe('InteractiveMap basemap tile failover', () => {
     // And the component must still be rendering real content, not the
     // ErrorBoundary's fallback UI.
     expect(screen.queryByText(/couldn't be rendered/i)).not.toBeInTheDocument()
+  })
+})
+
+describe('InteractiveMap at the date line', () => {
+  it('draws the drift, the origin region and the ships next to the slick, inside the first view', () => {
+    const at = (lon, extra) => ({ timestamp: '2026-06-01T00:00:00', lat: 10, lon, uncertainty_km: 5, ...extra })
+    const region = (lon, r) => [[10 - r, lon], [10, lon + r], [10 + r, lon], [10, lon - r]]
+    const origin = at(-179.7, { region_90: region(-179.7, 0.6), region_50: region(-179.7, 0.3), region_90_km2: 9, region_50_km2: 4 })
+    drawn.lines = []
+    render(<InteractiveMap investigation={{
+      ...investigationFixture,
+      satellite: { ...investigationFixture.satellite, geometry: null, scene_bounds: { south: 9.5, north: 10.5, west: 178.9, east: 179.9 } },
+      drift: { ...investigationFixture.drift, ensemble: { members: 2000 }, observed: at(179.45), probable_origin: origin, backward_track: [origin, at(179.95)], forward_track: [at(178.9)] },
+      candidates: [{ ...investigationFixture.candidates[0], trajectory_points: [at(-179.5), at(179.5)] }],
+    }} />)
+    const lons = drawn.lines.flat().map((p) => p[1]), view = drawn.fitted.map((p) => p[1])
+    expect(Math.max(...lons) - Math.min(...lons)).toBeLessThan(3)
+    expect(Math.max(...view)).toBeCloseTo(180.9)
+    expect(Math.min(...view)).toBeCloseTo(178.9)
   })
 })

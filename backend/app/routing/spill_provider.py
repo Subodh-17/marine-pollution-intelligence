@@ -4,6 +4,7 @@ and persisted database records.
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from typing import List
 from app.routing.models import SpillAvoidanceZone
 from app.investigation.orchestrator import _STORE, get_investigation
@@ -49,6 +50,23 @@ _CONFIRMED_OIL_STATUSES = frozenset({
 })
 _PRECAUTIONARY_STATUSES = frozenset({STATUS_UNCERTAIN, STATUS_BELOW_MIN_AREA})
 _NON_OIL_SCENE_CLASSES = frozenset({"LOOKALIKE", "NO_OIL"})
+
+
+# Oil can stay on the sea for days, but nobody knows where after that. Older slicks are only used when their own case is opened.
+MAX_HAZARD_AGE = timedelta(days=7)
+MAX_ZONES = 5
+
+
+class HazardDataUnavailable(RuntimeError):
+    """The saved slicks could not be read. This must never look like "no hazard"."""
+
+
+def _is_recent(inv_dict: dict) -> bool:
+    seen = ((inv_dict.get("drift") or {}).get("observed") or {}).get("timestamp")
+    if not seen:
+        return True  # unknown time: keep it as a hazard
+    when = datetime.fromisoformat(seen)
+    return datetime.now(timezone.utc) - (when if when.tzinfo else when.replace(tzinfo=timezone.utc)) <= MAX_HAZARD_AGE
 
 
 def classify_navigation_hazard(inv_dict: dict) -> tuple[str | None, str | None]:
@@ -126,43 +144,29 @@ def resolve_active_spill_zones(
                 zones.append(zone)
         return zones
 
-    # Check in-memory store
-    try:
-        for inv_id, inv in list(_STORE.items()):
-            if inv_id in seen_ids:
-                continue
-            if owner is not None and getattr(inv, "owner", "anonymous") != owner:
-                continue
-            inv_dict = inv.to_dict() if hasattr(inv, "to_dict") else inv
-            zone = _zone_from(inv_id, inv_dict, "Active Slick: Inv")
-            if zone is not None and zone.hazard_basis != HAZARD_DEMO:
-                zones.append(zone)
-                seen_ids.add(inv_id)
-                if len(zones) >= 5:
-                    break
-    except Exception:
-        pass
+    def add(inv_id: str, inv_dict: dict, prefix: str) -> None:
+        zone = _zone_from(inv_id, inv_dict, prefix)
+        if zone is not None and zone.hazard_basis != HAZARD_DEMO and _is_recent(inv_dict):
+            zones.append(zone)
+            seen_ids.add(inv_id)
 
-    # Check persisted database investigations if more zones are needed (Section 6 & Phase 4 persistence requirement)
-    if len(zones) < 5:
+    for inv_id, inv in list(_STORE.items()):
+        if len(zones) < MAX_ZONES and (owner is None or getattr(inv, "owner", "anonymous") == owner):
+            add(inv_id, inv.to_dict() if hasattr(inv, "to_dict") else inv, "Active Slick: Inv")
+
+    if len(zones) < MAX_ZONES:
         try:
-            persisted_list = _db.list_investigations(owner=owner, limit=10)
-            for item in persisted_list:
-                inv_id = item.get("id")
-                if not inv_id or inv_id in seen_ids:
-                    continue
-                inv_data = _db.load_investigation(inv_id)
-                if not inv_data:
-                    continue
-                if owner is not None and inv_data.get("_owner") != owner:
-                    continue
-                zone = _zone_from(inv_id, inv_data, "Persisted Slick: Inv")
-                if zone is not None and zone.hazard_basis != HAZARD_DEMO:
-                    zones.append(zone)
-                    seen_ids.add(inv_id)
-                    if len(zones) >= 5:
-                        break
-        except Exception:
-            pass
+            saved = _db.list_investigations(owner=owner, limit=10, strict=True)
+        except Exception as e:
+            raise HazardDataUnavailable("Saved slicks could not be read.") from e
+        for item in saved:
+            inv_id = item["id"]
+            if inv_id in seen_ids or len(zones) >= MAX_ZONES:
+                continue
+            inv_data = _db.load_investigation(inv_id)
+            if inv_data is None:
+                raise HazardDataUnavailable(f"Saved case {inv_id} could not be read.")
+            if owner is None or inv_data.get("_owner") == owner:
+                add(inv_id, inv_data, "Persisted Slick: Inv")
 
     return zones

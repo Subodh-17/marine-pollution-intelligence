@@ -51,7 +51,6 @@ import hmac
 import json
 import os
 import time
-from dataclasses import dataclass
 
 from fastapi import Header, HTTPException
 
@@ -135,7 +134,6 @@ def create_user(username: str, password: str) -> None:
     if is_reserved_username(username):
         raise AuthError(f"Username '{username}' is reserved and cannot be registered.")
     password_hash, salt = hash_new_password(password)
-    import sqlite3
     from datetime import datetime, timezone
     with _db._connect() as conn:
         try:

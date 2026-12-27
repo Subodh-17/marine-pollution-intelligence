@@ -15,18 +15,19 @@ The server runs on a free plan and sleeps after 15 minutes without visitors. If 
 
 Oil released at sea is often noticed late, when the ship responsible may be long gone. Radar satellites see the sea day and night and through cloud, and oil shows up in their images as dark patches. So do calm water, algae and rain cells, which makes false alarms easy.
 
-This project, built for the Smart India Hackathon, supports the person who has to decide. It finds the dark patch, says how far its verdict can be trusted, and shows the evidence. It is a research and decision-support tool: its results are leads to investigate, not proof that a ship is responsible.
+This project supports the person who has to decide. It finds the dark patch, says how far its verdict can be trusted, and shows the evidence. It is a research and decision-support tool: its results are leads to investigate, not proof that a ship is responsible.
 
 ## How it works
 
 1. **Read the image.** A Sentinel-1 GeoTIFF is checked and read, with its location if the file has one.
 2. **Detect.** Two neural networks judge the scene (oil, no oil or lookalike) and outline the slick. Single-band images use a classical dark-spot method instead and never get more than "needs human review".
 3. **Measure.** Area, length, width and position, when the location is known.
-4. **Trace the drift.** Wind and ocean currents are used to move the slick backwards to a probable origin and forwards to where it may go.
-5. **Compare with ships.** Ship positions (AIS) near the origin are scored on eight visible factors, such as distance, timing and heading. Without a likely oil slick or without AIS data, no ship is named.
-6. **Report.** The result is saved and can be downloaded as a PDF, CSV or GeoJSON file.
+4. **Trace the drift.** Wind and ocean currents are used to move the slick back 24 hours and forward 48 hours.
+5. **Compare with ships.** Each ship position (AIS) is compared with where the slick was at that hour, and scored on eight visible factors such as distance, timing and heading. This runs in the simulated demo, and for your own image when you add a ship file (CSV) that covers the same place and time. If it does not, no ship is named and the app says why.
+6. **Decide.** A person records whether they confirm the spill, reject it or want more checks. Their name and the time are kept with the case. It never changes the software's findings, and while sign-in is off the name is marked "not verified".
+7. **Report.** The result is saved and can be downloaded as a PDF, CSV or GeoJSON file.
 
-A separate **route planner** finds a sea route around known slicks and estimates fuel use.
+A separate **route planner** finds a route around known slicks and land, and estimates fuel use. It uses coarse land outlines and no depth data, so it is not for navigation.
 
 | Dashboard (simulated demo scenario) | Route planner |
 | :--- | :--- |
@@ -57,7 +58,7 @@ flowchart LR
 
 More detail: [ARCHITECTURE.md](ARCHITECTURE.md) and [DATA_PIPELINE.md](DATA_PIPELINE.md).
 
-**Built with:** Python 3.11, FastAPI, NumPy, SciPy, ONNX Runtime, NetworkX and ReportLab; React 19, Vite, Leaflet and Recharts; PostgreSQL or SQLite; pytest, Vitest and Playwright; GitHub Actions.
+**Built with:** Python 3.11, FastAPI, NumPy, SciPy, ONNX Runtime and ReportLab; React 19, Vite, Leaflet and Recharts; PostgreSQL or SQLite; pytest, Vitest and Playwright; GitHub Actions.
 
 ## Run it on your computer
 
@@ -98,7 +99,7 @@ The API reads environment variables; without any, it runs with the defaults belo
 | `AUTH_ENABLED` | on in production, otherwise off | Require sign-in |
 | `AUTH_SECRET_KEY` | none for production | Long random value that signs sign-in tokens: `<YOUR_RANDOM_SECRET>` |
 | `CORS_ALLOWED_ORIGINS` | local addresses | Website addresses allowed to call the API |
-| `ENV_PROVIDER` | `auto` | Weather source |
+| `ENV_PROVIDER` | `auto` in production, `synthetic` locally | Weather source. Set `auto` locally to get real weather, and so drift, for your own images |
 | `MAX_UPLOAD_SIZE_MB` | `50` | Largest upload |
 | `MAX_CONCURRENT_INFERENCE` | `1` | Analyses at the same time; each can need about 400 MB |
 
@@ -115,6 +116,7 @@ The full, always current list is at `/docs` on a running server. The main addres
 | `GET /api/jobs/{id}`, `POST /api/jobs/{id}/cancel` | Follow or stop it |
 | `POST /api/satellite/upload`, `POST /api/satellite/sample` | Analyse your own image or a bundled sample |
 | `GET /api/investigations`, `GET /api/spill/{id}` | Saved results |
+| `POST /api/spill/{id}/decisions` | Record a person's decision on a result |
 | `GET /api/vessels/ranking` | Ships ranked for a result |
 | `GET /api/report/{id}?fmt=pdf` | The report (`pdf`, `csv` or `markdown`) |
 | `POST /api/routes/plan` | Plan a route around slicks |
@@ -152,7 +154,7 @@ The two models score higher when tested on their own (for example, 96.3% oil pre
 - **A model score is not the chance of being right.** The app shows the measured hit rate next to each score.
 - **Location** is read from GeoTIFFs in latitude/longitude or WGS 84 UTM. Without it there is no area, drift or ship comparison.
 - **The drift model is simple:** current plus 3% of the wind speed. It is not a full particle simulation.
-- **No live ship feed is connected.** Ship comparison needs an AIS file, or uses the simulated demo.
+- **No live ship feed is connected.** For a real scene you must add your own ship file. Only ships in that file are compared, and a high place is a lead, not proof. The ranking has not been checked against known polluters.
 - **Routes are for planning only,** not for navigation.
 - **Hosting:** the free server has 512 MB of memory, sleeps when unused and handles one analysis at a time.
 

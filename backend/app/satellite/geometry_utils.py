@@ -39,7 +39,7 @@ regions the same way, and characterisation still produces real, measured
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 from scipy import ndimage as ndi

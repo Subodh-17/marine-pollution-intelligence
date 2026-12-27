@@ -53,6 +53,7 @@ import pathlib
 import re
 import sqlite3
 import threading
+import time
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -65,6 +66,7 @@ _log = get_logger("persistence.db")
 
 _initialized_paths: set[str] = set()
 _SCHEMA_INIT_LOCK = threading.RLock()
+SCHEMA_CREATION_WAIT_SECONDS = 1.0
 _WRITE_SEQ_LOCK = threading.Lock()
 _DB_WRITE_SEQ: int = 0
 _FALLBACK_WRITE_SEQ: int = 0
@@ -1050,6 +1052,24 @@ def _check_sqlite_write_capability(
                 pass
 
 
+def _await_schema_from_other_process(conn: sqlite3.Connection, path: str) -> None:
+    """Wait briefly while another process that has just created this file adds its tables.
+
+    `_SCHEMA_INIT_LOCK` covers threads of one process only. A file older than a few seconds is not
+    being created, so an old empty or foreign database is still refused at once.
+    """
+    if get_settings().database_mandatory:
+        return  # created under a temporary name and linked in whole, so never seen half-built
+    deadline = time.monotonic() + SCHEMA_CREATION_WAIT_SECONDS
+    while time.monotonic() < deadline and not _sqlite_schema_ready_readonly(conn):
+        try:
+            if time.time() - os.path.getmtime(path) > SCHEMA_CREATION_WAIT_SECONDS:
+                return
+        except OSError:
+            return
+        time.sleep(0.05)
+
+
 def _validate_sqlite_application_schema(
     conn: sqlite3.Connection,
     *,
@@ -1527,6 +1547,7 @@ def _connect_sqlite(
             and path not in _initialized_paths
         )
         if validate_existing:
+            _await_schema_from_other_process(conn, path)
             _validate_sqlite_application_schema(
                 conn,
                 mandatory=get_settings().database_mandatory,
@@ -2478,7 +2499,7 @@ def load_investigation(investigation_id: str) -> dict | None:
         return None
 
 
-def list_investigations(owner: str | None = None, limit: int = 100) -> list[dict]:
+def list_investigations(owner: str | None = None, limit: int = 100, strict: bool = False) -> list[dict]:
     """Lightweight listing (no full JSON payload) - id/created_at/mode/owner/
     detector/candidate count only."""
     if not get_settings().database_enabled:
@@ -2500,6 +2521,8 @@ def list_investigations(owner: str | None = None, limit: int = 100) -> list[dict
             return [dict(r) for r in rows]
     except Exception as e:  # pragma: no cover - defensive
         _log.warning("investigation_list_failed", extra={"error": str(e)})
+        if strict:
+            raise
         return []
 
 
@@ -2767,7 +2790,8 @@ def summarize_investigations(
                 f"""SELECT id, created_at, mode, detector_provenance, candidate_count,
                            {status} AS attribution_status,
                            {_json_text_expr('satellite', 'geometry', 'area_km2')} AS area_km2,
-                           {_json_text_expr('satellite', 'geometry', 'slick_quartile')} AS slick_quartile
+                           {_json_text_expr('satellite', 'geometry', 'slick_quartile')} AS slick_quartile,
+                           {"(data_json::jsonb #>> '{decisions,0}')" if _using_postgres() else "json_extract(data_json, '$.decisions[0]')"} AS latest_decision
                     FROM investigations{where} ORDER BY created_at DESC LIMIT ?""",
                 params + (recent_limit,),
             ).fetchall()
@@ -2802,6 +2826,7 @@ def summarize_investigations(
                 "attribution_status": r["attribution_status"],
                 "candidate_count": int(r["candidate_count"] or 0),
                 "slick_quartile": r["slick_quartile"],
+                "latest_decision": json.loads(r["latest_decision"]) if r["latest_decision"] else None,
             })
         by_status: dict = {}
         for status_name, _, _, n in groups:

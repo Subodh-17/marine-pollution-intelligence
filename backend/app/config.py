@@ -25,7 +25,7 @@ goal that motivates the ML model-manager caching in `app/ml/detector.py`.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import lru_cache
 
 

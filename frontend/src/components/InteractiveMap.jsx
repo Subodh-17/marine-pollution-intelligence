@@ -61,6 +61,21 @@ function pinIcon(color) {
   })
 }
 
+/** Leaflet draws 179° and -179° a whole world apart, so positions are moved to the slick's side of the date line. */
+const nearLon = (lon, ref) => (Number.isFinite(lon) && Number.isFinite(ref) ? lon + 360 * Math.round((ref - lon) / 360) : lon)
+const nearSlick = (p, ref) => p && {
+  ...p,
+  lon: nearLon(p.lon, ref),
+  region_50: p.region_50?.map(([lat, lon]) => [lat, nearLon(lon, ref)]),
+  region_90: p.region_90?.map(([lat, lon]) => [lat, nearLon(lon, ref)]),
+}
+
+/** Region that holds 90% of the drift ensemble; cases saved before the ensemble existed have a circle only. */
+function UncertaintyArea({ point, pathOptions }) {
+  if (point.region_90) return <Polygon positions={point.region_90} pathOptions={pathOptions} />
+  return <Circle center={[point.lat, point.lon]} radius={(Number.isFinite(point.uncertainty_km) && point.uncertainty_km > 0 ? point.uncertainty_km : 1) * 1000} pathOptions={pathOptions} />
+}
+
 export default function InteractiveMap({ investigation, height = 460, defaultLayers = {}, legendHeadingTag = 'h3', selectedMmsi, onSelectVessel }) {
   const LegendHeading = legendHeadingTag
   const [layers, setLayers] = useState({
@@ -133,8 +148,14 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
 
   const sat = investigation.satellite
   const geo = sat.geometry
-  const drift = investigation.drift
-  const candidates = investigation.candidates
+  const slickLon = investigation.drift.observed?.lon
+  const drift = {
+    ...investigation.drift,
+    probable_origin: nearSlick(investigation.drift.probable_origin, slickLon),
+    backward_track: investigation.drift.backward_track?.map(p => nearSlick(p, slickLon)),
+    forward_track: investigation.drift.forward_track?.map(p => nearSlick(p, slickLon)),
+  }
+  const candidates = investigation.candidates?.map(c => ({ ...c, trajectory_points: c.trajectory_points?.map(p => nearSlick(p, slickLon)) }))
   const searchRadiusKm = investigation.ais_summary.search_radius_km
   const provenanceInfo = getProvenanceInfo(sat.detector_provenance)
 
@@ -175,7 +196,9 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
   const originalImageUrl = origMedia.src
   const overlayUnavailable = origMedia.failed || !originalImageUrl || failedOverlayUrl === originalImageUrl
 
-  const fitBounds = sceneBounds || (geo ? [[geo.centroid_lat - 0.3, geo.centroid_lon - 0.3], [geo.centroid_lat + 0.3, geo.centroid_lon + 0.3]] : null)
+  // The origin region can lie outside the scene, and it is the area to search, so the first view includes it.
+  const viewBounds = sceneBounds || (geo ? [[geo.centroid_lat - 0.3, geo.centroid_lon - 0.3], [geo.centroid_lat + 0.3, geo.centroid_lon + 0.3]] : null)
+  const fitBounds = viewBounds && [...viewBounds, ...(origin?.region_90 || [])]
 
   return (
     <div className="map-wrap" style={{ height }}>
@@ -223,12 +246,19 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
           <>
             <Polyline positions={backwardLine} pathOptions={{ color: 'var(--signal-amber)', weight: 2, dashArray: '5 5' }} />
             {(drift.backward_track || []).map((p, i) => (
-              <Circle key={i} center={[p.lat, p.lon]} radius={(Number.isFinite(p?.uncertainty_km) && p.uncertainty_km > 0 ? p.uncertainty_km : 1) * 1000}
-                pathOptions={{ color: 'var(--signal-amber)', weight: 1, fillOpacity: 0.04, opacity: 0.35 }} />
+              drift.ensemble && p.timestamp === origin.timestamp ? null : (
+                <UncertaintyArea key={i} point={p} pathOptions={{ color: 'var(--signal-amber)', weight: 1, fillOpacity: 0.04, opacity: 0.35 }} />
+              )
             ))}
-            <Marker position={[origin.lat, origin.lon]} icon={pinIcon('var(--signal-amber)')} alt="Probable spill origin" title="Probable spill origin">
+            {drift.ensemble && [origin.region_90, origin.region_50].map((region, i) => region && (
+              <Polygon key={i} positions={region} pathOptions={{ className: 'origin-region', color: 'var(--signal-amber)', weight: i ? 2 : 1.5, fillOpacity: i ? 0.22 : 0.12 }}>
+                <Popup><b>Origin region, {i ? 50 : 90}% of the model runs</b><br />{Math.round(i ? origin.region_50_km2 : origin.region_90_km2)} km², if the oil was released at {origin.timestamp}.<br />Spread of the model, not a measured probability.</Popup>
+              </Polygon>
+            ))}
+            <Marker position={[origin.lat, origin.lon]} icon={pinIcon('var(--signal-amber)')} alt="Oldest traced slick position" title="Oldest traced slick position">
               <Popup>
-                <b>Probable origin</b><br />
+                <b>Oldest traced position</b><br />
+                The oil may have been released at any time since.<br />
                 {origin.timestamp}<br />
                 Confidence: {drift.origin_confidence}
               </Popup>
@@ -240,8 +270,7 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
           <>
             <Polyline positions={forwardLine} pathOptions={{ color: 'var(--signal-violet)', weight: 2, dashArray: '2 6' }} />
             {(drift.forward_track || []).map((p, i) => (
-              <Circle key={i} center={[p.lat, p.lon]} radius={(Number.isFinite(p?.uncertainty_km) && p.uncertainty_km > 0 ? p.uncertainty_km : 1) * 1000}
-                pathOptions={{ color: 'var(--signal-violet)', weight: 1, fillOpacity: 0.04, opacity: 0.3 }} />
+              <UncertaintyArea key={i} point={p} pathOptions={{ color: 'var(--signal-violet)', weight: 1, fillOpacity: 0.04, opacity: 0.3 }} />
             ))}
           </>
         )}
@@ -282,7 +311,7 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
                     <b>#{i + 1} {c.vessel_name || c.mmsi}</b><br />
                     MMSI: {c.mmsi}<br />
                     Score: {c.final_score}/100<br />
-                    Distance to origin: {c.min_distance_km} km
+                    Distance to the slick at that time: {c.min_distance_km} km
                   </Popup>
                 </Marker>
               )}

@@ -175,7 +175,8 @@ def test_adv_f3_bounded_health_strategy_avoids_disk_hashing_and_invalidates_fres
     assert artifacts.load_png_bytes(sha) is None
     r3 = client.get("/ready").json()["checks"]["artifacts"]
     assert r3["status"] == "DEGRADED_INTEGRITY"
-    assert r3["missing_referenced_count"] >= 1
+    # Counts are left out of the public answer; the summary behind it has them.
+    assert artifacts.get_artifact_health_summary()["missing_referenced_count"] >= 1
 
 
 # ---------------------------------------------------------------------------

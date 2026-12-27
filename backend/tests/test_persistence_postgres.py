@@ -234,3 +234,17 @@ def test_init_db_error_never_leaks_the_database_password(monkeypatch):
     finally:
         get_settings.cache_clear()
         pdb.reset_schema_cache()
+
+
+def test_a_persons_decision_reaches_the_list_in_postgres():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = TestClient(app)
+    case = client.post("/api/spill/detect", params={"mode": "demo"}).json()["id"]
+    body = '{"decision":"NOT_OIL","name":"A\\u0000sha","note":""}'  # a stored NUL would break jsonb
+    r = client.post(f"/api/spill/{case}/decisions", content=body, headers={"Content-Type": "application/json"})
+    assert r.status_code == 200, r.text
+    recent = client.get("/api/command-center").json()["recent_acquisitions"][0]
+    assert recent["latest_decision"] == r.json()["decisions"][0]

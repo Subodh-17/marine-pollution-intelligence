@@ -60,6 +60,7 @@ class EnvironmentConditions:
     is_fallback: bool = False
     coverage_status: str = "FULL_METOCEAN"  # "FULL_METOCEAN" | "PARTIAL_WIND_ONLY" | "SYNTHETIC"
     notes: list[str] = field(default_factory=list)
+    wave_provider: str | None = None
 
 
 class RealWeatherOceanAdapter:
@@ -118,21 +119,21 @@ class RealWeatherOceanAdapter:
         missing = [k for k in required if k not in data]
         if missing:
             raise EnvironmentDataUnavailable(f"Live provider response missing required field(s): {missing}")
+        wave_height = data.get("wave_height_m")
         try:
             return EnvironmentConditions(
                 wind_speed_ms=float(data["wind_speed_ms"]),
                 wind_dir_deg=float(data["wind_dir_deg"]) % 360,
                 current_speed_ms=float(data["current_speed_ms"]),
                 current_dir_deg=float(data["current_dir_deg"]) % 360,
-                wave_height_m=float(data.get("wave_height_m", 0.0)),
+                wave_height_m=float(wave_height) if wave_height is not None else None,
                 source="REAL",
                 wind_provider="CUSTOM_LIVE_HTTP",
                 current_provider="CUSTOM_LIVE_HTTP",
-                data_valid_time=datetime.now(timezone.utc).isoformat(),
-                data_age_hours=0.0,
                 is_fallback=False,
                 coverage_status="FULL_METOCEAN",
                 notes=["Retrieved from custom configured live provider endpoint."],
+                wave_provider="CUSTOM_LIVE_HTTP" if wave_height is not None else "UNAVAILABLE",
             )
         except (TypeError, ValueError) as e:
             raise EnvironmentDataUnavailable(f"Live provider response had non-numeric field(s): {e}")
@@ -181,6 +182,7 @@ class SyntheticEnvironmentAdapter:
             is_fallback=bool(fallback_reason),
             coverage_status="SYNTHETIC",
             notes=["Synthetic deterministic demonstration field. NOT a real forecast or observation."],
+            wave_provider="SYNTHETIC_TRIGONOMETRIC_DEMO",
         )
 
 

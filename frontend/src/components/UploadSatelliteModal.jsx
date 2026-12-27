@@ -5,6 +5,7 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
   const fileRef = useRef(null)
   const timeRef = useRef(null)
   const orderRef = useRef(null)
+  const shipsRef = useRef(null)
   const dialogRef = useRef(null)
   const [fileName, setFileName] = useState(null)
   const [detector, setDetector] = useState('auto')
@@ -44,8 +45,8 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
         <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
           Upload a Sentinel-1 radar (SAR) image. A single-band image never gets more than “needs human review”: only a
           two-band (VV and VH) image can get an oil verdict. This runs the same detection → geometry → drift
-          pipeline as the demo, on your actual image instead of the synthetic scene. No vessels are
-          ranked, because no real AIS data is connected for uploaded scenes. Embedded geographic
+          pipeline as the demo, on your actual image instead of the synthetic scene. Vessels are
+          ranked only if you add a ship file below that covers the same place and time. Embedded geographic
           GeoTIFF metadata is used when available. Without a latitude/longitude (EPSG:4326) or UTM (WGS 84) position in the file,
           as in the samples below, you get the oil check but no area in km², coordinates or drift.
         </p>
@@ -100,6 +101,23 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
         <p id="channel-order-help" style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 10px' }}>
           If the file does not name its channels, choose the order here. Only choose it if you know it: with the wrong
           order, a real spill can be missed.
+        </p>
+
+        <label htmlFor="ship-file" style={{ display: 'block', fontSize: 12.5, fontWeight: 600 }}>Ship positions (AIS), optional</label>
+        <input
+          ref={shipsRef}
+          id="ship-file"
+          type="file"
+          accept=".csv"
+          aria-describedby="ship-file-help"
+          disabled={busy}
+          style={{ margin: '4px 0', fontSize: 12.5, color: 'var(--text-secondary)' }}
+        />
+        <p id="ship-file-help" style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 10px' }}>
+          A CSV with MMSI, date and time (UTC), latitude and longitude, such as a MarineCadastre export. Write dates
+          as 2019-01-31 05:12:00. Ships are compared only if the image has a position and a time, shows oil, and your
+          file covers that place and time. A match is a lead, not proof. The file is deleted after the check; only
+          the ranked ships are saved with the result.
         </p>
 
         <div style={{ margin: '10px 0 14px', padding: '10px 12px', background: 'var(--bg-inset)', borderRadius: 6, border: '1px solid var(--border-hairline)' }}>
@@ -246,6 +264,7 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
               try {
                 await onSubmit(fileRef.current.files[0], {
                   detector,
+                  aisFile: shipsRef.current.files[0],
                   observedTime: timeRef.current.value || undefined,
                   channelOrder: orderRef.current.value || undefined,
                   allowFallback: detector === 'ml' ? false : undefined,

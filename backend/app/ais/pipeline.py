@@ -6,7 +6,7 @@ brief.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from math import radians, sin, cos, sqrt, atan2
 
 from app.ais.schema import AISRecord
@@ -39,84 +39,129 @@ def clean_records(records: list[AISRecord]) -> list[AISRecord]:
     return out
 
 
-def spatial_filter(records: list[AISRecord], center_lat: float, center_lon: float, radius_km: float) -> list[AISRecord]:
-    return [r for r in records if haversine_km(center_lat, center_lon, r.lat, r.lon) <= radius_km]
+def _to_utc_naive(dt: datetime) -> datetime:
+    """Normalize aware datetimes to naive UTC to match AISRecord timestamps."""
+    return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt.tzinfo else dt
 
 
-def temporal_filter(records: list[AISRecord], start: datetime, end: datetime) -> list[AISRecord]:
-    return [r for r in records if start <= r.timestamp <= end]
+@dataclass(frozen=True)
+class SlickPath:
+    """Where the slick was estimated to be, from the oldest point traced back up to the image.
+
+    The oil may have been released at any time along this path, so a ship is compared with the
+    slick's position at the ship's own time and not only with the oldest point."""
+    points: tuple  # ((time, lat, lon, uncertainty_km), ...), oldest first
+    known_ranges: tuple = ()  # for each point: the uncertainty it would have if no current were missing; empty when none was
+
+    @classmethod
+    def from_drift(cls, drift: dict) -> "SlickPath":
+        # Some old saved cases hold only the oldest point.
+        rows = [p for p in (*(drift.get("backward_track") or [drift.get("probable_origin")]), drift.get("observed")) if p]
+        if not rows:
+            raise ValueError("Drift data contains no positions to build a slick path.")
+        parsed = []
+        for p in rows:
+            unc = p.get("uncertainty_km")
+            parsed.append((
+                _to_utc_naive(datetime.fromisoformat(p["timestamp"])),
+                float(p["lat"]),
+                float(p["lon"]),
+                float(unc) if unc is not None else 5.0,
+            ))
+        parsed, rows = zip(*sorted(zip(parsed, rows), key=lambda item: item[0][0]))
+        known = tuple(
+            float(p["uncertainty_if_known_km"]) if p.get("uncertainty_if_known_km") is not None else q[3]
+            for p, q in zip(rows, parsed)
+        )
+        return cls(parsed, known if any(k != q[3] for k, q in zip(known, parsed)) else ())
+
+    @classmethod
+    def point(cls, lat: float, lon: float, when: datetime, uncertainty_km: float = 5.0) -> "SlickPath":
+        return cls(((_to_utc_naive(when), lat, lon, uncertainty_km),))
+
+    @property
+    def start(self) -> datetime:
+        return self.points[0][0]
+
+    @property
+    def end(self) -> datetime:
+        return self.points[-1][0]
+
+    def hours_outside(self, when: datetime) -> float:
+        w = _to_utc_naive(when)
+        return max(0.0, (self.start - w).total_seconds(), (w - self.end).total_seconds()) / 3600.0
+
+    def at(self, when: datetime) -> tuple[float, float, float]:
+        """(lat, lon, uncertainty_km) at that time; held at the first or last point outside the path."""
+        w = _to_utc_naive(when)
+        if w <= self.start:
+            return self.points[0][1:]
+        for (t0, lat0, lon0, u0), (t1, lat1, lon1, u1) in zip(self.points, self.points[1:]):
+            if w <= t1:
+                if t1 == t0:
+                    return (lat1, lon1, u1)
+                f = (w - t0) / (t1 - t0)
+                dlon = ((lon1 - lon0 + 540.0) % 360.0) - 180.0
+                lon = ((lon0 + f * dlon + 540.0) % 360.0) - 180.0
+                return (lat0 + f * (lat1 - lat0), lon, u0 + f * (u1 - u0))
+        return self.points[-1][1:]
+
+    def known_range_km(self, when: datetime) -> float:
+        w = _to_utc_naive(when)
+        ranges = self.known_ranges
+        if not ranges:
+            return self.at(w)[2]
+        if w <= self.start:
+            return ranges[0]
+        for (t0, _, _, _), r0, (t1, _, _, _), r1 in zip(self.points, ranges, self.points[1:], ranges[1:]):
+            if w <= t1:
+                return r1 if t1 == t0 else r0 + ((w - t0) / (t1 - t0)) * (r1 - r0)
+        return ranges[-1]
+
+    def distance_km(self, r: AISRecord) -> float:
+        lat, lon, _ = self.at(r.timestamp)
+        return haversine_km(lat, lon, r.lat, r.lon)
+
+    def is_near(self, r: AISRecord, radius_km: float) -> bool:
+        """Within the search radius, or within the slick's own position range where that is wider."""
+        lat, lon, unc = self.at(r.timestamp)
+        return haversine_km(lat, lon, r.lat, r.lon) <= max(radius_km, unc or 0.0)
 
 
-def summarize_exclusions(
-    cleaned: list[AISRecord],
-    candidate_mmsis: set,
-    center_lat: float,
-    center_lon: float,
-    radius_km: float,
-    window_start: datetime,
-    window_end: datetime,
-    limit: int = 5,
+def _summarize_exclusions(
+    cleaned: list[AISRecord], candidate_mmsis: set, path: SlickPath, radius_km: float,
+    window_start: datetime, window_end: datetime, limit: int = 5,
 ) -> list[dict]:
-    """Explains, in plain language, why vessels that appeared in the raw AIS
-    traffic did NOT become attribution candidates - i.e. the counterpart to
-    detection.py's "Rejected region ..." notes, but for AIS filtering
-    (Sections 14-15) instead of SAR detection (Section 4).
-
-    Without this, the spatial/temporal filter stage silently drops vessels
-    and the UI/report only ever shows aggregate funnel counts, never which
-    specific nearby vessel was ruled out or why - even though the demo
-    scenario (app/demo/scenario.py) deliberately includes a vessel built
-    exactly to exercise this ("geographically close, wrong time window") and
-    that narrative was previously invisible in every API response.
-
-    Deliberately bounded to the `limit` closest excluded vessels (not the
-    full excluded fleet) - this is explanatory context for a human reader,
-    not an exhaustive audit trail of every discarded ping.
-    """
+    """Says in plain words why the closest ships in the AIS data did not become candidates."""
     by_mmsi: dict[str, list[AISRecord]] = {}
     for r in cleaned:
-        if r.mmsi in candidate_mmsis:
-            continue
-        by_mmsi.setdefault(r.mmsi, []).append(r)
+        if r.mmsi not in candidate_mmsis:
+            by_mmsi.setdefault(r.mmsi, []).append(r)
 
     out = []
     for mmsi, pts in by_mmsi.items():
-        distances = [haversine_km(center_lat, center_lon, p.lat, p.lon) for p in pts]
-        min_distance_km = min(distances)
-        any_in_radius = any(d <= radius_km for d in distances)
-        any_in_window = any(window_start <= p.timestamp <= window_end for p in pts)
-
-        if any_in_radius and any_in_window:
-            # Would have produced a trajectory that passed both filters -
-            # excluded for some other reason (e.g. a single stray ping in a
-            # multi-vessel scenario). Not misleading to skip explaining this
-            # case explicitly; it is rare and the funnel counts still cover it.
-            continue
-        if any_in_radius and not any_in_window:
+        min_distance_km = min(path.distance_km(p) for p in pts)
+        in_radius = any(path.is_near(p, radius_km) for p in pts)
+        if any(window_start <= p.timestamp <= window_end for p in pts):
             reason = (
-                f"came within the {radius_km:.0f} km search radius, but none of its AIS "
-                f"positions fall inside the \u00b1{(window_end - window_start).total_seconds() / 7200:.0f} h "
-                "investigation time window around the estimated spill origin time."
+                f"sent AIS positions in the investigated period, but never came within {radius_km:.0f} km "
+                "of where the slick is estimated to have been at that time, or within the range of that estimate."
             )
-        elif any_in_window and not any_in_radius:
+        elif in_radius and all(p.timestamp > window_end for p in pts):
+            reason = "was only recorded after the image was taken, so it cannot have released oil that the image shows."
+        elif in_radius:
             reason = (
-                f"was transmitting AIS within the investigation time window, but never came "
-                f"closer than {min_distance_km:.1f} km to the estimated origin "
-                f"(search radius {radius_km:.0f} km)."
+                f"came within the {radius_km:.0f} km search radius, but none of its AIS positions fall inside the "
+                f"investigated period ({window_start:%Y-%m-%d %H:%M} to {window_end:%Y-%m-%d %H:%M} UTC)."
             )
         else:
-            reason = (
-                f"closest recorded position was {min_distance_km:.1f} km from the estimated "
-                "origin and outside the investigation time window."
-            )
-
+            reason = f"never came closer than {min_distance_km:.1f} km and was outside the investigated period."
         out.append({
             "mmsi": mmsi,
             "vessel_name": next((p.vessel_name for p in pts if p.vessel_name), None),
             "min_distance_km": round(min_distance_km, 1),
             "reason": reason,
         })
-
     out.sort(key=lambda e: e["min_distance_km"])
     return out[:limit]
 
@@ -128,7 +173,11 @@ class VesselTrajectory:
     vessel_type: str | None
     imo: str | None
     points: list  # list[AISRecord], time-sorted
-    min_distance_km: float
+    min_distance_km: float  # to where the slick was at that time (see SlickPath)
+    uncertainty_km: float  # of the slick's position at that time
+    slick_lat: float
+    slick_lon: float
+    time_delta_hours: float  # hours outside the slick's path, 0 inside it
     closest_approach_time: datetime
     closest_approach_point: AISRecord
     gaps_minutes: list  # list of gap durations (minutes) between consecutive pings
@@ -143,14 +192,8 @@ class VesselTrajectory:
     # of vessel behaviour - see app/ais/behavior.py's POSITION_JUMP flag for
     # how it's surfaced with that distinction made explicit.
     position_jumps: list = field(default_factory=list)
-    # Distance from the raw SATELLITE DETECTION location (the SAR-observed
-    # slick centroid), as distinct from `min_distance_km` above which is
-    # measured against the HINDCAST-ESTIMATED ORIGIN (a different point -
-    # the origin is the drift model's backward-propagated estimate, the
-    # detection location is where the slick was actually observed in the
-    # image). SIH requirement D asks for both as separate, explainable
-    # factors. `None` when the caller did not supply a detection location
-    # (e.g. direct unit-test calls that only care about origin distance).
+    known_range_km: float | None = None  # uncertainty_km as it would be if no current were missing
+    # Distance to the slick as seen in the image, where min_distance_km uses the slick's position at the ship's time.
     min_distance_to_detection_km: float | None = None
     closest_approach_to_detection_time: datetime | None = None
 
@@ -212,24 +255,20 @@ def _implied_speed_knots(dist_km: float, dt_minutes: float) -> float | None:
     return (dist_km / _KM_PER_NM) / dt_hours
 
 
+# When a ship was near both inside and outside the slick's path, an hour outside counts like this many km.
+_KM_PER_HOUR_OUTSIDE = 4.0
+
+
 def reconstruct_trajectories(
     records: list[AISRecord],
-    origin_lat: float,
-    origin_lon: float,
+    path: SlickPath,
     detection_lat: float | None = None,
     detection_lon: float | None = None,
 ) -> list[VesselTrajectory]:
-    """Group by MMSI, sort by time, and derive trajectory-level features
-    used by behavioural analysis and attribution scoring.
+    """Group by MMSI, sort by time, and derive the features used by behaviour analysis and scoring.
 
-    `origin_lat/lon` is the hindcast-estimated spill origin (used for the
-    primary `min_distance_km`, unchanged from before). `detection_lat/lon`
-    is optional and, when supplied, is the raw satellite-observed slick
-    location - a distinct point from the hindcast origin - so callers can
-    expose "distance from detection location" as its own explainable factor
-    (SIH requirement D) alongside "distance from estimated origin". Omitting
-    it (the default) preserves the exact previous behaviour for existing
-    callers/tests."""
+    shortcut: only recorded positions are compared, so a file with one position per hour can miss a
+    close pass; interpolate between nearby positions if such files matter."""
     by_mmsi: dict[str, list[AISRecord]] = {}
     for r in records:
         by_mmsi.setdefault(r.mmsi, []).append(r)
@@ -240,8 +279,9 @@ def reconstruct_trajectories(
         if len(pts) < 1:
             continue
 
-        distances = [haversine_km(origin_lat, origin_lon, p.lat, p.lon) for p in pts]
-        min_idx = min(range(len(pts)), key=lambda i: distances[i])
+        distances = [path.distance_km(p) for p in pts]
+        min_idx = min(range(len(pts)), key=lambda i: distances[i] + _KM_PER_HOUR_OUTSIDE * path.hours_outside(pts[i].timestamp))
+        slick_lat, slick_lon, uncertainty_km = path.at(pts[min_idx].timestamp)
 
         det_min_distance = None
         det_closest_time = None
@@ -283,6 +323,11 @@ def reconstruct_trajectories(
             imo=imo,
             points=pts,
             min_distance_km=distances[min_idx],
+            uncertainty_km=uncertainty_km,
+            known_range_km=path.known_range_km(pts[min_idx].timestamp),
+            slick_lat=slick_lat,
+            slick_lon=slick_lon,
+            time_delta_hours=path.hours_outside(pts[min_idx].timestamp),
             closest_approach_time=pts[min_idx].timestamp,
             closest_approach_point=pts[min_idx],
             gaps_minutes=gaps,
@@ -295,3 +340,28 @@ def reconstruct_trajectories(
             closest_approach_to_detection_time=det_closest_time,
         ))
     return trajectories
+
+
+@dataclass
+class ShipMatch:
+    cleaned: int  # usable records, without duplicates
+    in_place: list  # cleaned records within the radius
+    in_window: list  # of those, the ones in the investigated period
+    trajectories: list
+    excluded: list
+    window_start: datetime
+    window_end: datetime
+
+
+def match_ships(records: list[AISRecord], path: SlickPath, radius_km: float, window_hours: float) -> ShipMatch:
+    """Clean, filter by place and time against the slick's path, and rebuild each ship's track.
+
+    The investigated period runs from `window_hours` before the oldest traced point up to the image:
+    a ship that came later cannot have released oil that the image already shows."""
+    start, end = path.start - timedelta(hours=window_hours), path.end
+    cleaned = clean_records(records)
+    in_place = [r for r in cleaned if path.is_near(r, radius_km)]
+    in_window = [r for r in in_place if start <= r.timestamp <= end]
+    trajectories = reconstruct_trajectories(in_window, path, *path.points[-1][1:3])
+    excluded = _summarize_exclusions(cleaned, {t.mmsi for t in trajectories}, path, radius_km, start, end)
+    return ShipMatch(len(cleaned), in_place, in_window, trajectories, excluded, start, end)

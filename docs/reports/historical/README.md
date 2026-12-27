@@ -1,5 +1,10 @@
 # Historical Milestone & Competition Reports
 
+> **Do not rely on these files.** Most were written by AI tools during development. Some describe things that never
+> existed in this project (for example a ResNet-18 model, Bayesian ship scoring and scores that do not add up), and many call
+> the project finished or certified without an outside check. Current facts are in the [README](../../../README.md) and the
+> [model card](../../../MODEL_CARD.md).
+
 These documents are preserved archival milestone, SIH competition handover, experiment, and audit reports relocated from the repository root into `docs/reports/historical/` to keep the root directory focused.
 
 ## Link & Artifact Provenance Conventions

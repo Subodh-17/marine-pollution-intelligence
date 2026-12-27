@@ -219,8 +219,8 @@ describe('RoutePlannerTab Component', () => {
       expect(screen.getByRole('button', { name: /CALCULATE VOYAGE & FUEL CONSUMPTION/i })).toBeInTheDocument()
       expect(screen.getByText(/Voyage Trade-Off & Safety Comparison/i)).toBeInTheDocument()
       expect(screen.getByText(/COLLISION HAZARD/i)).toBeInTheDocument()
-      expect(screen.getByText(/Buffer Enforced/i)).toBeInTheDocument()
-      expect(screen.getByText(/SOLAS & IMO REGULATORY ADVISORY NOTICE/i)).toBeInTheDocument()
+      expect(screen.getByText('2.5 NM buffer kept')).toBeInTheDocument()
+      expect(screen.getByText('For planning only, not for navigation')).toBeInTheDocument()
       expect(screen.getByText(/Spill-Avoiding Detour Recommended/i)).toBeInTheDocument()
     })
   })
@@ -250,5 +250,48 @@ describe('RoutePlannerTab Component', () => {
       expect(screen.getByText(/Direct Baseline Recommended/i)).toBeInTheDocument()
       expect(screen.getByText(/The direct sea path is already safe/i)).toBeInTheDocument()
     })
+    expect(hazardRow()).toEqual(['Clear (12.4 NM)', 'Not needed', '2.5 NM buffer kept'])
+  })
+
+  const hazardRow = () => [...screen.getByText('Spill Hazard Clearance').closest('tr').cells].slice(1).map((cell) => cell.textContent.trim())
+
+  const plan = (baseline, detour, type = 'baseline') => ({
+    ...mockPlanResponse,
+    recommended_route_type: type,
+    comparison: detour ? { ...mockPlanResponse.comparison, safety_buffer_maintained_nm: 2.5 } : null,
+    baseline_route: { ...mockPlanResponse.baseline_route, ...baseline },
+    spill_avoiding_route: detour && { ...mockPlanResponse.spill_avoiding_route, ...detour },
+  })
+
+  it('says the detour was not checked when avoidance is off, whatever the form shows afterwards', async () => {
+    render(<RoutePlannerTab />)
+    await screen.findByText('Spill Hazard Clearance')
+    api.planRoute.mockResolvedValue(plan({ intersects_spill: false, closest_spill_distance_nm: 1.2 }, null))
+    fireEvent.click(screen.getByLabelText('Hazard Spill Avoidance'))
+    fireEvent.click(screen.getByRole('button', { name: /CALCULATE VOYAGE/i }))
+    await waitFor(() => expect(hazardRow()).toEqual(['Inside buffer (1.2 NM)', 'Not checked', 'Avoidance off']))
+    fireEvent.click(screen.getByLabelText('Hazard Spill Avoidance'))
+    expect(hazardRow()).toEqual(['Inside buffer (1.2 NM)', 'Not checked', 'Avoidance off'])
+    expect(screen.queryByText(/\bSAFE\b/)).toBeNull()
+  })
+
+  it.each([
+    ['a detour that still crosses a slick', { intersects_spill: true, closest_spill_distance_nm: 0 }, 'COLLISION HAZARD', '2.5 NM buffer not kept'],
+    ['a detour inside the buffer', { closest_spill_distance_nm: 2.1 }, 'Inside buffer (2.1 NM)', '2.5 NM buffer not kept'],
+  ])('does not call %s safe', async (_, detour, status, buffer) => {
+    api.planRoute.mockResolvedValue(plan({}, detour, 'spill_avoiding'))
+    render(<RoutePlannerTab />)
+    await screen.findByText('Spill Hazard Clearance')
+    expect(hazardRow()).toEqual(['COLLISION HAZARD', status, buffer])
+    expect(screen.getByText(/does not keep the 2.5 NM buffer/)).toBeInTheDocument()
+  })
+
+  it('says there was nothing to check when no slick is known, and shows no rule badges', async () => {
+    api.planRoute.mockResolvedValue(plan({ intersects_spill: false, closest_spill_distance_nm: null }, null))
+    render(<RoutePlannerTab />)
+    await screen.findByText('Spill Hazard Clearance')
+    expect(hazardRow()).toEqual(['No slicks to check', 'No slicks to check', '—'])
+    expect(screen.queryByText(/^IMO RESOLUTION|^SOLAS CH/)).toBeNull()
+    expect(screen.queryByText(/advisory compliance/)).toBeNull()
   })
 })
