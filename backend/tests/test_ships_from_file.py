@@ -18,10 +18,11 @@ import app.ais.adapters as ais_adapters
 import app.drift.model as drift_model
 import app.investigation.orchestrator as orch
 from app.ais.adapters import GenericCSVAISAdapter
-from app.ais.pipeline import SlickPath
+from app.ais.pipeline import SlickPath, match_ships
 from app.environment.adapters import EnvironmentDataUnavailable, SyntheticEnvironmentAdapter
 from app.investigation.policy import STATUS_NO_AIS, STATUS_PERMITTED
 from app.main import app
+from app.scoring.attribution import rank_candidates
 
 OIL = os.path.join(os.path.dirname(__file__), "..", "data", "sample_sar", "demo_oil_scene_03.tif")
 POSITION = [(33550, "d", 3, (0.0002, 0.0002, 0.0), True), (33922, "d", 6, (0, 0, 0, 71.0, 19.0, 0.0), True),
@@ -274,3 +275,41 @@ def test_reader_handles_excel_exports_offsets_and_dates_without_a_time(tmp_path)
                      + b"3,2019-01-01 05:12:00,19,71,Caf\xe9\n")
     assert [(r.mmsi, r.timestamp) for r in GenericCSVAISAdapter().read(path)] == [
         ("1", datetime(2019, 1, 1, 5, 12)), ("3", datetime(2019, 1, 1, 5, 12))]
+
+
+NOAA_2025 = "mmsi,base_date_time,longitude,latitude,sog,cog,heading,vessel_name,imo,call_sign,vessel_type,status\n"
+
+
+def test_reader_accepts_the_column_names_noaa_uses_since_2025(tmp_path):
+    f = tmp_path / "noaa.csv"
+    f.write_text(NOAA_2025 + "366000001,2025-06-01 00:00:05,-90.5,28.25,10.1,88.0,90,MV NEW FORMAT,IMO9876543,WDA1234,80,0\n")
+    [r] = GenericCSVAISAdapter().read(f)
+    assert (r.mmsi, r.timestamp, r.lat, r.lon) == ("366000001", datetime(2025, 6, 1, 0, 0, 5), 28.25, -90.5)
+    assert (r.sog, r.cog, r.heading) == (10.1, 88.0, 90.0)
+    assert (r.vessel_name, r.imo, r.call_sign, r.vessel_type) == ("MV NEW FORMAT", "IMO9876543", "WDA1234", "80")
+
+
+def test_reader_treats_the_ais_not_available_codes_as_missing(tmp_path):
+    f = tmp_path / "codes.csv"
+    f.write_text(HEADER + "1,2025-06-01T00:00:00,19,71,102.3,360.0,511,A,80,1\n" + "1,2025-06-01T00:05:00,19,71,0.0,0.0,0,A,80,1\n"
+                 + "1,2025-06-01T00:10:00,19,71,-0.1,-23.4,-1,A,80,1\n" + "1,2025-06-01T00:15:00,19,71,102.2,359.9,359,A,80,1\n")
+    assert [(r.sog, r.cog, r.heading) for r in GenericCSVAISAdapter().read(f)] == [
+        (None, None, None), (0.0, 0.0, 0.0), (None, None, None), (102.2, 359.9, 359.0)]
+
+
+def test_a_missing_speed_code_never_raises_a_score_or_adds_a_flag(tmp_path):
+    start = datetime(2025, 6, 1)
+
+    def result(speeds):
+        f = tmp_path / "ship.csv"
+        f.write_text(HEADER + "".join(f"1,{start + timedelta(minutes=5 * i):%Y-%m-%dT%H:%M:%S},19.01,{70.0 + 0.0176 * i:.5f},{s},90,90,A,80,1\n"
+                                      for i, s in enumerate(speeds)))
+        slick = SlickPath.point(19.0, 71.0, start + timedelta(hours=6), 5.0)
+        [c] = rank_candidates(match_ships(GenericCSVAISAdapter().read(f), slick, 50, 12).trajectories, detection_time=slick.end)
+        return c.final_score, [x.description for x in c.behavior_flags]
+
+    speeds = [12.0] * 72
+    score, flags = result(speeds)
+    speeds[60] = 102.3
+    score_with_code, flags_with_code = result(speeds)
+    assert score_with_code <= score and flags_with_code == flags
