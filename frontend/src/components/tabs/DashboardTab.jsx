@@ -194,7 +194,7 @@ export default function DashboardTab({
         </div>
       </div>
 
-      {/* Fail-closed Attribution Warning Banner (Audit §3) */}
+      {/* Fail-closed Attribution Warning Banner */}
       {gating.gated && (
         <div className="safety-alert-banner safety-alert-banner--amber">
           <div style={{ flexShrink: 0, marginTop: '2px' }}>
@@ -491,7 +491,7 @@ export default function DashboardTab({
                 <line x1="8" y1="21" x2="16" y2="21"/>
                 <line x1="12" y1="17" x2="12" y2="21"/>
               </svg>
-              ML Model Reliability (Audit §1 & §2)
+              Model accuracy
             </h2>
             <span className="bento-badge bento-badge--green">BENCHMARKED</span>
           </div>

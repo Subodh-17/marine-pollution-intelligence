@@ -60,7 +60,7 @@ export default function RankingTab({ investigation, onSelectVessel }) {
         </div>
       </div>
 
-      {/* Fail-closed safety banner (Audit §3) */}
+      {/* Fail-closed safety banner */}
       {gating.gated && (
         <div className="safety-alert-banner safety-alert-banner--coral" style={{ marginBottom: 'var(--sp-4)' }}>
           <div style={{ flexShrink: 0, marginTop: '2px' }}>
@@ -78,7 +78,7 @@ export default function RankingTab({ investigation, onSelectVessel }) {
               {gating.reason || 'Vessel attribution has failed closed to prevent unverified accusations.'}
             </p>
             <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-              Audit §3 Finding: The naive attribution policy flagged nearby vessels in 34% of lookalike/non-oil scenes. To protect innocent maritime operators, ranking requires explicit oil classification confirmation and minimum slick area (≥ 250 px).
+              Ships are ranked only when oil is confirmed and the slick covers at least 250 pixels, so that innocent ships are not accused.
             </div>
           </div>
         </div>

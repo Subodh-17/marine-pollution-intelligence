@@ -98,7 +98,7 @@ export default function SatelliteTab({ investigation }) {
         <p>Source: {formatSourceLabel(sat.source)} &middot; Method: {formatMethodLabel(sat.method)}</p>
       </div>
 
-      {/* Fail-closed Attribution Warning Banner (Audit §3) */}
+      {/* Fail-closed Attribution Warning Banner */}
       {gating.gated && (
         <div className="safety-alert-banner safety-alert-banner--amber">
           <div style={{ flexShrink: 0, marginTop: '2px' }}>
@@ -113,7 +113,7 @@ export default function SatelliteTab({ investigation }) {
               ATTRIBUTION SAFETY GATE ACTIVE: {gating.status}
             </strong>
             <span style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              {gating.reason} (Audit §3: Ungated policy flagged 34% of lookalike/non-oil scenes).
+              {gating.reason}
             </span>
           </div>
         </div>
