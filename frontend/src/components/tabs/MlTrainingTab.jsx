@@ -388,7 +388,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
               {/* Scientific Integrity & Generalization Explanatory Banner */}
               <div className="ml-history-banner">
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-                  <span className="ml-history-banner-tag">Audit Verified</span>
+                  <span className="ml-history-banner-tag">Training history</span>
                   <strong>
                     {isClassifier
                       ? `SceneClassifierV2: ${activeHistory?.total_epochs ?? 0} Epochs (Best Checkpoint: Epoch ${activeHistory?.best_epoch ?? 'N/A'})`
@@ -562,7 +562,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                 )}
               </div>
 
-              {/* Honest Metric Hierarchy (Audit §1) */}
+              {/* Honest Metric Hierarchy */}
               <div style={{ marginBottom: 'var(--sp-4)' }}>
                 <h3 style={{ fontSize: '13px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 8px 0' }}>
                   Metric Hierarchy: Pixel-Pooled vs. Macro Scene vs. Historical
@@ -628,11 +628,11 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                 </div>
               </div>
 
-              {/* Slick-Size Quartile Breakdown (Audit §2) */}
+              {/* Slick-Size Quartile Breakdown */}
               {metrics.slick_size_quartiles && (
                 <div style={{ marginBottom: 'var(--sp-4)' }}>
                   <h3 style={{ fontSize: '13px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 6px 0' }}>
-                    Slick-Size Quartile Degradation (Audit §2)
+                    Accuracy by slick size
                   </h3>
                   <div className="table-scroll-wrap">
                   <table className="ml-category-table">
