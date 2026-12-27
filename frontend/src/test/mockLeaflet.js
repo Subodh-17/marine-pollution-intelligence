@@ -14,13 +14,14 @@ vi.mock('react-leaflet', () => {
   // behaviour (the real library never does this). Strip them here instead.
   const NON_DOM_PROPS = new Set([
     'eventHandlers', 'pathOptions', 'scrollWheelZoom', 'positions', 'center',
-    'bounds', 'attribution', 'url', 'radius', 'zoom', 'zoomControl',
+    'bounds', 'attribution', 'url', 'radius', 'zoom', 'zoomControl', 'interactive',
   ])
   const Stub = ({ children, ...props }) => {
     const React = require('react')
     const domProps = Object.fromEntries(
       Object.entries(props).filter(([key]) => !NON_DOM_PROPS.has(key))
     )
+    if (props.positions) domProps['data-positions'] = JSON.stringify(props.positions)
     return React.createElement('div', { 'data-testid': 'leaflet-stub', ...domProps }, children)
   }
   return {

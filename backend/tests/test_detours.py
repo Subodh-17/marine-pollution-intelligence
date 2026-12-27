@@ -43,6 +43,16 @@ def test_a_long_thin_slick_is_passed_around_its_end(lat, lon, angle, buffer):
     assert detour.distance_nm < plan.baseline_route.distance_nm + 45  # the slick is 36 NM long
 
 
+@pytest.mark.parametrize("lat", [17.0, 12.0])  # in the way, and far from the route
+def test_the_plan_returns_the_safety_ring_it_used(lat):
+    slick = _band(lat, 72.73, 45, 0.3)
+    zone = _plan(slick, buffer=5.0).spill_zones[0]
+    ring = zone.buffer_latlon
+    assert zone.polygon_latlon == slick
+    nearest = [min(distance_point_to_segment_nm(*p, *a, *b) for a, b in zip(slick, slick[1:] + slick[:1])) for p in ring]
+    assert 5.0 <= min(nearest) and max(nearest) < 5.3
+
+
 def test_the_coast_side_is_not_used_when_there_is_no_room():
     slick = _band(17.0, 72.95, 0, 0.55)  # its east end lies on the coast
     detour = _plan(slick).spill_avoiding_route

@@ -35,6 +35,8 @@ class SpillAvoidanceZone(BaseModel):
     name: str
     polygon_latlon: List[List[float]]
     buffer_nm: float = 2.0
+    # Set on a planned route: the outline with the safety distance that the route was checked against.
+    buffer_latlon: Optional[List[List[float]]] = None
     centroid_lat: Optional[float] = None
     centroid_lon: Optional[float] = None
     area_km2: Optional[float] = None
