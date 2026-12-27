@@ -199,6 +199,8 @@ def resolve_environment_conditions(
     is strictly refused to uphold scientific honesty and prevent unverified
     trajectories from masquerading as real operational forecasts.
     """
+    if 180 < abs(lon) <= 360:  # a scene that crosses 180 degrees counts on past it; the sources do not
+        lon -= math.copysign(360, lon)
     settings = get_settings()
     reasons = []
 
