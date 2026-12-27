@@ -84,7 +84,7 @@ class RegionProps:
     solidity: float
 
 
-def _inertia_axes_and_orientation(rows: np.ndarray, cols: np.ndarray) -> tuple:
+def inertia_axes_and_orientation(rows: np.ndarray, cols: np.ndarray) -> tuple:
     """Ellipse-equivalent major/minor axis length + orientation from the
     region's normalized second central moments - this is exactly the
     formula skimage.measure.regionprops uses internally (via its
@@ -183,7 +183,7 @@ def regionprops(labeled: np.ndarray, min_area: int = 0) -> list:
         min_r, min_c = slc[0].start, slc[1].start
         max_r, max_c = slc[0].stop - 1, slc[1].stop - 1
         bbox = (min_r, min_c, max_r + 1, max_c + 1)
-        major, minor, orientation = _inertia_axes_and_orientation(rows, cols)
+        major, minor, orientation = inertia_axes_and_orientation(rows, cols)
 
         # Crop to the region's bounding box (+1px pad for correct erosion/
         # convolution borders) before perimeter tracing.
