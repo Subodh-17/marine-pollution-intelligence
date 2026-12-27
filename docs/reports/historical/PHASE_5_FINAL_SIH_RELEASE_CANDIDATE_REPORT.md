@@ -148,11 +148,11 @@ The platform provides a complete, operational end-to-end maritime intelligence s
 
 All Phase 5 reports and presentation collateral are compiled and preserved in the repository root:
 
-1. [PHASE_5_RELEASE_BASELINE_INVENTORY.md](./PHASE_5_RELEASE_BASELINE_INVENTORY.md) — Comprehensive inventory of Git baseline, modified files, and untracked artifacts.
-2. [PHASE_5_PRODUCTION_SMOKE_TEST_REPORT.md](./PHASE_5_PRODUCTION_SMOKE_TEST_REPORT.md) — Read-only verification of all live Vercel and Render production endpoints.
+1. `PHASE_5_RELEASE_BASELINE_INVENTORY.md` — Comprehensive inventory of Git baseline, modified files, and untracked artifacts.
+2. `PHASE_5_PRODUCTION_SMOKE_TEST_REPORT.md` — Read-only verification of all live Vercel and Render production endpoints.
 3. [PHASE_5_LIVE_DEMO_REHEARSAL_REPORT.md](./PHASE_5_LIVE_DEMO_REHEARSAL_REPORT.md) — Step-by-step rehearsal report covering all 24 demonstration runbook actions.
 4. [PHASE_5_FINAL_JUDGE_PRESENTATION_REVIEW.md](./PHASE_5_FINAL_JUDGE_PRESENTATION_REVIEW.md) — Verification of presentation script, jury defense answers, and legal boundaries.
-5. [PHASE_5_VISUAL_QUALITY_AND_ACCESSIBILITY_REPORT.md](./PHASE_5_VISUAL_QUALITY_AND_ACCESSIBILITY_REPORT.md) — Visual hierarchy, WCAG 2.1 AA compliance, and responsive layout audit.
+5. `PHASE_5_VISUAL_QUALITY_AND_ACCESSIBILITY_REPORT.md` — Visual hierarchy, WCAG 2.1 AA compliance, and responsive layout audit.
 6. [PHASE_5_FINAL_SIH_RELEASE_CANDIDATE_REPORT.md](./PHASE_5_FINAL_SIH_RELEASE_CANDIDATE_REPORT.md) — This master release candidate report and freeze decision.
 7. [SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md](./SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md) — Minute-by-minute speaking cues and screen actions.
 8. [SIH_LIVE_DEMO_RUNBOOK.md](./SIH_LIVE_DEMO_RUNBOOK.md) — Operational click-by-click live demonstration runbook.

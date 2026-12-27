@@ -17,7 +17,7 @@ The Marine Pollution Intelligence platform is formally handed over for live jury
 All engineering, scientific, and presentation milestones have been completed:
 1. **Marine Oil Spill Intelligence:** Complete automated pipeline from Sentinel-1 SAR ingestion, Lee despeckling, SpillUNet segmentation, Platt-calibrated CNN classification ($T=1.0879$, ECE $7.57\%$), hydrodynamic drift hindcast/forecast, and Bayesian AIS vessel attribution.
 2. **Spill-Aware Route Optimization & Fuel Intelligence (Judge Feature):** Automated slick hazard boundary injection, IMO-buffered convex hull avoidance routing (+1.5 NM buffer), Admiralty cubic fuel consumption physics ($P \propto V^3$), interactive fuel indication meter, speed sensitivity elasticity, and SOLAS Chapter V / IMO Resolution A.893(21) regulatory compliance.
-3. **Reproducibility & Evidence Verification:** All 3 verification discrepancies from Phase 5 (demo script attribute error, PowerShell quote escaping in smoke tests, and WCAG accessibility scope) have been forensically documented, reconciled, and proven in [PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md](./PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md).
+3. **Reproducibility & Evidence Verification:** All 3 verification discrepancies from Phase 5 (demo script attribute error, PowerShell quote escaping in smoke tests, and WCAG accessibility scope) have been forensically documented, reconciled, and proven in `PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md`.
 4. **Air-Gapped Standalone Contingency:** Complete zero-network local fallback verified in [SIH_OFFLINE_DEMO_CONTINGENCY.md](./SIH_OFFLINE_DEMO_CONTINGENCY.md) for execution if venue connectivity drops.
 
 ---

@@ -12,3 +12,4 @@ These documents are preserved archival milestone, SIH competition handover, expe
 - **Tracked repository targets:** Links that originally referenced local developer workstation URIs were converted to repository-relative paths (`../../../...`) when the destination file is tracked in Git.
 - **Sibling historical reports:** References between archived root reports were updated to sibling relative links (`./<report>.md`).
 - **Local-only artifacts:** References to untracked/gitignored scratch caches (such as `backend/data/ml_checkpoints/classifier_logits_cache.npz`) are marked inline as local-only archival paths rather than broken hyperlinks.
+- **Removed reports:** On 28 December 2026, 120 old process reports were removed. A report named here without a link is in the Git history.
