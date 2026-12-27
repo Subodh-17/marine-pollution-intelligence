@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import os
 import numpy as np
 import pytest
 
@@ -11,7 +10,6 @@ from app.ml.calibration import (
     compute_brier_score,
     compute_ece_and_reliability,
     compute_nll,
-    evaluate_calibration,
     fit_temperature,
     softmax,
     temperature_scale,

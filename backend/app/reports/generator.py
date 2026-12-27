@@ -204,7 +204,7 @@ def generate_markdown_report(inv: Investigation) -> str:
     candidates = inv.candidates
 
     lines = []
-    lines.append(f"# MARINE POLLUTION INTELLIGENCE INVESTIGATION REPORT")
+    lines.append("# MARINE POLLUTION INTELLIGENCE INVESTIGATION REPORT")
     lines.append(f"\n**Investigation ID:** {inv.id}  \n**Generated:** {inv.created_at} UTC  \n**Mode:** {inv.mode}\n")
 
     lines.append("## Decision by a person")
@@ -485,7 +485,7 @@ def generate_markdown_report(inv: Investigation) -> str:
         f"- Detection confidence for this investigation is a {_confidence_wording(detector_provenance)} "
         "(not the chance that it is right); classical scores are a plausibility index from "
         "shape/texture, model scores are the classifier's own output.\n"
-        "- The drift model is a simplified advection model (centroid transport; no waves or coastline)."
+        "- The drift model is a simplified advection model (centroid transport; no coastline, and no separate wave drift)."
         + (" Its origin regions show the spread of the model and were not checked against real drifters or spills." if drift.get("ensemble") else "") + "\n"
         + "".join(f"- {line}\n" for line in _data_used(sat, env, drift, ais, unknown)) +
         "- Spill age is a low-confidence, single-scene heuristic.\n"

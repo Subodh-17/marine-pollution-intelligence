@@ -217,8 +217,6 @@ def run_diagnosis(
         total_gt = sum(x["gt_px"] for x in q_list)
         total_base_tp = sum(x["base_tp"] for x in q_list)
         total_fused_tp = sum(x["fused_tp"] for x in q_list)
-        total_base_fp = sum(x["base_fp"] for x in q_list)
-        total_fused_fp = sum(x["fused_fp"] for x in q_list)
         quartile_summary[q_name] = {
             "n_scenes": len(q_list),
             "min_gt_px": q_list[0]["gt_px"] if q_list else 0,

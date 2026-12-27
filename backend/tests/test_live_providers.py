@@ -7,7 +7,7 @@ this project's "no internet access, no external APIs" testing constraint.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import pytest
 

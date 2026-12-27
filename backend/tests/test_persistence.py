@@ -6,9 +6,7 @@ the real backend/data/app.db a locally-running instance would use.
 """
 from __future__ import annotations
 
-import importlib
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app.persistence import db as pdb
@@ -144,7 +142,7 @@ def test_api_restart_persistence():
     r3 = client.get(f"/api/spill/{inv_id}/geometry")
     assert r3.status_code == 200
 
-    r4 = client.get(f"/api/vessels/ranking", params={"investigation_id": inv_id})
+    r4 = client.get("/api/vessels/ranking", params={"investigation_id": inv_id})
     assert r4.status_code == 200
 
     r5 = client.get(f"/api/report/{inv_id}", params={"fmt": "markdown"})

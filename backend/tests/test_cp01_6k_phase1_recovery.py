@@ -18,9 +18,7 @@ import re
 import sqlite3
 import stat
 import subprocess
-import sys
 import textwrap
-import threading
 
 import pytest
 from fastapi.testclient import TestClient

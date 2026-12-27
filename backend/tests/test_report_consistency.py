@@ -59,7 +59,6 @@ def test_geolocation_source_present_and_consistent_across_views():
 
 
 def test_report_labels_scene_classification_and_absent_human_review():
-    import pytest
     from app.investigation.orchestrator import Investigation
     from app.reports.generator import _LABELS, generate_markdown_report
 
