@@ -22,7 +22,7 @@ The classification is designated as **READY WITH MANUAL CONTINGENCIES** because 
 
 ## 2. Resolution of Phase 5 Discrepancies Summary
 
-All three execution log and claim discrepancies identified from Phase 5 have been forensically resolved with verbatim transcript log evidence in [PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md](./PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md):
+All three execution log and claim discrepancies identified from Phase 5 have been forensically resolved with verbatim transcript log evidence in `PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md`:
 
 1. **Discrepancy A (Rehearsal Exit Code 1):**
    - The backend investigation pipeline ran to completion in $384.43\text{ ms}$ (`investigation_completed`, 456 AIS records, 3 ranked vessels).
@@ -102,7 +102,7 @@ The complete Phase 6 competition handover package is indexed below:
 | # | Document | Primary Role |
 |---|---|---|
 | **1** | [PHASE_6_FINAL_COMPETITION_HANDOVER_REPORT.md](./PHASE_6_FINAL_COMPETITION_HANDOVER_REPORT.md) | Master release verdict, status, and manual contingency actions |
-| **2** | [PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md](./PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md) | Forensic resolution of Phase 5 execution logs and claim bounds |
+| **2** | `PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md` | Forensic resolution of Phase 5 execution logs and claim bounds |
 | **3** | [SIH_OFFLINE_DEMO_CONTINGENCY.md](./SIH_OFFLINE_DEMO_CONTINGENCY.md) | Air-gapped startup procedures, asset inventories, and tile pre-caching |
 | **4** | [SIH_FINAL_OPERATOR_QUICKSTART.md](./SIH_FINAL_OPERATOR_QUICKSTART.md) | Minute-by-minute speaking cues and screen operator guide |
 | **5** | [SIH_FINAL_SYSTEM_ARCHITECTURE.md](./SIH_FINAL_SYSTEM_ARCHITECTURE.md) | End-to-end technical blueprint covering SAR, DL, drift, AIS, routing, and fuel |
