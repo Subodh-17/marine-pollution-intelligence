@@ -61,7 +61,8 @@ _ALIASES = {
 
 
 def _build_column_map(fieldnames: list[str]) -> dict:
-    lower_map = {fn.lower(): fn for fn in fieldnames}
+    # NOAA renamed its columns in 2025: BaseDateTime became base_date_time, VesselName became vessel_name.
+    lower_map = {fn.lower().replace("_", ""): fn for fn in fieldnames}
     resolved = {}
     for target, aliases in _ALIASES.items():
         for alias in aliases:

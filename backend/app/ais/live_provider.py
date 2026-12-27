@@ -34,13 +34,6 @@ class LiveAISProviderUnavailable(Exception):
     pass
 
 
-# AIS special/"not available" sentinel values per the ITU-R M.1371 message
-# format - a heading of 511 or SOG of 102.3 means "not available", not a
-# real measurement, and should be filtered rather than trusted.
-_HEADING_NOT_AVAILABLE = 511
-_SOG_NOT_AVAILABLE = 102.3
-
-
 class LiveAISProvider:
     source_tag = "LIVE_AIS"
 
@@ -110,11 +103,7 @@ class LiveAISProvider:
             seen.add(dedup_key)
 
             sog = self._safe_float(r.get("sog"))
-            if sog is not None and (sog < 0 or sog >= _SOG_NOT_AVAILABLE):
-                sog = None
             heading = self._safe_float(r.get("heading"))
-            if heading is not None and (heading < 0 or heading >= _HEADING_NOT_AVAILABLE):
-                heading = None
             cog = self._safe_float(r.get("cog"))
 
             out.append(AISRecord(

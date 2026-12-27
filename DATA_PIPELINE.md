@@ -76,7 +76,8 @@ default for both synthetic and real-image workflows.
 **What actually happens in this build:** no network access to marinecadastre.gov in this
 sandbox. `app/ais/adapters.py::MarineCadastreAISAdapter` is implemented against the
 **documented, published** MarineCadastre AIS CSV column layout (MMSI, BaseDateTime, LAT, LON,
-SOG, COG, Heading, VesselName, VesselType, IMO, CallSign, Status, ...) so a real bulk-download
+SOG, COG, Heading, VesselName, VesselType, IMO, CallSign, Status, ...; since 2025 `base_date_time`,
+`vessel_name` and so on) so a real bulk-download
 extract can be dropped into `backend/data/sample_ais/` and read with zero code changes — this
 was verified by constructing a MarineCadastre-shaped CSV and confirming the adapter parses it
 correctly (see `backend/tests/test_ais.py` and the live upload smoke test).

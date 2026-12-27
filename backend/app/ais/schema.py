@@ -33,6 +33,15 @@ class AISRecord:
     status: Optional[str] = None
     source: str = "UNKNOWN"
 
+    def __post_init__(self):
+        # AIS sends 102.3 kn, 360 deg and heading 511 for "not available"; kept as numbers they look like real movements.
+        if self.sog is not None and not 0 <= self.sog < 102.3:
+            self.sog = None
+        if self.cog is not None and not 0 <= self.cog < 360:
+            self.cog = None
+        if self.heading is not None and not 0 <= self.heading < 360:
+            self.heading = None
+
     def to_dict(self):
         d = asdict(self)
         d["timestamp"] = self.timestamp.isoformat()
