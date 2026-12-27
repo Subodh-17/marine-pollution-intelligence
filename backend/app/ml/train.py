@@ -478,7 +478,7 @@ def train_model(
             # Documented interaction: We multiply the existing inverse-frequency weight for class 2 (Lookalike)
             # by this additional scalar factor to penalize Lookalike errors more heavily.
             classifier_class_weights[2] *= lookalike_weight_multiplier
-        print(f"[classifier] class weights (train-split inverse-frequency" +
+        print("[classifier] class weights (train-split inverse-frequency" +
               (f" * Lookalike_x{lookalike_weight_multiplier}" if lookalike_weight_multiplier != 1.0 else "") +
               f", {CLASS_LABELS} order): {[round(w, 3) for w in classifier_class_weights.tolist()]}")
 

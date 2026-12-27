@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import os
 import pytest
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 import numpy as np
 
 from app.config import get_settings
@@ -23,12 +23,10 @@ from app.persistence import db as _db
 from app.investigation.policy import (
     evaluate_attribution_eligibility,
     STATUS_LOOKALIKE,
-    STATUS_EMPTY_MASK,
     STATUS_UNCERTAIN,
-    STATUS_PERMITTED,
 )
 from app.ais.schema import AISRecord
-from app.ais.pipeline import SlickPath, reconstruct_trajectories, VesselTrajectory
+from app.ais.pipeline import SlickPath, reconstruct_trajectories
 from app.scoring.attribution import (
     score_candidate,
 )

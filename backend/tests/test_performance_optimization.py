@@ -15,17 +15,14 @@ import math
 from datetime import datetime, timezone
 
 import numpy as np
-import pytest
 from app.config import get_settings
 from app.drift.model import run_drift, _dest_point
 from app.environment.adapters import (
     EnvironmentConditions,
-    EnvironmentDataUnavailable,
-    resolve_environment_conditions,
 )
 from app.environment.open_meteo import get_open_meteo_cache
 from app.investigation.orchestrator import run_investigation
-from app.satellite.detection import _texture_score, detect_oil_slick
+from app.satellite.detection import _texture_score
 from app.satellite.geometry_utils import regionprops
 
 

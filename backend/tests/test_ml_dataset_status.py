@@ -12,7 +12,6 @@ second, hardcoded, or sampled counting path) - and the four states
 by what's actually on disk, with dataset presence kept strictly separate
 from model-training status.
 """
-import json
 import os
 import sys
 import time

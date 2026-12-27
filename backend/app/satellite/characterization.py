@@ -97,7 +97,12 @@ def characterize_slick(
     valid_props.sort(key=lambda p: p.area, reverse=True)
     r = valid_props[0]  # primary (largest) component
 
-    lat_m_per_px, lon_m_per_px = gt.pixel_size_m()
+    # True area-weighted centroid across ALL valid components
+    weighted_row = sum(p.area * p.centroid[0] for p in valid_props) / valid_area_px
+    weighted_col = sum(p.area * p.centroid[1] for p in valid_props) / valid_area_px
+    centroid_lat, centroid_lon = gt.pixel_to_latlon(weighted_row, weighted_col)
+
+    lat_m_per_px, lon_m_per_px = gt.pixel_size_m(centroid_lat)
     total_area_km2 = valid_area_px * ((lat_m_per_px * lon_m_per_px) / 1e6)
 
     # Length, width and direction of the primary component, measured in metres north and east:
@@ -115,11 +120,6 @@ def characterize_slick(
 
     # compass direction, 0 = north, 90 = east
     orientation_deg = float((90 - np.degrees(tilt)) % 180)
-
-    # True area-weighted centroid across ALL valid components
-    weighted_row = sum(p.area * p.centroid[0] for p in valid_props) / valid_area_px
-    weighted_col = sum(p.area * p.centroid[1] for p in valid_props) / valid_area_px
-    centroid_lat, centroid_lon = gt.pixel_to_latlon(weighted_row, weighted_col)
 
     # Global bounding box spanning all valid components
     min_row = min(p.bbox[0] for p in valid_props)
