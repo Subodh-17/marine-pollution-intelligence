@@ -1029,7 +1029,7 @@ def run_investigation(
                     forward_hours=settings.drift_forward_hours,
                     allow_synthetic=(mode != "real_satellite"),
                     mode=mode,
-                    slick_radius_km=geometry.length_km / 2,
+                    slick_radius_km=max(geometry.length_km / 2, geometry.reach_km),  # length is that of the largest patch only
                 )
                 log("Hindcast completed")
                 log("Spill origin estimated")
@@ -1162,7 +1162,7 @@ def run_investigation(
         log("AIS traffic reconstructed" if ships_compared else "AIS analysis skipped (no real AIS data for this scene)")
 
         total_raw = len(raw_records)
-        if ship_file:  # it holds only the nearby part of the file
+        if ship_file:  # it holds only the ships that came near the slick
             total_raw = ship_file.total
 
         # ---- 9-10. Filter by place and time, rebuild tracks --------------------------
@@ -1209,7 +1209,7 @@ def run_investigation(
         ais_summary = {
             "total_raw_records": total_raw,
             "cleaned_records": total_raw - duplicates,
-            "within_spatial_filter": ship_file.in_place - duplicates if ship_file else len(match.in_place),
+            "within_spatial_filter": len(match.in_place) + (ship_file.near_at_other_times if ship_file else 0),
             "within_final_filter": len(match.in_window),
             "unique_vessels_in_window": len(match.trajectories),
             "search_radius_km": search_radius_km,

@@ -184,31 +184,41 @@ def check_ship_file(path: str | Path) -> None:
 
 @dataclass
 class ShipFile:
-    """The positions of the user's file that are near a slick's origin in place and time, or why there are none."""
-    records: list[AISRecord]
+    """What the ships that came near a slick's path sent in the investigated period, or why there are none."""
+    records: list[AISRecord]  # their positions far from the slick too, so that these are not taken for silence
     not_covered: str | None
     total: int
-    in_place: int
+    near_at_other_times: int  # positions near the slick but outside the period
 
 
 def read_ship_file(path: str | Path, slick: SlickPath, radius_km: float, window_hours: float) -> ShipFile:
     """Reads the file line by line and keeps only what can be compared. Never puts a ship's name in the reason."""
     start, end = slick.start - timedelta(hours=window_hours), slick.end
     records: list[AISRecord] = []
-    total = in_place = 0
+    ships: set[str] = set()
+    total = near_at_other_times = 0
     nearest_km = nearest_hours = float("inf")
     not_covered = None
+
+    def rows():
+        return _read_csv_generic(path, GenericCSVAISAdapter.source_tag, max_rows_scanned=MAX_CSV_ROWS_SCANNED)
+
     try:
-        for r in _read_csv_generic(path, GenericCSVAISAdapter.source_tag, max_rows_scanned=MAX_CSV_ROWS_SCANNED):
+        for r in rows():
             total += 1
             km = slick.distance_km(r)
             nearest_km = min(nearest_km, km)
             if not slick.is_near(r, radius_km):
                 continue
-            in_place += 1
             outside = max((start - r.timestamp).total_seconds(), (r.timestamp - end).total_seconds()) / 3600
             nearest_hours = min(nearest_hours, outside)
             if outside > 0:
+                near_at_other_times += 1
+            else:
+                ships.add(r.mmsi)
+        # Which ships came near is only known at the end of the file, so their whole tracks need a second reading.
+        for r in rows() if ships else ():
+            if r.mmsi not in ships or not start <= r.timestamp <= end:
                 continue
             records.append(r)
             if len(records) > MAX_SHIP_POSITIONS:
@@ -221,12 +231,12 @@ def read_ship_file(path: str | Path, slick: SlickPath, radius_km: float, window_
     if not_covered is None and not records:
         if not total:
             not_covered = "has no usable positions. Each needs an MMSI, a date with a time (UTC), a latitude and a longitude."
-        elif not in_place:
+        elif not near_at_other_times:
             not_covered = (f"does not cover this place: its nearest position is {nearest_km:,.0f} km from the slick's "
                            f"estimated position, and the search radius is {radius_km:.0f} km (or the slick's position range where wider).")
         else:
             not_covered = (f"does not cover this time: its nearest position is {nearest_hours:,.1f} hours outside "
                            f"{start:%Y-%m-%d %H:%M} to {end:%Y-%m-%d %H:%M} UTC, when the oil was probably released.")
     if not_covered:
-        return ShipFile([], f"Your ship file {not_covered} No ships were compared, which does not mean that no ship was there.", total, in_place)
-    return ShipFile(records, None, total, in_place)
+        return ShipFile([], f"Your ship file {not_covered} No ships were compared, which does not mean that no ship was there.", total, near_at_other_times)
+    return ShipFile(records, None, total, near_at_other_times)

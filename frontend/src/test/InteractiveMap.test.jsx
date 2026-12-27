@@ -135,3 +135,15 @@ describe('InteractiveMap at the date line', () => {
     expect(Math.min(...view)).toBeCloseTo(178.9)
   })
 })
+
+describe('InteractiveMap with a slick in several patches', () => {
+  const show = (geometry) => {
+    drawn.lines = []
+    render(<InteractiveMap investigation={{ ...investigationFixture, satellite: { ...investigationFixture.satellite, geometry: { ...investigationFixture.satellite.geometry, ...geometry } } }} />)
+    return drawn.lines[0]
+  }
+  const big = [[19, 71], [19.1, 71], [19, 71.1]], small = [[18, 71], [18.1, 71], [18, 71.1]]
+
+  it('draws all of them', () => expect(show({ polygon_latlon: big, polygons_latlon: [big, small] })).toEqual([[big], [small]]))
+  it('still draws a case saved with one outline', () => expect(show({ polygon_latlon: big, polygons_latlon: undefined })).toEqual([[big]]))
+})

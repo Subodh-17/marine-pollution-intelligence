@@ -54,7 +54,7 @@ _NON_OIL_SCENE_CLASSES = frozenset({"LOOKALIKE", "NO_OIL"})
 
 # Oil can stay on the sea for days, but nobody knows where after that. Older slicks are only used when their own case is opened.
 MAX_HAZARD_AGE = timedelta(days=7)
-MAX_ZONES = 5
+MAX_CASES = 5
 
 
 class HazardDataUnavailable(RuntimeError):
@@ -88,30 +88,36 @@ def classify_navigation_hazard(inv_dict: dict) -> tuple[str | None, str | None]:
     return HAZARD_PRECAUTIONARY, gating_status
 
 
-def _zone_from(inv_id: str, inv_dict: dict, name_prefix: str) -> SpillAvoidanceZone | None:
+def slick_outlines(geo: dict | None) -> list:
+    """The outline of every patch of a slick, largest first. Older saved cases have the largest one only."""
+    geo = geo or {}
+    return [p for p in geo.get("polygons_latlon") or [geo.get("polygon_latlon")] if p and len(p) >= 3]
+
+
+def _zones_from(inv_id: str, inv_dict: dict, name_prefix: str) -> List[SpillAvoidanceZone]:
     geo = (inv_dict.get("satellite") or {}).get("geometry")
-    if not (geo and geo.get("polygon_latlon") and len(geo["polygon_latlon"]) >= 3):
-        return None
+    outlines = slick_outlines(geo)
     basis, gating_status = classify_navigation_hazard(inv_dict)
-    if basis is None:
-        return None
+    if basis is None or not outlines:
+        return []
     name = f"{name_prefix} {inv_id[:8]}"
     if basis == HAZARD_PRECAUTIONARY:
         name += " (precautionary - oil not confirmed)"
     elif basis == HAZARD_DEMO:
         name = f"Demo slick, not real: {inv_id[:8]}"
-    return SpillAvoidanceZone(
-        id=f"inv_{inv_id}",
-        name=name,
-        polygon_latlon=geo["polygon_latlon"],
+    one = len(outlines) == 1  # the saved centre and area are those of the whole slick
+    return [SpillAvoidanceZone(
+        id=f"inv_{inv_id}" + (f"_patch{n}" if n > 1 else ""),
+        name=name if one else f"{name}, patch {n} of {len(outlines)}",
+        polygon_latlon=outline,
         buffer_nm=2.0,
-        centroid_lat=geo.get("centroid_lat"),
-        centroid_lon=geo.get("centroid_lon"),
-        area_km2=geo.get("area_km2"),
+        centroid_lat=geo.get("centroid_lat") if one else sum(p[0] for p in outline) / len(outline),
+        centroid_lon=geo.get("centroid_lon") if one else sum(p[1] for p in outline) / len(outline),
+        area_km2=geo.get("area_km2") if one else None,
         active=True,
         hazard_basis=basis,
         attribution_status=gating_status,
-    )
+    ) for n, outline in enumerate(outlines, start=1)]
 
 
 def resolve_active_spill_zones(
@@ -139,29 +145,27 @@ def resolve_active_spill_zones(
             if owner is not None and getattr(inv, "owner", "anonymous") != owner:
                 return []
             inv_dict = inv.to_dict() if hasattr(inv, "to_dict") else inv
-            zone = _zone_from(investigation_id, inv_dict, "Spill: Investigation")
-            if zone is not None:
-                zones.append(zone)
+            zones = _zones_from(investigation_id, inv_dict, "Spill: Investigation")
         return zones
 
     def add(inv_id: str, inv_dict: dict, prefix: str) -> None:
-        zone = _zone_from(inv_id, inv_dict, prefix)
-        if zone is not None and zone.hazard_basis != HAZARD_DEMO and _is_recent(inv_dict):
-            zones.append(zone)
+        found = _zones_from(inv_id, inv_dict, prefix)
+        if found and found[0].hazard_basis != HAZARD_DEMO and _is_recent(inv_dict):
+            zones.extend(found)
             seen_ids.add(inv_id)
 
     for inv_id, inv in list(_STORE.items()):
-        if len(zones) < MAX_ZONES and (owner is None or getattr(inv, "owner", "anonymous") == owner):
+        if len(seen_ids) < MAX_CASES and (owner is None or getattr(inv, "owner", "anonymous") == owner):
             add(inv_id, inv.to_dict() if hasattr(inv, "to_dict") else inv, "Active Slick: Inv")
 
-    if len(zones) < MAX_ZONES:
+    if len(seen_ids) < MAX_CASES:
         try:
             saved = _db.list_investigations(owner=owner, limit=10, strict=True)
         except Exception as e:
             raise HazardDataUnavailable("Saved slicks could not be read.") from e
         for item in saved:
             inv_id = item["id"]
-            if inv_id in seen_ids or len(zones) >= MAX_ZONES:
+            if inv_id in seen_ids or len(seen_ids) >= MAX_CASES:
                 continue
             inv_data = _db.load_investigation(inv_id)
             if inv_data is None:

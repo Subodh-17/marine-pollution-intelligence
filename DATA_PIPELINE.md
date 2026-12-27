@@ -193,7 +193,7 @@ object the dashboard renders (no separate export-time computation, no risk of th
 disagreeing with what the UI showed):
 
 - `GET /api/export/{id}/vessels.csv` — ranked candidate vessels, one row per vessel.
-- `GET /api/export/{id}/spill_polygon.geojson` — the actual measured slick boundary polygon
+- `GET /api/export/{id}/spill_polygon.geojson` — the measured boundary of every patch of the slick (a `MultiPolygon` when there is more than one)
   (409 if no slick was detected — never an empty/fabricated polygon).
 - `GET /api/export/{id}/vessel_tracks.geojson` — each ranked candidate's reconstructed AIS
   trajectory as a GeoJSON LineString.

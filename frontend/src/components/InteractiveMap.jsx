@@ -6,6 +6,7 @@ import './InteractiveMap.css'
 import { getProvenanceInfo } from '../lib/detectorProvenance'
 import { useAuthenticatedMedia } from '../lib/useAuthenticatedMedia'
 import { requestSignIn } from '../lib/auth'
+import { slickOutlines } from '../lib/navigationHazard'
 import { isLocationUnknown, LOCATION_UNKNOWN_TEXT } from '../lib/location'
 
 const RANK_COLORS = ['var(--signal-coral)', 'var(--signal-amber)', 'var(--signal-cyan)', 'var(--layer-neutral)']
@@ -224,9 +225,9 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
           />
         )}
 
-        {layers.spill && geo && geo.polygon_latlon.length > 2 && (
+        {layers.spill && slickOutlines(geo).length > 0 && (
           <Polygon
-            positions={geo.polygon_latlon}
+            positions={slickOutlines(geo).map(outline => [outline])}
             pathOptions={{ color: 'var(--signal-coral)', weight: 1.5, fillOpacity: 0.35 }}
           >
             <Popup>
