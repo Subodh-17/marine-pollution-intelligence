@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.main import app
-from app.satellite.characterization import SlickGeometry, characterize_slick
+from app.satellite.characterization import characterize_slick
 from app.satellite.synthetic import SceneGeoTransform
 from app.satellite.real_image import load_real_scene
 

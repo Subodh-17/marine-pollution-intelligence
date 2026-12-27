@@ -37,6 +37,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import math
+from typing import Any
 
 from app.drift.ensemble import Ensemble, summarize
 from app.environment.adapters import resolve_environment_conditions
@@ -206,7 +207,7 @@ def run_drift(
     forcing at each advected step position."""
     dt = step_minutes * 60
     notes = [
-        "Simplified advection model: current + 3% wind (15deg deflection), without waves or coastline. "
+        "Simplified advection model: current + 3% wind (15deg deflection), without a coastline. Wave drift is not modelled separately: Open-Meteo's current already includes waves, so part of it may be counted twice. "
         "The regions show the spread of the model when wind, currents and oil behaviour differ from the values used. "
         "They have not been checked against real drifters.",
     ]

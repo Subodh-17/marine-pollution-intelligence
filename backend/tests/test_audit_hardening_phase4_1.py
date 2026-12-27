@@ -264,3 +264,10 @@ def test_evaluator_module_runs_and_evaluates_three_tier_gates():
     assert gates["demonstration_readiness_gate"]["status"].startswith("CONDITIONALLY_READY")
     assert all(c["passed"] for c in gates["engineering_test_gate"]["criteria"])
 
+    # the written report must follow the measurements: a failed case may not print as passed
+    from app.ml.evaluate_multiscale_comparison import generate_markdown_report
+    assert "FAILED" not in generate_markdown_report({"three_tier_gates": gates})
+    benchmarks["case_04_fragmented_slicks"]["component_preservation"] = False
+    gates = evaluate_three_tier_gates(benchmarks, held_out_present=False)
+    assert "| `ENG-04` | Fragmented Component Preservation | 4 components | `4 components` | ❌ FAILED |" in generate_markdown_report({"three_tier_gates": gates})
+

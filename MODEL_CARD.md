@@ -50,7 +50,9 @@ These are clean, artificial images. On the real test set the classical method go
 ## Drift
 
 The slick's centre is moved with the surface current plus 3% of the wind, turned 15 degrees, in 30-minute steps: back 24 hours and
-forward 48 hours. There are no waves and no coastline. The turn is to the right of the wind north of the equator and to the left south of it.
+forward 48 hours. There is no coastline. Wave drift is not modelled separately, but Open-Meteo's current
+already includes waves and tides, and 3% of the wind usually covers wave drift too, so part of it may be counted twice. The 1% to 4% range
+of the wind factor below covers this. The turn is to the right of the wind north of the equator and to the left south of it.
 
 **Origin regions.** 2,000 copies of the slick are moved with inputs that differ as in this table, and the map shows the regions that
 hold 50% and 90% of them. The shown range (±km) is the distance from the main track that holds 90% of them; at the image time it is the
