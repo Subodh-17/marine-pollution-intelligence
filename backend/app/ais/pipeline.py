@@ -180,7 +180,7 @@ class VesselTrajectory:
     time_delta_hours: float  # hours outside the slick's path, 0 inside it
     closest_approach_time: datetime
     closest_approach_point: AISRecord
-    gaps_minutes: list  # list of gap durations (minutes) between consecutive pings
+    gaps_minutes: list  # minutes between consecutive pings, those sent outside the search circle included
     max_gap_minutes: float
     avg_speed_knots: float
     speed_changes: list  # list of (time, delta_knots)
@@ -264,14 +264,22 @@ def reconstruct_trajectories(
     path: SlickPath,
     detection_lat: float | None = None,
     detection_lon: float | None = None,
+    all_positions: list[AISRecord] | None = None,
 ) -> list[VesselTrajectory]:
     """Group by MMSI, sort by time, and derive the features used by behaviour analysis and scoring.
+
+    `all_positions` also holds what these ships sent away from the slick. Without it, the time a ship spent
+    outside the search circle would look like a gap in its transmissions.
 
     shortcut: only recorded positions are compared, so a file with one position per hour can miss a
     close pass; interpolate between nearby positions if such files matter."""
     by_mmsi: dict[str, list[AISRecord]] = {}
     for r in records:
         by_mmsi.setdefault(r.mmsi, []).append(r)
+    tracks: dict[str, list[AISRecord]] = {}
+    for r in all_positions or records:
+        if r.mmsi in by_mmsi:
+            tracks.setdefault(r.mmsi, []).append(r)
 
     trajectories = []
     for mmsi, pts in by_mmsi.items():
@@ -296,21 +304,25 @@ def reconstruct_trajectories(
         course_changes = []
         position_jumps = []
         speeds = [p.sog for p in pts if p.sog is not None]
-        for i in range(1, len(pts)):
-            dt_min = (pts[i].timestamp - pts[i - 1].timestamp).total_seconds() / 60.0
+        near_times = {p.timestamp for p in pts}
+        track = sorted(tracks[mmsi], key=lambda r: r.timestamp)
+        for prev, cur in zip(track, track[1:]):
+            dt_min = (cur.timestamp - prev.timestamp).total_seconds() / 60.0
             gaps.append(dt_min)
-            if pts[i].sog is not None and pts[i - 1].sog is not None:
-                d_speed = pts[i].sog - pts[i - 1].sog
+            if cur.timestamp not in near_times:
+                continue  # what a ship did far from the slick says nothing about the slick
+            if cur.sog is not None and prev.sog is not None:
+                d_speed = cur.sog - prev.sog
                 if abs(d_speed) >= 4.0:
-                    speed_changes.append((pts[i].timestamp, d_speed))
-            if pts[i].cog is not None and pts[i - 1].cog is not None:
-                d_course = _course_delta(pts[i].cog, pts[i - 1].cog)
+                    speed_changes.append((cur.timestamp, d_speed))
+            if cur.cog is not None and prev.cog is not None:
+                d_course = _course_delta(cur.cog, prev.cog)
                 if d_course >= 30.0:
-                    course_changes.append((pts[i].timestamp, d_course))
-            jump_km = haversine_km(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon)
+                    course_changes.append((cur.timestamp, d_course))
+            jump_km = haversine_km(prev.lat, prev.lon, cur.lat, cur.lon)
             implied_knots = _implied_speed_knots(jump_km, dt_min)
             if implied_knots is not None and implied_knots > MAX_REALISTIC_SPEED_KNOTS:
-                position_jumps.append((pts[i].timestamp, jump_km, implied_knots))
+                position_jumps.append((cur.timestamp, jump_km, implied_knots))
 
         vessel_name = next((p.vessel_name for p in pts if p.vessel_name), None)
         vessel_type = next((p.vessel_type for p in pts if p.vessel_type), None)
@@ -362,6 +374,7 @@ def match_ships(records: list[AISRecord], path: SlickPath, radius_km: float, win
     cleaned = clean_records(records)
     in_place = [r for r in cleaned if path.is_near(r, radius_km)]
     in_window = [r for r in in_place if start <= r.timestamp <= end]
-    trajectories = reconstruct_trajectories(in_window, path, *path.points[-1][1:3])
+    trajectories = reconstruct_trajectories(
+        in_window, path, *path.points[-1][1:3], all_positions=[r for r in cleaned if start <= r.timestamp <= end])
     excluded = _summarize_exclusions(cleaned, {t.mmsi for t in trajectories}, path, radius_km, start, end)
     return ShipMatch(len(cleaned), in_place, in_window, trajectories, excluded, start, end)

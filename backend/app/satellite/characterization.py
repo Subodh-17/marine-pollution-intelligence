@@ -10,7 +10,7 @@ scene (~100-250 km swath) and clearly documented as an approximation.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, asdict, replace
+from dataclasses import dataclass, asdict, field, replace
 
 import numpy as np
 from app.satellite import geometry_utils as gu
@@ -31,12 +31,14 @@ class SlickGeometry:
     centroid_lat: float | None
     centroid_lon: float | None
     bbox_latlon: list  # [[lat,lon], ...] 4 corners
-    polygon_latlon: list  # simplified polygon boundary [[lat,lon], ...]
+    polygon_latlon: list  # simplified boundary of the largest patch [[lat,lon], ...]
     area_px: int
     component_count: int = 1
     largest_component_area_px: int = 0
     fragmentation_index: float = 0.0
     slick_quartile: str = "Q1"
+    polygons_latlon: list = field(default_factory=list)  # the boundary of every patch, largest first
+    reach_km: float | None = None  # from the centroid to the farthest oil pixel of any patch
 
     def to_dict(self):
         return asdict(self)
@@ -45,7 +47,7 @@ class SlickGeometry:
         """Keeps only what the pixels alone can tell."""
         return replace(
             self, area_km2=None, perimeter_km=None, length_km=None, width_km=None, orientation_deg=None,
-            centroid_lat=None, centroid_lon=None, bbox_latlon=[], polygon_latlon=[],
+            centroid_lat=None, centroid_lon=None, bbox_latlon=[], polygon_latlon=[], polygons_latlon=[], reach_km=None,
         )
 
 
@@ -87,8 +89,8 @@ def characterize_slick(
     if valid_area_px < min_area_px:
         return None
 
-    # Primary (largest) component
-    r = max(valid_props, key=lambda p: p.area)
+    valid_props.sort(key=lambda p: p.area, reverse=True)
+    r = valid_props[0]  # primary (largest) component
 
     lat_m_per_px, lon_m_per_px = gt.pixel_size_m()
     total_area_km2 = valid_area_px * ((lat_m_per_px * lon_m_per_px) / 1e6)
@@ -126,14 +128,18 @@ def characterize_slick(
     ]
     bbox_latlon = [list(gt.pixel_to_latlon(rr, cc)) for rr, cc in bbox_corners_px]
 
-    # simplified polygon boundary (contour) -> lat/lon, subsampled for payload size
-    contour = gu.find_boundary_contour(labeled == r.label)
-    polygon_latlon = []
-    if contour:
+    # simplified polygon boundary (contour) of each patch -> lat/lon, subsampled for payload size
+    polygons_latlon = []
+    reach_m = 0.0
+    for p in valid_props:
+        row0, col0, row1, col1 = p.bbox
+        patch = labeled[row0:row1, col0:col1] == p.label
+        contour = gu.find_boundary_contour(patch)
         step = max(1, len(contour) // 60)
-        for pt in contour[::step]:
-            lat, lon = gt.pixel_to_latlon(pt[0], pt[1])
-            polygon_latlon.append([round(lat, 6), round(lon, 6)])
+        corners = (gt.pixel_to_latlon(row0 + row, col0 + col) for row, col in contour[::step])
+        polygons_latlon.append([[round(lat, 6), round(lon, 6)] for lat, lon in corners])
+        rows, cols = np.nonzero(patch)
+        reach_m = max(reach_m, float(np.hypot((rows + row0 - weighted_row) * lat_m_per_px, (cols + col0 - weighted_col) * lon_m_per_px).max()))
 
     # Fragmentation and slick quartile categorization
     frag_index = round(float(1.0 - (r.area / valid_area_px)), 3)
@@ -163,10 +169,12 @@ def characterize_slick(
         centroid_lat=_clean_float(centroid_lat, 0.0, 5),
         centroid_lon=_clean_float(centroid_lon, 0.0, 5),
         bbox_latlon=[[_clean_float(a, 0.0, 5), _clean_float(b, 0.0, 5)] for a, b in bbox_latlon],
-        polygon_latlon=polygon_latlon,
+        polygon_latlon=polygons_latlon[0],
         area_px=int(valid_area_px),
         component_count=len(valid_props),
         largest_component_area_px=int(r.area),
         fragmentation_index=_clean_float(frag_index, 0.0, 3),
         slick_quartile=quartile,
+        polygons_latlon=polygons_latlon,
+        reach_km=_clean_float(reach_m / 1000.0, 0.0, 3),
     )

@@ -94,6 +94,19 @@ describe('RoutePlannerTab never draws a non-oil scene as a hazard', () => {
     expect(await screen.findByText('Demo slick, not real (abcdef12)')).toBeInTheDocument()
   })
 
+  it('draws every patch of the slick, and none twice once the server has answered', async () => {
+    const slick = inv('ATTRIBUTION_PERMITTED', 'OIL')
+    const small = POLY.map(([lat, lon]) => [lat - 1, lon])
+    slick.satellite.geometry.polygons_latlon = [POLY, small]
+    const { unmount } = render(<RoutePlannerTab investigation={slick} />)
+    for (const n of [1, 2]) expect(await screen.findByText(`Active SAR Slick (abcdef12), patch ${n} of 2`)).toBeInTheDocument()
+    unmount()
+    api.getRouteSpills.mockResolvedValue([POLY, small].map((polygon_latlon, i) => ({ id: `inv_abcdef1234${i ? '_patch2' : ''}`, name: `Server patch ${i + 1}`, polygon_latlon })))
+    render(<RoutePlannerTab investigation={slick} />)
+    expect(await screen.findByText('Server patch 2')).toBeInTheDocument()
+    expect(screen.queryByText(/Active SAR Slick/)).toBeNull()
+  })
+
   it('labels a precautionary (uncertain) polygon as unconfirmed', async () => {
     render(<RoutePlannerTab investigation={inv('REVIEW_REQUIRED_UNCERTAIN', 'OIL')} />)
     expect(await screen.findByText(/precautionary, oil not confirmed/)).toBeInTheDocument()
