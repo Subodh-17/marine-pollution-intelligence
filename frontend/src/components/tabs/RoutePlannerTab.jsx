@@ -5,7 +5,7 @@ import 'leaflet/dist/leaflet.css'
 import './RoutePlannerTab.css'
 import FuelIndicationMeter from '../FuelIndicationMeter'
 import api from '../../api'
-import { navigationHazardBasis, HAZARD_DEMO, HAZARD_PRECAUTIONARY } from '../../lib/navigationHazard'
+import { navigationHazardBasis, slickOutlines, HAZARD_DEMO, HAZARD_PRECAUTIONARY } from '../../lib/navigationHazard'
 import { isLocationUnknown } from '../../lib/location'
 
 const TILE_PROVIDERS = [
@@ -147,22 +147,21 @@ export default function RoutePlannerTab({ investigation }) {
     const list = [...spillZones]
     const geo = investigation?.satellite?.geometry
     const hazardBasis = navigationHazardBasis(investigation)
-    if (hazardBasis && geo?.polygon_latlon && geo.polygon_latlon.length >= 3) {
+    if (hazardBasis) {
       const id = `inv_${investigation.id}`
       if (!list.some(sz => sz.id === id)) {
-        list.unshift({
-          id,
-          name: hazardBasis === HAZARD_DEMO
+        list.unshift(...slickOutlines(geo).map((outline, n, all) => ({
+          id: n ? `${id}_patch${n + 1}` : id,
+          name: (hazardBasis === HAZARD_DEMO
             ? `Demo slick, not real (${investigation.id.slice(0, 8)})`
-            : `Active SAR Slick (${investigation.id.slice(0, 8)})${hazardBasis === HAZARD_PRECAUTIONARY ? ' - precautionary, oil not confirmed' : ''}`,
+            : `Active SAR Slick (${investigation.id.slice(0, 8)})${hazardBasis === HAZARD_PRECAUTIONARY ? ' - precautionary, oil not confirmed' : ''}`) + (all.length > 1 ? `, patch ${n + 1} of ${all.length}` : ''),
           hazard_basis: hazardBasis,
-          polygon_latlon: geo.polygon_latlon,
+          polygon_latlon: outline,
           buffer_nm: spillBufferNm,
-          centroid_lat: geo.centroid_lat,
-          centroid_lon: geo.centroid_lon,
-          area_km2: geo.area_km2,
+          // The saved centre and area are those of the whole slick.
+          ...(all.length === 1 && { centroid_lat: geo.centroid_lat, centroid_lon: geo.centroid_lon, area_km2: geo.area_km2 }),
           active: true,
-        })
+        })))
       }
     }
     return list
@@ -385,7 +384,7 @@ export default function RoutePlannerTab({ investigation }) {
                     <Popup>
                       <strong>{sz.name}</strong><br />
                       Area: {sz.area_km2 ? `${sz.area_km2} km²` : 'SAR Detected Slick'}<br />
-                      Center: {sz.centroid_lat?.toFixed(3)}°N, {sz.centroid_lon?.toFixed(3)}°E
+                      {Number.isFinite(sz.centroid_lat) && <>Center: {sz.centroid_lat.toFixed(3)}°N, {sz.centroid_lon?.toFixed(3)}°E</>}
                     </Popup>
                   </Polygon>
 

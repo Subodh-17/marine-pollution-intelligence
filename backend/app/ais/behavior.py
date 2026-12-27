@@ -60,7 +60,7 @@ def analyze_behavior(traj: VesselTrajectory) -> list[BehaviorFlag]:
     if traj.max_gap_minutes >= AIS_GAP_ANOMALY_MINUTES:
         flags.append(BehaviorFlag(
             code="AIS_GAP",
-            description=f"AIS transmission gap of {traj.max_gap_minutes:.0f} minutes detected - reception, coverage or the transponder can cause this.",
+            description=f"AIS transmission gap of {traj.max_gap_minutes:.0f} minutes detected - reception, coverage, the transponder or data cut to a smaller area can cause this.",
             severity="high",
         ))
 

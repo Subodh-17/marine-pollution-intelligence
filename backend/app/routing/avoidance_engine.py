@@ -19,6 +19,7 @@ from app.routing.geometry import (
 from app.routing.vessel_specs import VesselProfile, get_vessel_profile
 from app.routing.land import land_crossed
 from app.routing.fuel_engine import calculate_fuel_consumption
+from app.routing.bypass import add_ways_around
 from app.routing.maritime_graph import (
     build_base_maritime_graph,
     connect_custom_point,
@@ -281,12 +282,13 @@ def plan_maritime_route(
     # Construct an avoidance graph where edges intersecting the buffered spill are removed or heavily penalized
     g_avoid = g_base.copy()
     # A slick that already surrounds the start or the destination cannot be avoided, only left or entered.
-    avoidable = [
-        poly for poly in buffered_polygons
-        if not any(point_in_polygon(p.lat, p.lon, poly) for p in (origin, destination))
-    ]
+    avoidable_slicks, avoidable = [], []
+    for slick, poly in zip(raw_polygons, buffered_polygons):
+        if not any(point_in_polygon(p.lat, p.lon, poly) for p in (origin, destination)):
+            avoidable_slicks.append(slick)
+            avoidable.append(poly)
 
-    # Penalize/remove all edges intersecting any buffered spill polygon
+    # Remove all edges intersecting any buffered spill polygon, then join their open ends around it
     edges_to_remove = []
     for u, v in g_avoid.edges():
         u_lat, u_lon = g_avoid.nodes[u]["lat"], g_avoid.nodes[u]["lon"]
@@ -299,56 +301,7 @@ def plan_maritime_route(
 
     for u, v in edges_to_remove:
         g_avoid.remove_edge(u, v)
-
-    # Add dynamic bypass waypoints around each buffered polygon perimeter
-    for sz_idx, poly in enumerate(avoidable):
-        n_poly = len(poly)
-        bypass_nodes = []
-        for v_idx, pt in enumerate(poly):
-            if v_idx == n_poly - 1 and poly[0] == poly[-1]:
-                continue
-            b_id = f"bypass_{sz_idx}_{v_idx}"
-            # Slightly offset point to guarantee outside buffer
-            g_avoid.add_node(b_id, lat=pt[0], lon=pt[1], label=f"Spill Bypass WP {v_idx+1}")
-            bypass_nodes.append((b_id, pt[0], pt[1]))
-
-        # Connect perimeter ring
-        m = len(bypass_nodes)
-        for i in range(m):
-            b1_id, lat1, lon1 = bypass_nodes[i]
-            b2_id, lat2, lon2 = bypass_nodes[(i + 1) % m]
-            if land_crossed((lat1, lon1), (lat2, lon2)):
-                continue
-            d = haversine_distance_nm(lat1, lon1, lat2, lon2)
-            g_avoid.add_edge(b1_id, b2_id, weight=d, distance_nm=d)
-
-        # Connect bypass nodes to nearest nodes in g_avoid
-        for b_id, b_lat, b_lon in bypass_nodes:
-            for node_id, data in list(g_avoid.nodes(data=True)):
-                if node_id.startswith("bypass_") or node_id in (origin_id, dest_id):
-                    continue
-                d = haversine_distance_nm(b_lat, b_lon, data["lat"], data["lon"])
-                if d < 45.0:  # Connect within 45 NM
-                    # Verify connecting segment does not cross land or penetrate buffered polygon
-                    penetrates = land_crossed((b_lat, b_lon), (data["lat"], data["lon"])) is not None
-                    for other_poly in avoidable:
-                        if segment_intersects_polygon([b_lat, b_lon], [data["lat"], data["lon"]], other_poly):
-                            penetrates = True
-                            break
-                    if not penetrates:
-                        g_avoid.add_edge(b_id, node_id, weight=d, distance_nm=d)
-
-        # Also connect origin/destination to bypass nodes if direct visibility exists
-        for ep_id, ep_coord in [(origin_id, [origin.lat, origin.lon]), (dest_id, [destination.lat, destination.lon])]:
-            for b_id, b_lat, b_lon in bypass_nodes:
-                d = haversine_distance_nm(ep_coord[0], ep_coord[1], b_lat, b_lon)
-                penetrates = land_crossed(ep_coord, (b_lat, b_lon)) is not None
-                for other_poly in avoidable:
-                    if segment_intersects_polygon(ep_coord, [b_lat, b_lon], other_poly):
-                        penetrates = True
-                        break
-                if not penetrates:
-                    g_avoid.add_edge(ep_id, b_id, weight=d, distance_nm=d)
+    add_ways_around(g_avoid, avoidable_slicks, avoidable, edges_to_remove, max(0.1, spill_buffer_nm))
 
     # Calculate shortest path on avoidance graph
     try:
