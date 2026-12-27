@@ -22,6 +22,10 @@ const CONFIRMED_OIL_STATUSES = new Set([
 const PRECAUTIONARY_STATUSES = new Set(['REVIEW_REQUIRED_UNCERTAIN', 'ABSTAINED_BELOW_MIN_AREA'])
 const NON_OIL_SCENE_CLASSES = new Set(['LOOKALIKE', 'NO_OIL'])
 
+/** The outline of every patch of a slick, largest first. Older saved cases have the largest one only. */
+export const slickOutlines = (geo) =>
+  (geo?.polygons_latlon?.length ? geo.polygons_latlon : [geo?.polygon_latlon]).filter(p => p?.length >= 3)
+
 export function navigationHazardBasis(investigation) {
   const sat = investigation?.satellite || {}
   const gatingStatus = sat.attribution_gating?.status || sat.attribution_status

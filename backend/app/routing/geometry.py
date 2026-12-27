@@ -1,11 +1,13 @@
 """
 Geodesic geometry and spatial intersection utilities for maritime navigation.
-All calculations are pure-Python without required C-extension dependencies.
+Pure Python, except for the hull around a safety buffer (SciPy).
 """
 from __future__ import annotations
 
 import math
 from typing import Sequence, Tuple, List
+
+from scipy.spatial import ConvexHull
 
 EARTH_RADIUS_KM = 6371.0
 KM_PER_NM = 1.852
@@ -182,11 +184,11 @@ def segment_intersects_polygon(
 
 
 def expand_polygon_buffer(
-    polygon: Sequence[Sequence[float]], buffer_nm: float
+    polygon: Sequence[Sequence[float]], buffer_nm: float, sides: int = 16
 ) -> List[List[float]]:
     """
     Expands a polygon outward by a safety buffer distance in Nautical Miles.
-    Generates an expanded polygon perimeter accounting for latitude spherical scaling.
+    Accounts for the shorter degrees of longitude away from the equator.
     """
     if not polygon or buffer_nm <= 0.0:
         return [[float(p[0]), float(p[1])] for p in polygon]
@@ -200,50 +202,17 @@ def expand_polygon_buffer(
         abs(coords[0][1] - coords[-1][1]) < 1e-6 and len(coords) > 3):
         coords = coords[:-1]
 
-    # Calculate centroid
-    avg_lat = sum(p[0] for p in coords) / len(coords)
-    avg_lon = sum(p[1] for p in coords) / len(coords)
-
-    # Conversion factor from NM to degrees at avg_lat
-    # 1 NM = 1/60 degree latitude
-    deg_per_nm_lat = 1.0 / 60.0
-    cos_lat = max(0.01, math.cos(math.radians(avg_lat)))
-    deg_per_nm_lon = (1.0 / 60.0) / cos_lat
-
-    buf_lat = buffer_nm * deg_per_nm_lat
-    buf_lon = buffer_nm * deg_per_nm_lon
-
-    # For each vertex, compute the outward vector from centroid or edge bisector
-    expanded: List[List[float]] = []
-    n = len(coords)
-
-    for i in range(n):
-        curr = coords[i]
-        prev_pt = coords[(i - 1) % n]
-        next_pt = coords[(i + 1) % n]
-
-        # Vector from centroid to vertex
-        d_lat = curr[0] - avg_lat
-        d_lon = curr[1] - avg_lon
-        dist = math.sqrt((d_lat / deg_per_nm_lat) ** 2 + (d_lon / deg_per_nm_lon) ** 2)
-
-        if dist < 1e-4:
-            # Degenerate point, expand radially in standard direction
-            angle = 2.0 * math.pi * i / n
-            u_lat = math.sin(angle) * buf_lat
-            u_lon = math.cos(angle) * buf_lon
-        else:
-            scale = (dist + buffer_nm) / dist
-            u_lat = d_lat * (scale - 1.0)
-            u_lon = d_lon * (scale - 1.0)
-
-        expanded.append([round(curr[0] + u_lat, 6), round(curr[1] + u_lon, 6)])
-
-    # Close polygon
-    if expanded and (expanded[0][0] != expanded[-1][0] or expanded[0][1] != expanded[-1][1]):
-        expanded.append([expanded[0][0], expanded[0][1]])
-
-    return expanded
+    # The hull of a circle around every corner: never closer to the slick than asked. The circles are drawn as
+    # many-sided shapes that lie just outside them.
+    # shortcut: a bay in the slick's outline is filled in, follow the outline if ships must pass through one.
+    angles = [2.0 * math.pi * k / sides for k in range(sides)]
+    r_deg = buffer_nm / 60.0 / math.cos(math.pi / sides)
+    around = [
+        (lat + r_deg * math.sin(a), lon + r_deg * math.cos(a) / max(0.01, math.cos(math.radians(lat))))
+        for lat, lon in coords for a in angles
+    ]
+    expanded = [[round(around[i][0], 6), round(around[i][1], 6)] for i in ConvexHull(around).vertices]
+    return expanded + [expanded[0][:]]
 
 
 def distance_point_to_segment_nm(

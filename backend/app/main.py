@@ -2705,17 +2705,20 @@ def export_vessels_csv(investigation_id: str, current_user: str = Depends(get_cu
 
 @app.get("/api/export/{investigation_id}/spill_polygon.geojson")
 def export_spill_geojson(investigation_id: str, current_user: str = Depends(get_current_user)):
-    """GeoJSON of the detected spill polygon - uses the actual measured
+    """GeoJSON of the detected spill, every patch of it - uses the actual measured
     boundary from characterize_slick(), not a fabricated shape."""
+    from app.routing.spill_provider import slick_outlines
     inv = _require(investigation_id, current_user)
     geo = inv.satellite.get("geometry")
-    if geo and not geo.get("polygon_latlon"):
+    outlines = slick_outlines(geo)
+    if geo and not outlines:
         raise HTTPException(409, "The scene's location is unknown, so the slick has no map outline to export.")
     if not geo:
         raise HTTPException(409, "No slick geometry available for this investigation - nothing was detected in this scene.")
-    coords = [[lon, lat] for lat, lon in geo["polygon_latlon"]]
-    if coords[0] != coords[-1]:
-        coords.append(coords[0])
+    rings = [[[lon, lat] for lat, lon in outline] for outline in outlines]
+    for ring in rings:
+        if ring[0] != ring[-1]:
+            ring.append(ring[0])
     return {
         "type": "FeatureCollection",
         "features": [{
@@ -2727,7 +2730,8 @@ def export_spill_geojson(investigation_id: str, current_user: str = Depends(get_
                 "centroid_lat": geo["centroid_lat"],
                 "centroid_lon": geo["centroid_lon"],
             },
-            "geometry": {"type": "Polygon", "coordinates": [coords]},
+            "geometry": {"type": "Polygon", "coordinates": rings} if len(rings) == 1 else
+                        {"type": "MultiPolygon", "coordinates": [[ring] for ring in rings]},
         }],
     }
 
@@ -2834,7 +2838,8 @@ def plan_route(req: RoutePlanRequest, current_user: str = Depends(get_current_us
         )
         if req.active_spill_ids:
             allowed_ids = set(req.active_spill_ids)
-            spill_zones = [sz for sz in resolved if sz.id in allowed_ids]
+            # Choosing a slick chooses all its patches.
+            spill_zones = [sz for sz in resolved if sz.id in allowed_ids or sz.id.split("_patch")[0] in allowed_ids]
         else:
             spill_zones = resolved
 
