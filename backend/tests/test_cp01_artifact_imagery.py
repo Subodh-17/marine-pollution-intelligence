@@ -8,7 +8,6 @@ All databases and artifact directories live strictly under pytest's tmp_path.
 """
 from __future__ import annotations
 
-import base64
 import concurrent.futures
 import json
 import os
@@ -21,7 +20,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.config import get_settings
-from app.investigation.orchestrator import _STORE, get_investigation, run_investigation
+from app.investigation.orchestrator import _STORE, run_investigation
 from app.main import app
 from app.persistence import artifacts, compact_artifacts
 from app.persistence import db as pdb

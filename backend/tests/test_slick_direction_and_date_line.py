@@ -22,6 +22,14 @@ def _measure(lat, bearing_deg, length_km=6.0, width_km=1.5):
     return characterize_slick((along / (length_km / 2)) ** 2 + (across / (width_km / 2)) ** 2 <= 1, 0.9, gt)
 
 
+def test_a_slick_low_in_a_tall_scene_is_measured_at_its_own_latitude():
+    gt = SceneGeoTransform(72.5, 0.0, -0.005, 0.005)          # 72.5 N down to 70 N
+    mask = np.zeros((500, 500), bool)
+    mask[440:460, 100:200] = True
+    lat = 72.5 - 450 * 0.005
+    assert characterize_slick(mask, 0.9, gt).area_km2 == pytest.approx(2000 * (0.005 * 111.32) ** 2 * math.cos(math.radians(lat)), rel=0.005)
+
+
 @pytest.mark.parametrize("lat", [0.0, 19.0, -60.0, 60.0])
 @pytest.mark.parametrize("bearing", [0, 30, 90, 150])
 def test_length_width_and_direction_do_not_depend_on_where_the_slick_points(lat, bearing):
@@ -42,7 +50,7 @@ def test_weather_is_looked_up_at_the_same_place_past_180(lon, looked_up):
         asked.append(lon)
         return "conditions"
 
-    with patch.object(adapters.RealWeatherOceanAdapter, "fetch", fetch), patch.object(adapters.CachedEnvironmentAdapter, "fetch", fetch), \
+    with patch.object(adapters.RealWeatherOceanAdapter, "fetch", fetch), patch.object(adapters.SyntheticEnvironmentAdapter, "fetch", fetch), \
             patch.object(adapters, "get_settings") as settings:
         settings.return_value.env_provider = "custom_live"
         assert adapters.resolve_environment_conditions(10.0, lon, datetime(2026, 1, 1)) == "conditions"

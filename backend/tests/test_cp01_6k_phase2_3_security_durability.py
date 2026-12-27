@@ -6,15 +6,12 @@ from __future__ import annotations
 
 import io
 import json
-import os
 import pathlib
-import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app import auth as auth_module
 from app.config import INSECURE_DEFAULT_AUTH_SECRET_KEY, get_settings
 from app.investigation import orchestrator
 from app.main import app

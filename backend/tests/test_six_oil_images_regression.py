@@ -18,10 +18,8 @@ Verifies:
 - End-to-end investigation pipeline preserves LIKELY_OIL verdict.
 - 3-class discrimination integrity across clean sea (6), lookalikes (6), and oil (6).
 """
-import os
 from pathlib import Path
 import pytest
-import numpy as np
 
 from app.investigation.orchestrator import run_investigation
 from app.satellite.real_image import load_real_scene
