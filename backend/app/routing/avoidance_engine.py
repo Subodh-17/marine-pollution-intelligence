@@ -190,6 +190,7 @@ def plan_maritime_route(
         expand_polygon_buffer(sz.polygon_latlon, buffer_nm=max(0.1, spill_buffer_nm))
         for sz in active_spills
     ]
+    planned_zones = [sz.model_copy(update={"buffer_latlon": poly}) for sz, poly in zip(active_spills, buffered_polygons)]
 
     # --- 1. Compute Baseline Route ---
     for end, point in (("start", origin), ("destination", destination)):
@@ -244,7 +245,7 @@ def plan_maritime_route(
             baseline_route=baseline_summary,
             spill_avoiding_route=None,
             comparison=None,
-            spill_zones=list(active_spills),
+            spill_zones=planned_zones,
             vessel=vessel_resp,
             disclaimer=SOLAS_ADVISORY_DISCLAIMER,
         )
@@ -273,7 +274,7 @@ def plan_maritime_route(
                 extra_co2_mt=0.0,
                 safety_buffer_maintained_nm=round(baseline_summary.closest_spill_distance_nm or spill_buffer_nm, 2),
             ),
-            spill_zones=list(active_spills),
+            spill_zones=planned_zones,
             vessel=vessel_resp,
             disclaimer=SOLAS_ADVISORY_DISCLAIMER,
         )
@@ -354,7 +355,7 @@ def plan_maritime_route(
         baseline_route=baseline_summary,
         spill_avoiding_route=avoid_summary,
         comparison=comparison,
-        spill_zones=list(active_spills),
+        spill_zones=planned_zones,
         vessel=vessel_resp,
         disclaimer=SOLAS_ADVISORY_DISCLAIMER,
     )

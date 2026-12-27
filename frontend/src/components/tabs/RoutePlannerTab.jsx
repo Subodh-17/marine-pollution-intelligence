@@ -304,7 +304,7 @@ export default function RoutePlannerTab({ investigation }) {
                 <span className="chip-box chip-box--spill" /> Detected Slick
               </span>
               <span className="legend-chip legend-chip--buffer">
-                <span className="chip-box chip-box--buffer" /> {spillBufferNm} NM Buffer
+                <span className="chip-box chip-box--buffer" /> {planRequest?.spill_buffer_nm ?? spillBufferNm} NM Buffer
               </span>
             </div>
 
@@ -387,21 +387,23 @@ export default function RoutePlannerTab({ investigation }) {
                       {Number.isFinite(sz.centroid_lat) && <>Center: {sz.centroid_lat.toFixed(3)}°N, {sz.centroid_lon?.toFixed(3)}°E</>}
                     </Popup>
                   </Polygon>
-
-                  {/* Buffer Ring if routePlan supplied it */}
-                  {routePlan?.spill_zones?.find(z => z.id === sz.id) && (
-                    <Polygon
-                      positions={sz.polygon_latlon}
-                      pathOptions={{
-                        color: '#ffb84d',
-                        weight: 1.5,
-                        dashArray: '6, 6',
-                        fillOpacity: 0.08,
-                        fillColor: '#ffb84d',
-                      }}
-                    />
-                  )}
                 </React.Fragment>
+              ))}
+
+              {/* Safety rings the planned route was checked against. Not clickable, so the slick's popup still opens. */}
+              {routePlan?.spill_zones?.filter(z => z.buffer_latlon).map((z, idx) => (
+                <Polygon
+                  key={`ring_${z.id || idx}`}
+                  positions={z.buffer_latlon}
+                  interactive={false}
+                  pathOptions={{
+                    color: '#ffb84d',
+                    weight: 1.5,
+                    dashArray: '6, 6',
+                    fillOpacity: 0.08,
+                    fillColor: '#ffb84d',
+                  }}
+                />
               ))}
 
               {/* Baseline Path */}

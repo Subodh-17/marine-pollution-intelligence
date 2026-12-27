@@ -225,6 +225,15 @@ describe('RoutePlannerTab Component', () => {
     })
   })
 
+  it('draws the safety ring that the server used, not the slick outline again', async () => {
+    const ring = [[18.95, 71.05], [18.95, 71.35], [19.15, 71.35], [19.15, 71.05]]
+    api.planRoute.mockResolvedValue({ ...mockPlanResponse, spill_zones: [{ ...mockSpills[0], buffer_latlon: ring }] })
+    const { container } = render(<RoutePlannerTab />)
+    const drawn = outline => container.querySelectorAll(`[data-positions="${JSON.stringify(outline)}"]`)
+    await waitFor(() => expect(drawn(ring)).toHaveLength(1))
+    expect(drawn(mockSpills[0].polygon_latlon)).toHaveLength(1)
+  })
+
   it('renders direct baseline recommended banner when baseline is clear of spills', async () => {
     const clearPlanResponse = {
       ...mockPlanResponse,
