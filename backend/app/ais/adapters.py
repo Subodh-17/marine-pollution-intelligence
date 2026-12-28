@@ -134,7 +134,7 @@ def _read_csv_generic(path: str | Path, source_tag: str, *, max_rows_scanned: in
             # into a client-facing HTTP 400 (see app/main.py) and also into
             # a background job's `job.error` (see app/persistence/jobs.py),
             # and `path` here is always the server's internal
-            # randomly-named temp file (see _save_upload_with_size_limit),
+            # randomly-named temp file (see save_upload_with_size_limit_async),
             # never the user's original filename - showing it would leak
             # internal server layout for no benefit to the caller. The
             # headers actually found ARE useful to the caller (helps them

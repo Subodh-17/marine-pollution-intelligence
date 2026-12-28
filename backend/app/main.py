@@ -13,7 +13,6 @@ import threading as _threading
 import time
 import uuid
 import hashlib
-from collections import OrderedDict, deque
 from contextlib import asynccontextmanager
 from functools import lru_cache
 
@@ -45,11 +44,22 @@ from app.request_limits import RequestSizeLimitMiddleware
 from app.persistence import jobs as jobs_module
 from app.login_throttle import (
     get_login_throttle,
-    is_https_request,
     reserve_login_attempt,
     resolve_client_ip,
 )
 import app.auth as auth_module
+from app.http_security import (
+    BoundedSlidingWindowLimiter as _BoundedSlidingWindowLimiter,
+    apply_security_headers as _apply_security_headers,
+    is_origin_allowed as _is_origin_allowed,
+    sanitize_client_text as _sanitize_client_text,
+    sanitize_error_list as _sanitize_error_list,
+)
+from app.upload_helpers import (
+    check_image_dimensions as _check_image_dimensions,
+    compute_file_sha256 as _compute_file_sha256,
+    save_upload_with_size_limit_async as _save_upload_with_size_limit_async,
+)
 
 settings = get_settings()
 configure_logging(settings.log_level)
@@ -171,56 +181,6 @@ app.add_middleware(
 # exposing any of that machinery - tracebacks, stack frames, internal file
 # paths - to the frontend. See app/logging_config.py for the JSON log
 # format actually emitted.
-
-import re as _re
-
-_HOST_PATH_RE = _re.compile(
-    r"""(?:[A-Za-z]:\\[^\s'"\]\)]+|/(?:var|home|Users|app|opt|etc|tmp|mnt|srv|root|usr)/[^\s'"\]\)]*)"""
-)
-
-
-def _sanitize_client_text(text: str | None) -> str | None:
-    if not isinstance(text, str):
-        return text
-    return _HOST_PATH_RE.sub("[redacted-path]", text)
-
-
-def _sanitize_error_list(items) -> list[str]:
-    if not isinstance(items, list):
-        return []
-    return [_sanitize_client_text(str(x)) or "" for x in items]
-
-
-def _is_origin_allowed(origin: str, live_settings) -> bool:
-    if not origin:
-        return False
-    low = origin.strip().lower()
-    if live_settings.app_env == "production" and (
-        "://localhost" in low or "://127.0.0.1" in low or "://[::1]" in low
-    ):
-        return False
-    allowed = tuple(live_settings.cors_allowed_origins)
-    return "*" in allowed or origin in allowed
-
-
-def _apply_security_headers(response: Response, live_settings, request: Request) -> None:
-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("X-Frame-Options", "DENY")
-    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    response.headers.setdefault(
-        "Permissions-Policy",
-        "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
-    )
-    response.headers.setdefault(
-        "Content-Security-Policy",
-        "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
-    )
-    if is_https_request(request, live_settings):
-        response.headers.setdefault(
-            "Strict-Transport-Security",
-            "max-age=31536000; includeSubDomains",
-        )
-
 
 @app.middleware("http")
 async def request_logging_middleware(request: Request, call_next):
@@ -927,53 +887,6 @@ def auth_login(credentials: dict, request: Request):
     return auth_module.create_access_token(username)
 
 
-class _BoundedSlidingWindowLimiter:
-    """Process-local bounded per-IP sliding-window rate limiter."""
-
-    def __init__(self, max_requests: int, window_seconds: float, max_keys: int = 4096):
-        self._max_requests = max_requests
-        self._window = window_seconds
-        self._max_keys = max_keys
-        self._lock = _threading.Lock()
-        self._hits: OrderedDict[str, deque[float]] = OrderedDict()
-
-    def check(self, key: str, label: str) -> None:
-        now = time.monotonic()
-        cutoff = now - self._window
-        with self._lock:
-            bucket = self._hits.get(key)
-            if bucket is not None:
-                while bucket and bucket[0] <= cutoff:
-                    bucket.popleft()
-                if not bucket:
-                    del self._hits[key]
-                    bucket = None
-            if bucket is not None and len(bucket) >= self._max_requests:
-                retry_after = max(1, int(self._window - (now - bucket[0]) + 0.999))
-                self._hits.move_to_end(key)
-                raise HTTPException(
-                    429,
-                    f"Rate limit exceeded for {label}; retry after {retry_after}s.",
-                    headers={"Retry-After": str(retry_after)},
-                )
-            if bucket is None:
-                # Prune expired keys first before evicting the oldest active entry.
-                if len(self._hits) >= self._max_keys:
-                    stale = [k for k, dq in self._hits.items() if not dq or dq[-1] <= cutoff]
-                    for k in stale:
-                        del self._hits[k]
-                while len(self._hits) >= self._max_keys:
-                    self._hits.popitem(last=False)
-                bucket = deque()
-                self._hits[key] = bucket
-            bucket.append(now)
-            self._hits.move_to_end(key)
-
-    def reset(self) -> None:
-        with self._lock:
-            self._hits.clear()
-
-
 _REGISTER_RATE_LIMITER = _BoundedSlidingWindowLimiter(max_requests=10, window_seconds=60.0)
 _SPILL_DETECT_RATE_LIMITER = _BoundedSlidingWindowLimiter(max_requests=15, window_seconds=60.0)
 _ROUTE_PLAN_RATE_LIMITER = _BoundedSlidingWindowLimiter(max_requests=30, window_seconds=60.0)
@@ -1298,17 +1211,6 @@ async def _run_bounded_sync_investigation(
         )
 
 
-def _compute_file_sha256(path: str) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        while True:
-            chunk = fh.read(1024 * 1024)
-            if not chunk:
-                break
-            h.update(chunk)
-    return h.hexdigest()
-
-
 @app.post("/api/spill/detect")
 async def spill_detect(
     request: Request,
@@ -1382,88 +1284,6 @@ def _get_user_ais_path(user_or_owner: str | None = None) -> str | None:
             user_data = _USER_UPLOADED_AIS.get(user_or_owner)
             return user_data.get("path") if user_data else None
         return _LAST_UPLOADED_AIS.get("path")
-
-
-def _save_upload_with_size_limit(file, suffix: str, max_bytes: int) -> tuple[str, str]:
-    """Streams an UploadFile to a safe temp file, enforcing a hard size cap
-    without ever buffering the whole file in memory first. Raises
-    HTTPException(413) and cleans up any partial temp file if the cap is
-    exceeded - this is a real Content-Length-independent enforcement (a
-    caller can't bypass it by omitting/lying about Content-Length).
-
-    `suffix` becomes the temp file's extension only (tempfile.mkstemp-style
-    random name), never derived from a user-controlled path - this, plus
-    never using the raw uploaded filename as a filesystem path anywhere,
-    is what prevents path traversal via a crafted filename.
-
-    Returns (temp_path, sha256_hex) - the hash is computed in the same
-    streaming pass (no second read of the file), so recording input-file
-    provenance (see Investigation.config_used["input_file_sha256"]) costs
-    nothing extra."""
-    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
-    written = 0
-    chunk_size = 1024 * 1024
-    hasher = hashlib.sha256()
-    try:
-        with tmp as f:
-            while True:
-                chunk = file.file.read(chunk_size)
-                if not chunk:
-                    break
-                written += len(chunk)
-                if written > max_bytes:
-                    raise HTTPException(
-                        413,
-                        f"Uploaded file exceeds the maximum allowed size of {max_bytes / (1024 * 1024):.0f} MB.",
-                    )
-                hasher.update(chunk)
-                f.write(chunk)
-    except HTTPException:
-        try:
-            os.unlink(tmp.name)
-        except OSError:
-            pass
-        raise
-    return tmp.name, hasher.hexdigest()
-
-
-async def _save_upload_with_size_limit_async(file: UploadFile, suffix: str, max_bytes: int) -> tuple[str, str]:
-    """Async streaming upload saver: reads bounded chunks without blocking the
-    asyncio event loop and writes through a single open file handle + SHA-256 hasher."""
-    tmp = await asyncio.to_thread(tempfile.NamedTemporaryFile, mode="wb", delete=False, suffix=suffix)
-    tmp_path = tmp.name
-    written = 0
-    chunk_size = 1024 * 1024
-    hasher = hashlib.sha256()
-
-    def _write_chunk(chunk_bytes: bytes) -> None:
-        hasher.update(chunk_bytes)
-        tmp.write(chunk_bytes)
-
-    try:
-        while True:
-            chunk = await file.read(chunk_size)
-            if not chunk:
-                break
-            written += len(chunk)
-            if written > max_bytes:
-                raise HTTPException(
-                    413,
-                    f"Uploaded file exceeds the maximum allowed size of {max_bytes / (1024 * 1024):.0f} MB.",
-                )
-            await asyncio.to_thread(_write_chunk, chunk)
-        await asyncio.to_thread(tmp.close)
-    except BaseException:
-        try:
-            await asyncio.to_thread(tmp.close)
-        except OSError:
-            pass
-        try:
-            await asyncio.to_thread(os.unlink, tmp_path)
-        except OSError:
-            pass
-        raise
-    return tmp_path, hasher.hexdigest()
 
 
 @app.post("/api/ais/upload")
@@ -1922,29 +1742,6 @@ async def analyze_sample_satellite(
         )
 
     return inv.to_dict()
-
-
-# Checking runs before a processing slot is taken, so it gets its own limit of one at a time.
-_IMAGE_CHECK_LOCK = _threading.Lock()
-
-
-def _check_image_dimensions(path: str, ext: str) -> None:
-    """Section 9: rejects absurdly large images before they reach the
-    detector pipeline (a decompression-bomb-style DoS vector), independent
-    of the byte-size cap already enforced by `_save_upload_with_size_limit`
-    (a small file can still decode to a huge array). Any error, including a
-    file that cannot be read, propagates so the upload is refused."""
-    from app.satellite.real_image import check_decoded_size, check_tiff
-    if ext in (".tif", ".tiff", ".geotiff"):
-        import tifffile
-        with _IMAGE_CHECK_LOCK, tifffile.TiffFile(path) as tf:
-            check_tiff(tf)
-    else:
-        from PIL import Image
-        with Image.open(path) as img:
-            width, height = img.size
-            bytes_per_sample = 2 if "16" in img.mode else 4 if img.mode in ("F", "I") else 1
-            check_decoded_size(height, width, height * width * len(img.getbands()) * bytes_per_sample)
 
 
 # =============================================================================

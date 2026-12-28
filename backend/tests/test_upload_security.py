@@ -26,7 +26,7 @@ def client():
 def test_path_traversal_filename_does_not_escape_temp_dir(tmp_path, monkeypatch):
     """A crafted filename must never be used to write outside the intended
     temp directory - the upload path is always a fresh tempfile.mkstemp-style
-    random name (see _save_upload_with_size_limit), never derived from the
+    random name (see save_upload_with_size_limit_async), never derived from the
     caller-supplied filename."""
     c = client()
     malicious_names = [

@@ -245,15 +245,17 @@ def test_bypass_distance_wraps_dateline():
 
 
 def test_save_upload_cleans_up_temp_file_on_cancelled_error(monkeypatch):
+    from app import upload_helpers
+
     created = []
-    real_ntf = app_main.tempfile.NamedTemporaryFile
+    real_ntf = upload_helpers.tempfile.NamedTemporaryFile
 
     def spy_ntf(*args, **kwargs):
         fh = real_ntf(*args, **kwargs)
         created.append(fh)
         return fh
 
-    monkeypatch.setattr(app_main.tempfile, "NamedTemporaryFile", spy_ntf)
+    monkeypatch.setattr(upload_helpers.tempfile, "NamedTemporaryFile", spy_ntf)
 
     class _CancellingUpload:
         def __init__(self):

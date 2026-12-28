@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import api from '../api'
+import { WAKE_BACKOFF_SCHEDULE_MS } from './serverStatusConstants'
 
-// Bounded exponential backoff for free-tier cold starts (~30-60s Render sleep wake window).
-// Zero infinite loops and zero keep-alive traffic after the server reports ready.
-export const WAKE_BACKOFF_SCHEDULE_MS = [2000, 4000, 6000, 8000, 10000, 12000, 15000, 15000]
 const SLOW_RESPONSE_THRESHOLD_MS = 4000
 
 function isTransientWakeError(err) {
@@ -22,7 +20,9 @@ export default function ServerStatusNotice({ recheckOn, onReady }) {
   const genRef = useRef(0)
   const wasUnavailableRef = useRef(false)
   const onReadyRef = useRef(onReady)
-  onReadyRef.current = onReady
+  useEffect(() => {
+    onReadyRef.current = onReady
+  }, [onReady])
 
   const clearTimers = useCallback(() => {
     if (timerRef.current !== null) {
