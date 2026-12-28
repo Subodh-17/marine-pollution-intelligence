@@ -227,11 +227,37 @@ def _aggregate(rows: list) -> dict:
     return summary
 
 
+# Test scenes that show the same radar picture as a training scene: coordinates overlap and the pixels there correlate above 0.5.
+SHARED_WITH_TRAINING = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_scenes_shared_with_training.json")
+
 LARGE_SLICK_FRACTION = 0.11  # of the scene; the largest quarter of the test slicks
 
 
 def _published(rows: list, provenance: dict) -> dict:
-    """The whole-app figures shown by the app (backend/data/ml_checkpoints/full_pipeline_evaluation.json)."""
+    """The whole-app figures shown by the app (backend/data/ml_checkpoints/full_pipeline_evaluation.json).
+
+    The headline leaves out the scenes shared with training; the same figures for every scene are in "all_test_scenes"."""
+    with open(SHARED_WITH_TRAINING, encoding="utf-8") as f:
+        shared = set(json.load(f))
+    result, every = _figures([r for r in rows if r["id"] not in shared], provenance), _figures(rows, provenance)
+    result["scenes_shared_with_training"] = every["num_scenes"] - result["num_scenes"]
+    result["all_test_scenes"] = {k: every[k] for k in (
+        "num_scenes", "accuracy", "accuracy_95ci", "oil_precision", "oil_recall", "false_alarm_rate", "oil_pixel_recall",
+        "large_slick_pixel_recall", "expected_calibration_error")}
+    n, refused, right = result["num_scenes"], result["scenes_not_readable"], round(result["accuracy"] * result["num_scenes"])
+    result["caveats"] = [
+        f"{result['scenes_shared_with_training']} of the {every['num_scenes']} test scenes show the same radar picture as a training "
+        f"scene and are left out. With them, {every['accuracy']:.1%} of the verdicts were right.",
+        f"The app refuses images that are more than half no-data. {refused} of the {n} scenes are, and they count as wrong here. "
+        f"Of the {n - refused} it did judge, {right} ({right / (n - refused):.1%}) were right.",
+        "These scenes were also looked at during development, so this is not independent validation.",
+        f"{1 - result['non_oil_scenes'] / n:.0%} of these scenes contain oil. Real sea images contain far less, so a larger share of oil alerts will be false.",
+        "The analysis size was chosen on the validation scenes, before these scenes were measured.",
+    ]
+    return result
+
+
+def _figures(rows: list, provenance: dict) -> dict:
     from app.evaluation.calibration import compute_ece, compute_wilson_confidence_interval as interval
 
     ok = [r for r in rows if r["status"] == "ok"]
@@ -267,12 +293,13 @@ def _published(rows: list, provenance: dict) -> dict:
                         for lo, hi in ((0.9, 2.0), (0.5, 0.9)) for b in [[x for s, x in said if lo <= s < hi]] if b]
     times = [r["timing_ms"]["ml"] for r in ok if "ml" in r["timing_ms"]]
     return {
-        "what": "Accuracy of the whole app (upload image size, preprocessing, model, detector choice) on the 450 held-out scenes, not of the model alone.",
+        "what": "Accuracy of the whole app (upload image size, preprocessing, model, detector choice) on the test scenes, not of the model alone.",
         "measured_on": time.strftime("%Y-%m-%d"),
         "code_revision": provenance["git_sha"],
         "tool": "scripts/benchmarks/zenodo_classical_vs_ml.py",
         "model_sha256": {k: provenance["checkpoint_checksums"][k] for k in ("classifier", "segmenter")},
-        "dataset": "Zenodo Sentinel-1 SAR Oil Spill Dataset, Part III test split (150 Oil, 150 No-Oil, 150 Lookalike)",
+        "dataset": "Zenodo Sentinel-1 SAR Oil Spill Dataset, Part III test split (" + ", ".join(
+            f"{sum(r['category'] == c for r in rows)} {c}" for c in CLASSES) + ")",
         "image_size": shape,
         "num_scenes": n,
         "scenes_not_readable": n - len(ok),
@@ -302,6 +329,10 @@ def _published(rows: list, provenance: dict) -> dict:
         },
         "expected_calibration_error": round(float(ece), 4),
         "ml_seconds_per_scene_median": round(statistics.median(times) / 1000, 3),
+        "classical_detector": {
+            "accuracy": round(sum(r["classical"]["label"] == r["category"] for r in ok) / n, 4),
+            "oil_precision": _ratio(sum(r["classical"]["label"] == r["category"] == "Oil" for r in ok), sum(r["classical"]["label"] == "Oil" for r in ok)),
+        },
         "score_bands": bands,
     }
 

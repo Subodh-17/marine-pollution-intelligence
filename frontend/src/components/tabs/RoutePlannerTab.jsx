@@ -600,6 +600,14 @@ export default function RoutePlannerTab({ investigation }) {
                   </div>
                 </div>
               )}
+              {routePlan.recommended_route_type === 'baseline' && routePlan.spill_avoiding_route && (
+                <div className="route-recommendation-banner route-recommendation-banner--detour">
+                  <span>⚠️</span>
+                  <div>
+                    <strong>No Detour Possible:</strong> The route does not keep the {planRequest.spill_buffer_nm} NM buffer. No detour can avoid a slick around the start or destination.
+                  </div>
+                </div>
+              )}
               {routePlan.recommended_route_type === 'baseline' && !routePlan.spill_avoiding_route && (
                 <div className="route-recommendation-banner route-recommendation-banner--neutral">
                   <span>🧭</span>

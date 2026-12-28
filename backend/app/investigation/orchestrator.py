@@ -1428,7 +1428,7 @@ def run_investigation(
                 ),
                 "ML_REAL_ZENODO_TRAINED": (
                     "ML model (PyTorch SpillUNet, trained on the real Zenodo Sentinel-1 SAR Oil Spill "
-                    "Dataset - see docs/DATASET_SETUP.md and the evaluation report for held-out "
+                    "Dataset - see docs/DATASET_SETUP.md and the evaluation report for "
                     "test-set metrics before treating this as validated for a new deployment context)"
                 ),
                 "CLASSICAL_DARK_SPOT_ML_FALLBACK": (
