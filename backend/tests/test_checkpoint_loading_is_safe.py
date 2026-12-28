@@ -6,7 +6,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 
 
 def test_every_model_file_is_opened_in_the_safe_mode():
-    files = [*(BACKEND / "app").rglob("*.py"), *BACKEND.glob("*.py")]
+    files = [*(BACKEND / "app").rglob("*.py"), *(BACKEND / "scripts" / "ml_research").rglob("*.py"), *BACKEND.glob("*.py")]
     calls = []
     unsafe = []
     for path in files:
