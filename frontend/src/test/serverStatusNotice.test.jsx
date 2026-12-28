@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import api from '../api'
-import ServerStatusNotice, { WAKE_BACKOFF_SCHEDULE_MS } from '../components/ServerStatusNotice'
+import ServerStatusNotice from '../components/ServerStatusNotice'
+import { WAKE_BACKOFF_SCHEDULE_MS } from '../components/serverStatusConstants'
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
