@@ -646,16 +646,16 @@ class MLDetectorEngine:
         return evaluation if all(loaded.get(part) == sha for part, sha in tested.items()) else None
 
     def _score_reliability(self, label: str, score: float) -> Optional[str]:
-        """How often this verdict was right on the held-out scenes at a similar score."""
+        """How often this verdict was right on the test scenes at a similar score."""
         evaluation = self._full_pipeline_evaluation()
         bands = evaluation["score_bands"].get(label, []) if evaluation else []
         for i, band in enumerate(bands):  # highest score first
             if score >= band["score_from"]:
                 scores = f"{band['score_from']:.0%} or more" if i == 0 else f"{band['score_from']:.0%} to {bands[i - 1]['score_from']:.0%}"
                 return (
-                    f"On {evaluation['num_scenes']} held-out test scenes, the app was right {band['right']} of the "
+                    f"On {evaluation['num_scenes']} test scenes outside the training data, the app was right {band['right']} of the "
                     f"{band['scenes']} times ({band['right'] / band['scenes']:.0%}) it said \"{label}\" with a score of {scores}."
-                    + (" A third of those scenes had oil; real sea images have far less, so expect more false oil alerts." if label == "Oil" else "")
+                    + (f" {1 - evaluation['non_oil_scenes'] / evaluation['num_scenes']:.0%} of those scenes had oil; real sea images have far less, so expect more false oil alerts." if label == "Oil" else "")
                 )
         return None
 
@@ -681,13 +681,13 @@ class MLDetectorEngine:
                 "of spill cause, source, or responsibility.",
                 f"Evaluated on {sidecar.get('num_train_samples', 'an')} training / "
                 f"{sidecar.get('num_val_samples', 'unknown')} validation scenes at training time - see "
-                "the evaluation report (app/ml/evaluate_real.py output) for held-out test-set metrics, "
+                "the evaluation report (app/ml/evaluate_real.py output) for test-set metrics, "
                 "which is the number that matters for trustworthiness, not training/validation metrics.",
             ]
             whole_app = self._full_pipeline_evaluation()
             if whole_app:
                 limitations += [
-                    f"On {whole_app['num_scenes']} held-out test scenes the whole app chose the right class "
+                    f"On {whole_app['num_scenes']} test scenes outside the training data the whole app chose the right class "
                     f"{whole_app['accuracy']:.1%} of the time and called {whole_app['non_oil_called_oil']} of "
                     f"{whole_app['non_oil_scenes']} scenes without oil \"Oil\".",
                     f"The outlined area was too small in {whole_app['recognised_with_area_too_small']} of the "
@@ -1191,7 +1191,7 @@ class MLDetectorEngine:
             "classifier_metrics": classifier_eval,
             "full_pipeline": self._full_pipeline_evaluation(),
             "aggregate_confusion_matrix": report.get("aggregate_confusion_matrix"),
-            "evaluation_dataset": "Real Zenodo Sentinel-1 SAR Oil Spill Dataset (held-out test split)",
+            "evaluation_dataset": "Real Zenodo Sentinel-1 SAR Oil Spill Dataset (test split; 81 of its 450 scenes share a picture with training scenes)",
             "evaluation_split": "test",
             "evaluation_date": report.get("evaluated_at"),
             "num_evaluated_samples": report.get("num_test_scenes"),
@@ -1310,7 +1310,7 @@ class MLDetectorEngine:
             notes = [
                 f"{prov_tag}: checkpoint was trained on the real Zenodo Sentinel-1 SAR Oil Spill "
                 "Dataset (see app/ml/train.py, docs/DATASET_SETUP.md). See the evaluation report "
-                "(app/ml/evaluate_real.py output) for held-out test-set metrics before relying on this."
+                "(app/ml/evaluate_real.py output) for test-set metrics before relying on this."
             ]
         else:
             notes = [
@@ -1669,7 +1669,7 @@ class MLDetectorEngine:
             warnings=(
                 [
                     "Trained on the real Zenodo Sentinel-1 SAR Oil Spill Dataset - see the evaluation "
-                    "report for held-out test-set metrics. This mask indicates probable oil-covered "
+                    "report for test-set metrics. This mask indicates probable oil-covered "
                     "area only; it is not proof of vessel responsibility or spill cause."
                 ] if real_trained else [
                     "Uncalibrated prototype confidence - not trained/validated on real Sentinel-1 SAR "

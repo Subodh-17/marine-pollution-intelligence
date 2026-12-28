@@ -378,7 +378,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                   <div className="kpi-card__sub">
                     {isClassifier
                       ? (activeHistory?.reported_test_accuracy != null || metrics?.classifier_metrics?.accuracy != null
-                        ? 'Model alone, held-out scenes'
+                        ? 'Model alone, all test scenes'
                         : 'Evaluation accuracy unavailable')
                       : (metrics?.oil_scene_macro?.iou != null ? 'Macro oil scenes' : 'Evaluation IoU unavailable')}
                   </div>
@@ -548,7 +548,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                 {metrics.full_pipeline ? (
                   <>
                     <div className="ml-metric-grid" style={{ marginBottom: '8px' }}>
-                      <div className="kpi-card"><div className="kpi-card__label">Right Verdict</div><div className="kpi-card__value">{fmtPct(metrics.full_pipeline.accuracy)}</div><div className="kpi-card__sub">of {metrics.full_pipeline.num_scenes} held-out scenes</div></div>
+                      <div className="kpi-card"><div className="kpi-card__label">Right Verdict</div><div className="kpi-card__value">{fmtPct(metrics.full_pipeline.accuracy)}</div><div className="kpi-card__sub">of {metrics.full_pipeline.num_scenes} test scenes</div></div>
                       <div className="kpi-card"><div className="kpi-card__label">Oil Precision / Recall</div><div className="kpi-card__value">{fmtPct(metrics.full_pipeline.oil_precision)}</div><div className="kpi-card__sub">recall {fmtPct(metrics.full_pipeline.oil_recall)}</div></div>
                       <div className="kpi-card"><div className="kpi-card__label">False Oil Alarms</div><div className="kpi-card__value">{fmtPct(metrics.full_pipeline.false_alarm_rate)}</div><div className="kpi-card__sub">{metrics.full_pipeline.non_oil_called_oil} of {metrics.full_pipeline.non_oil_scenes} scenes without oil</div></div>
                       <div className="kpi-card"><div className="kpi-card__label">Oil Area Found</div><div className="kpi-card__value">{fmtPct(metrics.full_pipeline.oil_pixel_recall)}</div><div className="kpi-card__sub">of all oil pixels</div></div>

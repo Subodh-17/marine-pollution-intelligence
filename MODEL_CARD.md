@@ -1,12 +1,13 @@
 # Model card
 
 What each part of the analysis does, how well it was measured, and what it cannot do. The measured figures come from
-the JSON files in [`backend/data/ml_checkpoints/`](backend/data/ml_checkpoints/); if a number is not there, it was not measured.
+the JSON files in [`backend/data/ml_checkpoints/`](backend/data/ml_checkpoints/), except the right-hand column of the table under Detection,
+which was calculated on 2026-12-28.
 
 | Part | Method | Learned from data? | What was measured |
 | :--- | :--- | :--- | :--- |
-| Scene class (oil, no oil, lookalike) | `SceneClassifierV2`, a small convolutional network | Yes | 450 held-out scenes |
-| Slick outline | `SpillUNet`, a small U-Net | Yes | 450 held-out scenes |
+| Scene class (oil, no oil, lookalike) | `SceneClassifierV2`, a small convolutional network | Yes | 450 test scenes, 81 of them not fully unseen (see below) |
+| Slick outline | `SpillUNet`, a small U-Net | Yes | The same 450 test scenes |
 | Single-band images | Classical dark-spot detection | No | Never above "needs human review" |
 | Age | Rule from shape and wind | No | Not validated |
 | Drift | 3% of wind plus surface current, with an ensemble for the origin regions | No | Not validated against real drift tracks |
@@ -17,17 +18,25 @@ the JSON files in [`backend/data/ml_checkpoints/`](backend/data/ml_checkpoints/)
 **Data.** The Zenodo Sentinel-1 SAR Oil Spill Dataset: 2,184 training and 386 validation scenes, and its Part III as the
 test set (150 oil, 150 no oil, 150 lookalike). See [the dataset licence note](docs/DATASET_LICENSE.md).
 
-**The whole app** on the 450 test scenes (`full_pipeline_evaluation.json`, 2026-12-23):
+**Some test scenes are not new to the models.** 81 of the 450 test scenes (66 oil, 5 no oil, 10 lookalike) show the same radar picture, in full or
+in part, as a training scene. The overlap is in the dataset's own split. It was found by comparing the scenes' coordinates and then their pixels
+(correlation above 0.5 where they overlap). The 32 refused scenes were not checked. The column without these 81 is the fairer estimate.
 
-| Measure | Result |
-| :--- | :--- |
-| Right class | 75.6% (95% interval 71.4% to 79.3%); 32 refused scenes count as wrong |
-| Oil precision / recall | 91.6% / 87.3% |
-| Scenes without oil called oil | 4.0% (12 of 300) |
-| Oil pixels outlined | 42.4%; only 30.3% for slicks that fill more than 11% of the image |
-| Calibration error of the score | 0.071, somewhat overconfident |
+**The whole app** on the test scenes (`full_pipeline_evaluation.json`, 2026-12-28):
 
-**Each model alone.** The classifier got 79.3% right with the ONNX files (78.4% in the PyTorch run). The outline model found
+| Measure | All 450 scenes | Without the 81 shared scenes (369) |
+| :--- | :--- | :--- |
+| Right class; the 32 refused scenes count as wrong | 75.6% (95% interval 71.4% to 79.3%) | **72.1%** (67.3% to 76.4%) |
+| Oil precision / recall | 91.6% / 87.3% | **85.7% / 85.7%** |
+| Scenes without oil called oil | 4.0% (12 of 300) | **4.2%** (12 of 285) |
+| Oil pixels outlined | 42.4% | **39.9%** |
+| Oil pixels outlined, slicks that fill more than 11% of the image | 30.3% | **30.5%** |
+| Calibration error of the score (somewhat overconfident) | 0.071 | **0.083** |
+
+Most of the shared scenes contain oil, so the right-hand column has a smaller share of oil scenes (84 of 369, against 150 of 450). That alone
+lowers its oil precision somewhat.
+
+**Each model alone**, on all test scenes including the shared ones. The classifier got 79.3% right with the ONNX files (78.4% in the PyTorch run). The outline model found
 39.5% of all oil pixels, with IoU 0.358. An older figure of 89.6% recall counted scenes without any oil as perfect; do not use it.
 
 **Limits**

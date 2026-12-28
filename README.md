@@ -128,21 +128,23 @@ The full, always current list is at `/docs` on a running server. The main addres
 - **Training data:** the [Sentinel-1 SAR Oil Spill dataset](https://doi.org/10.5281/zenodo.8346860) by Trujillo-Acatitla et al., licence CC BY 4.0. It is not included here; see [DATASET_SETUP.md](docs/DATASET_SETUP.md) and [DATASET_LICENSE.md](docs/DATASET_LICENSE.md).
 - **Input:** both channels (VV and VH) are needed for an oil verdict. If the file does not name them, the app asks for the order.
 
-**What the whole app achieved on 450 held-out scenes** (150 oil, 150 lookalike, 150 no oil):
+**What the whole app achieved on 369 test scenes** (84 oil, 140 lookalike, 145 no oil) outside the training data:
 
 | Question | Result |
 | :--- | :--- |
-| How often is the verdict right? | **75.6%** (340 of 450) |
-| When it says "Oil", how often is it oil? | **91.6%** (131 of 143) |
-| How many oil scenes does it recognise? | **87.3%** (131 of 150) |
-| How many scenes without oil does it call "Oil"? | **4.0%** (12 of 300) |
-| How much of the oil area does it outline? | **42.4%** of all oil pixels |
+| How often is the verdict right? | **72.1%** (266 of 369) |
+| When it says "Oil", how often is it oil? | **85.7%** (72 of 84) |
+| How many oil scenes does it recognise? | **85.7%** (72 of 84) |
+| How many scenes without oil does it call "Oil"? | **4.2%** (12 of 285) |
+| How much of the oil area does it outline? | **39.9%** of all oil pixels |
 
-Source: [`full_pipeline_evaluation.json`](backend/data/ml_checkpoints/full_pipeline_evaluation.json), measured on 23 December 2026. The app refuses images that are more than half empty; the 32 such scenes count as wrong.
+Source: [`full_pipeline_evaluation.json`](backend/data/ml_checkpoints/full_pipeline_evaluation.json), measured on 28 December 2026. The app refuses images that are more than half empty; the 32 such scenes count as wrong.
+
+**81 scenes are left out.** The full test set has 450 scenes, but 81 show the same radar picture as a training scene. With them, the verdict is right 75.6% of the time (340 of 450) and the app outlines 42.4% of the oil. See the [model card](MODEL_CARD.md).
 
 ### Scientific validation status
 
-**Not independently validated.** These scenes were kept out of training, but they were looked at during development and come from the same dataset. No independent dataset has been available so far; [this guide](docs/INDEPENDENT_DATASET_INTAKE.md) explains how to supply one.
+**Not independently validated.** The test scenes come from the same dataset as the training scenes, and they were looked at during development. No independent dataset has been available so far; [this guide](docs/INDEPENDENT_DATASET_INTAKE.md) explains how to supply one.
 
 The two models score higher when tested on their own (for example, 96.3% oil precision for the classifier). Those numbers are in the [model card](MODEL_CARD.md) and should not be quoted as the accuracy of the app.
 

@@ -273,3 +273,30 @@ def test_save_upload_cleans_up_temp_file_on_cancelled_error(monkeypatch):
     assert len(created) == 1
     assert created[0].closed is True
     assert not os.path.exists(created[0].name)
+
+
+def test_signed_in_users_do_not_share_one_request_limit(monkeypatch):
+    # Behind the host's proxy every visitor arrives from the same address.
+    request = type("R", (), {"client": type("C", (), {"host": "10.0.0.1"})(), "headers": {}})()
+    monkeypatch.setenv("TRUST_PROXY_HEADERS", "false")
+    keys = {}
+    for auth in ("true", "false"):
+        monkeypatch.setenv("AUTH_ENABLED", auth)
+        get_settings.cache_clear()
+        keys[auth] = [app_main._limit_key(request, user) for user in ("asha", "ravi")]
+    get_settings.cache_clear()
+    assert keys == {"true": ["user:asha", "user:ravi"], "false": ["10.0.0.1", "10.0.0.1"]}
+
+
+@pytest.mark.parametrize("start, end, slick", [
+    ((16.94, 54.0), (25.01, 55.06), (17.1, 55.0)),  # Salalah: its own coast stays beside the ship after 20 NM
+    ((23.01, 70.22), (16.94, 54.0), (17.31, 56.57)),  # Kandla to Salalah
+])
+def test_a_port_on_a_long_coast_still_gets_a_short_detour(start, end, slick):
+    lat, lon = slick
+    zone = SpillAvoidanceZone(id="1", name="1", polygon_latlon=[
+        [lat - 0.15, lon - 0.02], [lat + 0.15, lon - 0.02], [lat + 0.15, lon + 0.02], [lat - 0.15, lon + 0.02]])
+    plan = avoidance_engine.plan_maritime_route(
+        GeoPoint(lat=start[0], lon=start[1]), GeoPoint(lat=end[0], lon=end[1]), spill_buffer_nm=5.0, spill_zones=[zone])
+    assert plan.recommended_route_type == "spill_avoiding"
+    assert plan.spill_avoiding_route.distance_nm < plan.baseline_route.distance_nm + 30
