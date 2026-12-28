@@ -19,6 +19,7 @@ from app.drift import model as drift_model
 from app.environment.adapters import EnvironmentConditions
 from app.environment.open_meteo import OpenMeteoOceanAdapter, cmems_grid_node
 from app.routing import avoidance_engine, bypass
+from app.routing.land import Coast, distances_nm
 from app.routing.maritime_graph import MaritimeGraph
 from app.routing.models import GeoPoint, SpillAvoidanceZone
 
@@ -26,7 +27,7 @@ from app.routing.models import GeoPoint, SpillAvoidanceZone
 def test_bypass_distance_uses_midpoint_latitude():
     # Segment running N-S from lat 0 to lat 60 along lon 0; point at (30, 1) is ~52 nm east,
     # NOT 60 nm (which start-latitude cos(0)=1 would erroneously compute).
-    d = bypass._distance_nm(np.array([[30.0, 1.0]]), np.array([[0.0, 0.0]]), np.array([[60.0, 0.0]]))
+    d = distances_nm(np.array([[30.0, 1.0]]), np.array([[0.0, 0.0]]), np.array([[60.0, 0.0]]))
     expected = 60.0 * math.cos(math.radians(30.0))
     assert float(d[0]) == pytest.approx(expected, abs=0.5)
 
@@ -37,6 +38,7 @@ def test_bypass_coastal_port_does_not_bleed_clearance_to_distant_coast(monkeypat
     # Old code set room = min(20, 3, 50) = 3 nm for the entire A->B segment, letting it graze (2.5, 0.08).
     land_vertices = np.array([[0.0, -0.05], [2.5, 0.08]], dtype=float)
     monkeypatch.setattr(bypass, "_LAND", (land_vertices, land_vertices))
+    monkeypatch.setattr(bypass, "COAST", Coast([[tuple(v)] for v in land_vertices.tolist()]))
     monkeypatch.setattr(bypass, "land_crossed", lambda _a, _b: False)
 
     g = MaritimeGraph()
@@ -54,7 +56,7 @@ def test_bypass_coastal_port_does_not_bleed_clearance_to_distant_coast(monkeypat
         if u.startswith("__around_") or v.startswith("__around_"):
             ua, ub = g.nodes[u], g.nodes[v]
             dist = float(
-                bypass._distance_nm(
+                distances_nm(
                     np.array([[2.5, 0.08]]),
                     np.array([[ua["lat"], ua["lon"]]]),
                     np.array([[ub["lat"], ub["lon"]]]),
@@ -235,12 +237,12 @@ def test_bypass_distance_wraps_dateline():
     a = np.array([[0.0, 179.9]])
     b = np.array([[0.0, -179.9]])
     pts = np.array([[0.05, 179.95], [0.05, -179.95]])
-    dists = bypass._distance_nm(pts, a, b)
+    dists = distances_nm(pts, a, b)
     assert float(dists[0]) == pytest.approx(3.0, abs=0.05)
     assert float(dists[1]) == pytest.approx(3.0, abs=0.05)
 
     # Land vertex across ±180° from a short segment on the east side must also wrap (~6 nm, not ~21,594 nm).
-    d_across = bypass._distance_nm(np.array([[0.0, -179.95]]), np.array([[0.0, 179.9]]), np.array([[0.0, 179.95]]))
+    d_across = distances_nm(np.array([[0.0, -179.95]]), np.array([[0.0, 179.9]]), np.array([[0.0, 179.95]]))
     assert float(d_across[0]) == pytest.approx(6.0, abs=0.05)
 
 

@@ -321,47 +321,6 @@ class LoginThrottleStore:
                 )
             return max_retry
 
-    def record_failure(
-        self,
-        *,
-        client_ip: str,
-        username: str,
-        settings: Any,
-        now: float | None = None,
-    ) -> int:
-        """Record a failed login attempt directly (kept for unit callers)."""
-        ts = time.monotonic() if now is None else now
-        window_seconds, ip_limit, acct_limit, backoff_base, backoff_max, max_keys = _throttle_limits(settings)
-        ip_key, acct_key = self._keys(client_ip, username)
-        with self._lock:
-            self._prune_locked(ts, window_seconds, max_keys)
-            max_retry = 0
-            for key, limit in ((ip_key, ip_limit), (acct_key, acct_limit)):
-                if key is None:
-                    continue
-                bucket = self._buckets.get(key)
-                if bucket is None:
-                    bucket = _ThrottleBucket()
-                    self._buckets[key] = bucket
-                else:
-                    self._buckets.move_to_end(key)
-                self._trim_bucket(bucket, ts, window_seconds)
-                bucket.failures.append(ts)
-                bucket.last_seen = ts
-                max_retry = max(
-                    max_retry,
-                    self._apply_backoff_if_threshold_locked(
-                        bucket=bucket,
-                        limit=limit,
-                        ts=ts,
-                        backoff_base=backoff_base,
-                        backoff_max=backoff_max,
-                    ),
-                )
-            while len(self._buckets) > max_keys:
-                self._buckets.popitem(last=False)
-            return max_retry
-
     def release_reservation(self, reservation: LoginAttemptReservation) -> None:
         """Remove a tentatively reserved slot (e.g. when authentication errors unexpectedly)."""
         with self._lock:
@@ -433,19 +392,3 @@ def reserve_login_attempt(
             headers={"Retry-After": str(max(1, retry_after))},
         )
     return reservation
-
-
-def enforce_login_allowed(*, client_ip: str, username: str, settings: Any, now: float | None = None) -> None:
-    """Raise HTTP 429 with Retry-After when login throttling triggers."""
-    retry_after = _STORE.check_allowed(
-        client_ip=client_ip,
-        username=username,
-        settings=settings,
-        now=now,
-    )
-    if retry_after > 0:
-        raise HTTPException(
-            status_code=429,
-            detail="Too many failed login attempts. Try again later.",
-            headers={"Retry-After": str(retry_after)},
-        )

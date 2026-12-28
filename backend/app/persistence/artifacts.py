@@ -2524,11 +2524,6 @@ def _record_status(status_dict: dict) -> None:
         _LAST_RETENTION_STATUS = dict(status_dict)
 
 
-def get_last_retention_status() -> dict | None:
-    with _STATUS_LOCK:
-        return dict(_LAST_RETENTION_STATUS) if _LAST_RETENTION_STATUS is not None else None
-
-
 def prune_artifacts(
     artifacts_dir: str | None = None,
     *,

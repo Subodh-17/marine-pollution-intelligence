@@ -331,44 +331,6 @@ class DiscoveryIssue:
 
 
 
-@dataclass
-
-class DiscoveryReport:
-
-    dataset_root: str
-
-    pairs_found: int
-
-    records: list  # list[ValidatedRecord]
-
-    issues: list   # list[DiscoveryIssue]
-
-    category_counts: dict
-
-    part_counts: dict
-
-
-
-    def to_dict(self) -> dict:
-
-        return {
-
-            "dataset_root": self.dataset_root,
-
-            "pairs_found": self.pairs_found,
-
-            "category_counts": self.category_counts,
-
-            "part_counts": self.part_counts,
-
-            "issues": [asdict(i) for i in self.issues],
-
-        }
-
-
-
-
-
 def _normalize_token(name: str) -> str:
 
     return name.strip().lower().replace(" ", "_").replace("-", "_")

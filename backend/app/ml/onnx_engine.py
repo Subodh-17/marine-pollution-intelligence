@@ -534,19 +534,6 @@ class OnnxBackend:
 
     # -- inference --------------------------------------------------------
 
-    def run_classifier_with_calibration(
-        self, stacked: np.ndarray
-    ) -> tuple[np.ndarray, np.ndarray, bool, float]:
-        """(2, H, W) float32 -> (raw_probs, calibrated_probs, is_calibrated, effective_temperature)."""
-        x = stacked[np.newaxis, ...]
-        logits = self._clf_session.run(None, {self._clf_input_name: x})[0][0].astype(np.float64)
-        clf_sha256 = self.checkpoint_checksums.get("classifier", "")
-        return self.calibrator.calibrate_logits(
-            logits,
-            current_model_sha256=clf_sha256,
-            current_class_labels=self.class_labels or [],
-        )
-
     def run_classifier(self, stacked: np.ndarray) -> np.ndarray:
         """stacked: (2, H, W) float32 -> per-class probability vector (numpy).
 

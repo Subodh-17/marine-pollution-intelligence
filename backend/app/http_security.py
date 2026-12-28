@@ -1,4 +1,4 @@
-"""HTTP security, client-text sanitization, and bounded per-IP rate limiting helpers."""
+"""HTTP security, client-text sanitization, and bounded rate limiting helpers."""
 from __future__ import annotations
 
 import re
@@ -60,7 +60,7 @@ def apply_security_headers(response: Response, live_settings, request: Request) 
 
 
 class BoundedSlidingWindowLimiter:
-    """Process-local bounded per-IP sliding-window rate limiter."""
+    """Process-local bounded sliding-window rate limiter, keyed on the signed-in user or else the IP address."""
 
     def __init__(self, max_requests: int, window_seconds: float, max_keys: int = 4096):
         self._max_requests = max_requests
