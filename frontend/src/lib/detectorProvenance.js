@@ -40,7 +40,7 @@ const PROVENANCE_INFO = {
     confidenceSub: 'Model score',
     confidenceInline: '(model score)',
     confidenceCaveat:
-      `${MODEL_SCORE_CAVEAT} See the ML Training page for how accurate the whole app was on held-out test scenes.`,
+      `${MODEL_SCORE_CAVEAT} See the ML Training page for how accurate the whole app was on test scenes.`,
   },
   [DETECTOR_PROVENANCE.ML_FALLBACK]: {
     shortLabel: 'SAR Analysis (Alternate Processing)',
