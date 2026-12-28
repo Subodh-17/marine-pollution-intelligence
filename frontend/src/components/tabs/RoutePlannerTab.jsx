@@ -604,7 +604,9 @@ export default function RoutePlannerTab({ investigation }) {
                 <div className="route-recommendation-banner route-recommendation-banner--detour">
                   <span>⚠️</span>
                   <div>
-                    <strong>No Detour Possible:</strong> The route does not keep the {planRequest.spill_buffer_nm} NM buffer. No detour can avoid a slick around the start or destination.
+                    <strong>No Detour Possible:</strong> The route does not keep the {planRequest.spill_buffer_nm} NM buffer. {routePlan.slick_around_endpoint
+                      ? 'No detour can avoid a slick around the start or destination.'
+                      : 'The planner found no better route than the direct one.'}
                   </div>
                 </div>
               )}

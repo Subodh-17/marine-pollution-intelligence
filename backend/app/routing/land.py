@@ -6,9 +6,19 @@ shortcut: replace with a real coastline dataset if the planner is ever used for 
 """
 from __future__ import annotations
 
+import math
 from typing import Sequence
 
-from app.routing.geometry import segment_intersects_polygon
+import numpy as np
+from scipy.linalg import block_diag
+
+from app.routing.geometry import haversine_distance_nm, segment_intersects_polygon
+
+# The land outlines lie 10-30 km inside the real coast, so this keeps a ship at least 7 km from it.
+# shortcut: shoals, depths and small islands are not known here; use a real chart before relying on a bypass.
+OFF_LAND_NM = 20.0
+# How far along the shoreline one stretch of coast reaches: ships leaving Salalah or Kandla still have it beside them 40 NM out.
+SAME_COAST_NM = 60.0
 
 LAND: dict[str, list[tuple[float, float]]] = {
     "South Asia and the Malay Peninsula": [
@@ -53,3 +63,56 @@ LAND: dict[str, list[tuple[float, float]]] = {
 def land_crossed(a: Sequence[float], b: Sequence[float]) -> str | None:
     """Name of the first landmass the straight leg from a to b touches, or None. Points are (lat, lon)."""
     return next((name for name, outline in LAND.items() if segment_intersects_polygon(a, b, outline)), None)
+
+
+def _wrap_dlon(dlon: np.ndarray) -> np.ndarray:
+    """Wrap longitude deltas into [-180, 180) so ±180° dateline crossings stay short."""
+    return ((dlon + 180.0) % 360.0) - 180.0
+
+
+def distances_nm(points: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Distances from points to the lines a-b, on a map that is flat around each line's start."""
+    mid_lat = 0.5 * (a[..., 0] + b[..., 0])
+    scale = np.stack([np.full_like(mid_lat, 60.0), 60.0 * np.cos(np.radians(mid_lat))], axis=-1)
+    line = np.stack([b[..., 0] - a[..., 0], _wrap_dlon(b[..., 1] - a[..., 1])], axis=-1) * scale
+    to_point = np.stack([points[..., 0] - a[..., 0], _wrap_dlon(points[..., 1] - a[..., 1])], axis=-1) * scale
+    along = np.clip((line * to_point).sum(-1) / np.maximum((line ** 2).sum(-1), 1e-12), 0, 1)
+    return np.hypot(*np.moveaxis(to_point - along[..., None] * line, -1, 0))
+
+
+class Coast:
+    """Shorelines, and how close a ship may pass each of their corners."""
+
+    def __init__(self, rings: Sequence[Sequence[Sequence[float]]]) -> None:
+        self.corners = np.array([p[:2] for ring in rings for p in ring], float)
+        starts, ends, same = [], [], []
+        for ring in rings:
+            points = [tuple(p[:2]) for p in ring]
+            mile, corner_miles, pieces = 0.0, [], []
+            for a, b in zip(points, points[1:] + points[:1]):
+                length = haversine_distance_nm(*a, *b)
+                corner_miles.append(mile)
+                cuts = np.linspace(0, 1, max(1, math.ceil(length / 5)) + 1)[:, None]  # pieces of at most 5 NM
+                at = np.array(a) + cuts * (np.array(b) - np.array(a))
+                starts.append(at[:-1])
+                ends.append(at[1:])
+                pieces.append(mile + length * (cuts[:-1, 0] + cuts[1:, 0]) / 2)
+                mile += length
+            along = np.abs(np.array(corner_miles)[:, None] - np.concatenate(pieces))
+            same.append(np.minimum(along, mile - along) <= SAME_COAST_NM)  # the shoreline is a ring: take the shorter way round
+        self._a, self._b, self._same = np.concatenate(starts), np.concatenate(ends), block_diag(*same).astype(bool)
+
+    def room_nm(self, point: np.ndarray) -> np.ndarray:
+        """The distance to keep from each corner on a leg from this point: OFF_LAND_NM, or less where the point itself
+        already lies closer to that stretch of shore. An island or an opposite shore is a stretch of its own."""
+        near = distances_nm(point, self._a, self._b)
+        return np.minimum(OFF_LAND_NM, np.where(self._same, near, np.inf).min(axis=1))
+
+    def leg_is_clear(self, a: Sequence[float], b: Sequence[float], at_least: float) -> bool:
+        """True when the straight leg from a to b keeps this many NM from every shore, except one a or b already lies closer to."""
+        a, b = np.array(a, float), np.array(b, float)
+        room = np.minimum(np.minimum(self.room_nm(a), self.room_nm(b)), at_least)
+        return bool((distances_nm(self.corners, a[None], b[None]) >= room - 0.1).all())
+
+
+COAST = Coast(list(LAND.values()))

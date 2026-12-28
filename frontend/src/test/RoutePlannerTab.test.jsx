@@ -295,8 +295,15 @@ describe('RoutePlannerTab Component', () => {
     expect(screen.getByText(/does not keep the 2.5 NM buffer/)).toBeInTheDocument()
   })
 
+  it('does not blame the start or destination when no slick lies around them', async () => {
+    api.planRoute.mockResolvedValue({ ...plan({}, { intersects_spill: true, closest_spill_distance_nm: 0 }), slick_around_endpoint: false })
+    render(<RoutePlannerTab />)
+    expect(await screen.findByText(/found no better route than the direct one/)).toBeInTheDocument()
+    expect(screen.queryByText(/around the start or destination/)).toBeNull()
+  })
+
   it('says no detour is possible when the slick lies around the start or destination', async () => {
-    api.planRoute.mockResolvedValue(plan({}, { intersects_spill: true, closest_spill_distance_nm: 0 }))
+    api.planRoute.mockResolvedValue({ ...plan({}, { intersects_spill: true, closest_spill_distance_nm: 0 }), slick_around_endpoint: true })
     render(<RoutePlannerTab />)
     expect(await screen.findByText('No Detour Possible:')).toBeInTheDocument()
   })
