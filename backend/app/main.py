@@ -807,7 +807,7 @@ def command_center(current_user: str = Depends(get_current_user)):
                     "classifier_metrics": honest_metrics.get("classifier_metrics") or rep.get("classifier_metrics"),
                     "full_pipeline": honest_metrics["full_pipeline"],
                     "slick_size_quartiles": rep.get("slick_size_quartiles"),
-                    "benchmark_source": "held_out_450_scene_test_split",
+                    "benchmark_source": "zenodo_part3_test_split",
                 }
             except Exception:
                 pass
@@ -977,6 +977,12 @@ class _BoundedSlidingWindowLimiter:
 _REGISTER_RATE_LIMITER = _BoundedSlidingWindowLimiter(max_requests=10, window_seconds=60.0)
 _SPILL_DETECT_RATE_LIMITER = _BoundedSlidingWindowLimiter(max_requests=15, window_seconds=60.0)
 _ROUTE_PLAN_RATE_LIMITER = _BoundedSlidingWindowLimiter(max_requests=30, window_seconds=60.0)
+
+
+def _limit_key(request: Request, user: str) -> str:
+    """The signed-in user, else the address: behind the host's proxy every visitor can have the same address."""
+    settings = get_settings()
+    return f"user:{user}" if settings.auth_enabled else resolve_client_ip(request, settings)
 
 
 def reset_public_rate_limiters() -> None:
@@ -1316,7 +1322,7 @@ async def spill_detect(
     hindcast -> AIS analysis -> attribution scoring under bounded concurrency and
     configured `PROCESSING_TIMEOUT_SECONDS`. Returns the complete investigation
     object (powers the 'Run Demo Investigation' workflow)."""
-    _SPILL_DETECT_RATE_LIMITER.check(resolve_client_ip(request, get_settings()), "spill detection")
+    _SPILL_DETECT_RATE_LIMITER.check(_limit_key(request, current_user), "spill detection")
     ais_path = _get_user_ais_path(current_user) if mode == "custom_ais" else None
     if mode == "custom_ais" and not ais_path:
         raise HTTPException(400, "mode=custom_ais requires an AIS CSV to be uploaded first via POST /api/ais/upload.")
@@ -2136,7 +2142,7 @@ def get_ml_status():
                 "The active segmenter checkpoint was trained on the real Zenodo Sentinel-1 SAR Oil "
                 "Spill Dataset (see docs/DATASET_SETUP.md) and has been explicitly promoted for "
                 "inference (see app/ml/promote.py). See model_info.limitations and the evaluation "
-                "report for held-out test-set metrics before relying on this for a new deployment."
+                "report for test-set metrics before relying on this for a new deployment."
             ) if is_real else (
                 "Checkpoints load and real inference genuinely executes, but they were "
                 "not trained on real Sentinel-1 SAR data and do not reliably detect oil spills. "
@@ -2890,7 +2896,7 @@ def plan_route(req: RoutePlanRequest, request: Request, current_user: str = Depe
     - Generates optimal avoidance detour around slick polygons if hazard detected.
     - Calculates hydrodynamic propulsion power, SFOC fuel consumption, bunker costs, and CO2.
     """
-    _ROUTE_PLAN_RATE_LIMITER.check(resolve_client_ip(request, get_settings()), "route planning")
+    _ROUTE_PLAN_RATE_LIMITER.check(_limit_key(request, current_user), "route planning")
     owner_filter = current_user if get_settings().auth_enabled else None
     spill_zones = []
     if req.custom_spill_polygons:

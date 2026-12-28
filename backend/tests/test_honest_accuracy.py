@@ -57,10 +57,10 @@ def test_damaged_results_file_does_not_stop_detection(tmp_path, content):
 
 
 @pytest.mark.parametrize("label, score, expected", [
-    ("Oil", 0.95, "111 of the 114 times"),
-    ("Lookalike", 0.95, "36 of the 39 times"),
-    ("Lookalike", 0.70, "49 of the 67 times"),
-    ("No-Oil", 0.90, "89 of the 106 times"),
+    ("Oil", 0.95, "58 of the 61 times"),
+    ("Lookalike", 0.95, "33 of the 36 times"),
+    ("Lookalike", 0.70, "42 of the 55 times"),
+    ("No-Oil", 0.90, "84 of the 101 times"),
 ])
 def test_score_comes_with_how_often_it_was_right(label, score, expected):
     reliability = _detect(_probabilities(label, score)).scene_classification["score_reliability"]
@@ -89,8 +89,10 @@ def test_detector_calls_it_a_model_score():
 
 def test_model_limitations_state_whole_app_accuracy_and_small_areas(evaluation):
     text = " ".join(get_ml_engine().get_model_info()["limitations"])
-    assert "75.6%" in text and "12 of 300" in text
-    assert "92 of the 131" in text
+    assert "72.1%" in text and "12 of 285" in text
+    assert "53 of the 72" in text
+    assert "81 of the 450 test scenes show the same radar picture as a training scene" in text
+    assert "held-out" not in text
 
 
 def test_report_uses_the_same_words_and_warns_about_area(tmp_path):
@@ -109,7 +111,7 @@ def test_report_uses_the_same_words_and_warns_about_area(tmp_path):
     report = generate_markdown_report(inv)
     assert "model score" in report
     assert "softmax" not in report
-    assert "111 of the 114 times" in report
+    assert "58 of the 61 times" in report
     assert "usually smaller than the real slick" in report
-    assert "75.6%" in report
+    assert "72.1%" in report
     assert "confidence_wording,model score" in generate_csv_report(inv)

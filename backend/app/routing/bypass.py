@@ -15,6 +15,7 @@ from app.routing.maritime_graph import MaritimeGraph
 # The land outlines lie 10-30 km inside the real coast, so this keeps a ship at least 7 km from it.
 # shortcut: shoals, depths and small islands are not known here; use a real chart before relying on a bypass.
 OFF_LAND_NM = 20.0
+PORT_COAST_NM = 60.0  # a port's own coast: ships leaving Salalah or Kandla still have it beside them 40 NM out
 # Where a buffer covers a turning point, a ship stays on its lane until this far from the buffer. Joining the far
 # ends of the lanes instead would cut across open sea.
 LEAVE_LANE_NM = 10.0
@@ -165,14 +166,14 @@ def add_ways_around(graph: MaritimeGraph, slicks: Sequence[Sequence[Sequence[flo
             if pm.any():
                 lp = land_pts[pm]
                 dists = _distance_nm(lp, a[None, None], pts[:, None])
-                # Only relax coastal clearance for land vertices near a low-clearance endpoint itself,
+                # Only relax coastal clearance for a low-clearance endpoint's own coast,
                 # never letting a coastal port lower clearance against distant unrelated coasts.
                 da = np.hypot((lp[:, 0] - a[0]) * 60.0,
                               _wrap_dlon(lp[:, 1] - a[1]) * 60.0 * np.cos(np.radians(0.5 * (lp[:, 0] + a[0]))))
                 db = np.hypot((lp[None, :, 0] - pts[:, None, 0]) * 60.0,
                               _wrap_dlon(lp[None, :, 1] - pts[:, None, 1]) * 60.0 * np.cos(np.radians(0.5 * (lp[None, :, 0] + pts[:, None, 0]))))
-                req_a = np.where(da <= OFF_LAND_NM, min(OFF_LAND_NM, float(off_land[i])), OFF_LAND_NM)
-                req_b = np.where(db <= OFF_LAND_NM, np.minimum(OFF_LAND_NM, off_land[batch])[:, None], OFF_LAND_NM)
+                req_a = np.where(da <= PORT_COAST_NM, min(OFF_LAND_NM, float(off_land[i])), OFF_LAND_NM)
+                req_b = np.where(db <= PORT_COAST_NM, np.minimum(OFF_LAND_NM, off_land[batch])[:, None], OFF_LAND_NM)
                 room = np.minimum(req_a[None, :], req_b)
                 batch = batch[(dists >= room - 0.1).all(axis=1)]
             for j in batch:
