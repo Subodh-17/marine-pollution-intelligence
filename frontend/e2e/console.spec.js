@@ -159,6 +159,30 @@ test.describe('Marine Pollution Intelligence E2E Suite', () => {
     expect(errors).toEqual([])
   })
 
+  test('plans a detour around the slick, and says so when none is possible', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await signInFresh(page)
+    await page.getByRole('button', { name: /RUN ANALYSIS/i }).first().click()
+    await expect(page.getByRole('heading', { name: 'Slick Characterization & Geometry' })).toBeVisible({ timeout: 40_000 })
+    await page.locator('nav.sidebar').getByRole('button', { name: 'Route Planner', exact: true }).click()
+
+    const banner = page.locator('.route-recommendation-banner')
+    const plan = async (origin, destination) => {
+      await page.getByLabel('Origin Port / Waypoint').selectOption({ label: origin })
+      await page.getByLabel('Destination Port / Waypoint').selectOption({ label: destination })
+      const answer = page.waitForResponse(r => /route/.test(r.url()) && r.request().method() === 'POST' && r.ok())
+      await page.getByRole('button', { name: /CALCULATE VOYAGE/ }).click()
+      await answer
+    }
+    await plan('Mumbai Port / Anchorage (India)', 'Jebel Ali / Dubai Port (UAE)')
+    await expect(banner).toContainText(/The detour stays [\d.]+ NM from the nearest slick/)
+    await plan('Mumbai Port / Anchorage (India)', 'Offshore SAR Slick Site (Arabian Sea (EEZ))')
+    await expect(banner).toContainText('No detour can avoid a slick around the start or destination.')
+
+    const panel = await page.locator('.map-panel').boundingBox()
+    expect(panel.x + panel.width, 'map panel is cut off on a phone').toBeLessThanOrEqual(390)
+  })
+
   test('triggers Wikimedia fallback tile provider when primary tiles fail and matches vercel CSP', async ({ page }) => {
     const requestedUrls = []
     await page.route('https://*.tile.openstreetmap.org/**', (route) => {

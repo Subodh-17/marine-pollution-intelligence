@@ -99,3 +99,77 @@ def test_leave_lane_handles_zero_length_segment():
 
     poly = [(18.4, 72.4), (18.6, 72.4), (18.6, 72.6), (18.4, 72.6)]
     assert _leave_lane((18.5, 72.5), (18.5, 72.5), _edges([poly])) == (18.5, 72.5)
+
+
+# --- How close to a shore a leg may pass. One stretch of coast is the ship's own only where the ship already lies beside it. ---
+
+def _coast(*rings):
+    from app.routing.land import Coast
+
+    return Coast(rings)
+
+
+WEST_COAST = [(-3.0, -2.0), (-3.0, 0.0), (0.0, 0.0), (3.0, 0.0), (3.0, -2.0)]  # its shore runs north to south along longitude 0
+ISLAND = [(0.4, 0.2), (0.4, 0.25), (0.45, 0.25), (0.45, 0.2)]
+
+
+def test_leaving_and_reaching_a_port_may_follow_the_ports_own_coast():
+    coast, port, along, sea = _coast(WEST_COAST), (0.0, 0.05), (0.6, 0.05), (0.0, 1.0)
+    for a, b in ((port, along), (along, port), (port, sea), (sea, port)):  # departure and approach
+        assert coast.leg_is_clear(a, b, at_least=20.0)
+
+
+def test_an_opposite_coast_near_a_port_is_not_its_own():
+    cape = [(1.0, 0.7), (1.0, 0.35), (1.1, 0.35), (1.1, 0.7)]  # 18 NM across the water from the port's own coast
+    coast, port, beyond = _coast(WEST_COAST, cape), (0.0, 0.05), (2.5, 0.05)
+    assert coast.leg_is_clear(port, beyond, at_least=15.0)
+    assert not coast.leg_is_clear(port, beyond, at_least=20.0)  # the old rule let this pass for 60 NM around the port
+
+
+def test_an_island_near_a_port_is_not_the_ports_coast():
+    coast, port = _coast(WEST_COAST, ISLAND), (0.0, 0.05)
+    assert coast.leg_is_clear(port, (0.8, 0.02), at_least=5.0)
+    assert not coast.leg_is_clear(port, (0.8, 0.3), at_least=5.0)  # passes the island within 5 NM
+
+
+def test_two_ports_on_one_coast_and_a_far_headland_of_it():
+    headland = [(-3.0, -2.0), (-3.0, 0.0), (1.9, 0.0), (2.0, 0.3), (2.1, 0.0), (3.0, 0.0), (3.0, -2.0)]
+    coast = _coast(headland)
+    assert coast.leg_is_clear((0.0, 0.05), (0.3, 0.05), at_least=20.0)  # neighbouring ports
+    assert not coast.leg_is_clear((0.0, 0.05), (4.0, 0.6), at_least=20.0)  # same landmass, but 120 NM along the shore
+
+
+def test_a_narrow_channel_is_open_to_a_ship_in_it_and_not_a_way_past():
+    shore = [(lat, 0.0) for lat in (-0.3, 0.0, 0.3)]
+    coast = _coast(shore + [(0.0, -1.0)], [(lat, 0.2) for lat, _ in shore] + [(0.0, 1.2)])  # 12 NM wide, 36 NM long
+    assert coast.leg_is_clear((-0.2, 0.1), (0.2, 0.1), at_least=20.0)
+    assert not coast.leg_is_clear((-1.0, 0.1), (1.0, 0.1), at_least=20.0)
+
+
+@pytest.mark.parametrize("off, clear", [(0.32, False), (0.34, True)])  # 19 and 20.4 NM from an island beside the lane
+def test_the_distance_kept_from_a_shore_that_is_not_ones_own(off, clear):
+    coast = _coast([(0.0, 0.0), (0.0, -0.05), (0.05, -0.05), (0.05, 0.0)])
+    assert coast.leg_is_clear((-1.0, off), (1.0, off), at_least=20.0) is clear
+
+
+@pytest.mark.parametrize("port, inner_corner", [((25.01, 55.06), (26.15, 56.3)), ((1.26, 103.82), (1.5, 103.5))])  # Dubai and Singapore
+def test_the_usual_lane_does_not_cut_the_tip_of_a_peninsula_beside_a_port(port, inner_corner):
+    route = _plan(start=MUMBAI, end=GeoPoint(lat=port[0], lon=port[1])).baseline_route
+    assert min(distance_point_to_segment_nm(*inner_corner, *a, *b) for a, b in _legs(route)) > 10
+
+
+def test_an_area_to_avoid_right_beside_a_port():
+    area = _band(18.94, 72.62, 0, 0.05)  # its edge is 10 NM west of Mumbai, across the way out
+    plan = _plan(area, buffer=5.0)
+    assert plan.spill_avoiding_route is None or plan.spill_avoiding_route.closest_spill_distance_nm >= 5.0
+    assert not plan.slick_around_endpoint
+    covered = _plan(area, buffer=12.0)
+    assert covered.slick_around_endpoint and covered.recommended_route_type == "baseline"
+
+
+@pytest.mark.parametrize("lat, lon", [(None, 72.8), (91.0, 72.8), (18.9, 181.0), (float("nan"), 72.8), (float("inf"), 72.8)])
+def test_missing_or_impossible_coordinates_are_refused(lat, lon):
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        GeoPoint(lat=lat, lon=lon)

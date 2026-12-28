@@ -362,6 +362,7 @@ def plan_maritime_route(
         spill_avoiding_route=avoid_summary,
         comparison=comparison,
         spill_zones=planned_zones,
+        slick_around_endpoint=len(avoidable) < len(buffered_polygons),
         vessel=vessel_resp,
         disclaimer=SOLAS_ADVISORY_DISCLAIMER,
     )
