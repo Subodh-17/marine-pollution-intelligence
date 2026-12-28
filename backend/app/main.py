@@ -44,7 +44,6 @@ from app.request_limits import RequestSizeLimitMiddleware
 from app.persistence import jobs as jobs_module
 from app.login_throttle import (
     get_login_throttle,
-    is_https_request,
     reserve_login_attempt,
     resolve_client_ip,
 )
@@ -59,7 +58,6 @@ from app.http_security import (
 from app.upload_helpers import (
     check_image_dimensions as _check_image_dimensions,
     compute_file_sha256 as _compute_file_sha256,
-    save_upload_with_size_limit as _save_upload_with_size_limit,
     save_upload_with_size_limit_async as _save_upload_with_size_limit_async,
 )
 
