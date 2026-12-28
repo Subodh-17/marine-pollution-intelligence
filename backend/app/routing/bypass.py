@@ -59,7 +59,7 @@ def _leave_lane(a: tuple[float, float], b: tuple[float, float], edges: tuple[np.
 
 
 def _wrap_dlon(dlon: np.ndarray) -> np.ndarray:
-    """Wrap longitude deltas into [-180, 180) so ?180? dateline crossings stay short."""
+    """Wrap longitude deltas into [-180, 180) so ±180° dateline crossings stay short."""
     return ((dlon + 180.0) % 360.0) - 180.0
 
 
