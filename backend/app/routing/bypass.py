@@ -47,11 +47,14 @@ def _hits(a: np.ndarray, ends: np.ndarray, edges: tuple[np.ndarray, np.ndarray])
 
 def _leave_lane(a: tuple[float, float], b: tuple[float, float], edges: tuple[np.ndarray, np.ndarray]) -> tuple[float, float]:
     """The point on the lane from a to b where a ship from a turns off, before it touches any of the edges."""
+    dist = haversine_distance_nm(*a, *b)
+    if dist <= 1e-6:
+        return a
     a_, b_, (c, d) = np.array(a), np.array(b), edges
     from_a, from_b = _side(c, d, a_), _side(c, d, b_)
     hit = (_side(a_, b_, c) * _side(a_, b_, d) <= 0) & (from_a * from_b <= 0) & (from_a != from_b)
     touch = (from_a[hit] / (from_a[hit] - from_b[hit])).min(initial=1.0)
-    share = max(0.0, touch - LEAVE_LANE_NM / haversine_distance_nm(*a, *b))
+    share = max(0.0, touch - LEAVE_LANE_NM / dist)
     return a[0] + share * (b[0] - a[0]), a[1] + share * (b[1] - a[1])
 
 
@@ -106,6 +109,12 @@ def add_ways_around(graph: MaritimeGraph, slicks: Sequence[Sequence[Sequence[flo
     beside = np.array([(at[n], at[n]) for n in names] + beside, float)[usable]
     points, off_land = points[usable], off_land[usable]
 
+    # Precompute segment bounding boxes so each candidate batch only tests overlapping edges and nearby land vertices.
+    z_min = np.minimum(zone_edges[0], zone_edges[1])
+    z_max = np.maximum(zone_edges[0], zone_edges[1])
+    l_min = np.minimum(_LAND[0], _LAND[1])
+    l_max = np.maximum(_LAND[0], _LAND[1])
+    land_pts = _LAND[0]
     row, col, length = [], [], []
     for i, a in enumerate(points[:-1]):
         later = np.arange(i + 1, len(points))
@@ -113,13 +122,40 @@ def add_ways_around(graph: MaritimeGraph, slicks: Sequence[Sequence[Sequence[flo
             b, near_a, near_b = points[later], beside[i], beside[later]
             grazes = _side(a, b, near_a[0]) * _side(a, b, near_a[1]) >= 0
             later = later[grazes & (_side(a, b, near_b[:, 0]) * _side(a, b, near_b[:, 1]) >= 0)]
-        later = later[~_hits(a, points[later], zone_edges)]
-        later = later[~_hits(a, points[later], _LAND)]
-        # Never closer to the coast than allowed, or than the lane point where the leg starts or ends.
-        room = np.minimum(OFF_LAND_NM, np.minimum(off_land[i], off_land[later]))
-        later = later[_distance_nm(_LAND[0], a[None, None], points[later][:, None]).min(axis=1) >= room - 0.1]
-        for j in later:
-            row.append(i), col.append(j), length.append(haversine_distance_nm(*a, *points[j]))
+        for start in range(0, len(later), 64):
+            batch = later[start:start + 64]
+            pts = points[batch]
+            b_min = np.minimum(a, pts.min(axis=0))
+            b_max = np.maximum(a, pts.max(axis=0))
+            zm = (z_max[:, 0] >= b_min[0]) & (z_min[:, 0] <= b_max[0]) & (z_max[:, 1] >= b_min[1]) & (z_min[:, 1] <= b_max[1])
+            if zm.any():
+                batch = batch[~_hits(a, pts, (zone_edges[0][zm], zone_edges[1][zm]))]
+                if len(batch) == 0:
+                    continue
+                pts = points[batch]
+                b_min = np.minimum(a, pts.min(axis=0))
+                b_max = np.maximum(a, pts.max(axis=0))
+            lm = (l_max[:, 0] >= b_min[0]) & (l_min[:, 0] <= b_max[0]) & (l_max[:, 1] >= b_min[1]) & (l_min[:, 1] <= b_max[1])
+            if lm.any():
+                batch = batch[~_hits(a, pts, (_LAND[0][lm], _LAND[1][lm]))]
+                if len(batch) == 0:
+                    continue
+                pts = points[batch]
+                b_min = np.minimum(a, pts.min(axis=0))
+                b_max = np.maximum(a, pts.max(axis=0))
+            # Never closer to the coast than allowed, or than the lane point where the leg starts or ends.
+            lat_pad = (OFF_LAND_NM + 1.0) / 60.0
+            cos_lat = max(0.05, float(np.cos(np.radians(max(abs(b_min[0]), abs(b_max[0]))))))
+            lon_pad = lat_pad / cos_lat
+            pm = (
+                (land_pts[:, 0] >= b_min[0] - lat_pad) & (land_pts[:, 0] <= b_max[0] + lat_pad)
+                & (land_pts[:, 1] >= b_min[1] - lon_pad) & (land_pts[:, 1] <= b_max[1] + lon_pad)
+            )
+            if pm.any():
+                room = np.minimum(OFF_LAND_NM, np.minimum(off_land[i], off_land[batch]))
+                batch = batch[_distance_nm(land_pts[pm], a[None, None], pts[:, None]).min(axis=1) >= room - 0.1]
+            for j in batch:
+                row.append(i), col.append(j), length.append(haversine_distance_nm(*a, *points[j]))
 
     first = {n: i for i, n in enumerate(names)}
     size = len(points)
