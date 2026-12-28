@@ -128,7 +128,7 @@ The full, always current list is at `/docs` on a running server. The main addres
 - **Training data:** the [Sentinel-1 SAR Oil Spill dataset](https://doi.org/10.5281/zenodo.8346860) by Trujillo-Acatitla et al., licence CC BY 4.0. It is not included here; see [DATASET_SETUP.md](docs/DATASET_SETUP.md) and [DATASET_LICENSE.md](docs/DATASET_LICENSE.md).
 - **Input:** both channels (VV and VH) are needed for an oil verdict. If the file does not name them, the app asks for the order.
 
-**What the whole app achieved on 369 test scenes** (84 oil, 140 lookalike, 145 no oil) outside the training data:
+**What the whole app achieved on 369 test scenes** (84 oil, 140 lookalike, 145 no oil). The 81 test scenes found to overlap the training data are left out. The 32 scenes the app refused to judge count as wrong and were not checked for overlap:
 
 | Question | Result |
 | :--- | :--- |
