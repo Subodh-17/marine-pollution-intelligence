@@ -22,7 +22,7 @@ test set (150 oil, 150 no oil, 150 lookalike). See [the dataset licence note](do
 in part, as a training scene. The overlap is in the dataset's own split. It was found by comparing the scenes' coordinates and then their pixels
 (correlation above 0.5 where they overlap). The 32 refused scenes were not checked. The column without these 81 is the fairer estimate.
 
-**The whole app** on the test scenes (all 450: `full_pipeline_evaluation.json`, 2026-12-23):
+**The whole app** on the test scenes (`full_pipeline_evaluation.json`, 2026-12-28):
 
 | Measure | All 450 scenes | Without the 81 shared scenes (369) |
 | :--- | :--- | :--- |
