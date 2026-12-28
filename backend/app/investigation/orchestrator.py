@@ -19,7 +19,6 @@ import hashlib
 import json
 import math
 import os
-import re
 import time
 import uuid
 from contextlib import contextmanager
@@ -49,6 +48,7 @@ from app.demo.scenario import build_demo_ais_fleet
 from app.scoring.attribution import rank_candidates, DEFAULT_WEIGHTS, SEARCH_RADIUS_KM_DEFAULT, TIME_WINDOW_HOURS_DEFAULT
 from datetime import timedelta
 from app.config import get_settings
+from app.http_security import sanitize_client_text as _sanitize_fallback_reason
 from app.logging_config import get_logger, StageTimer
 from app.persistence import db as _db
 from app.persistence import artifacts as _artifacts
@@ -423,17 +423,6 @@ def _drift_result_to_dict(dr) -> dict:
         "notes": dr.notes,
         "ensemble": dr.ensemble,
     }
-
-
-_HOST_PATH_RE = re.compile(
-    r"""(?:[A-Za-z]:\\[^\s'"\]\)]+|/(?:var|home|Users|app|opt|etc|tmp|mnt|srv|root|usr)/[^\s'"\]\)]*)"""
-)
-
-
-def _sanitize_fallback_reason(text: str | None) -> str | None:
-    if not isinstance(text, str):
-        return text
-    return _HOST_PATH_RE.sub("[redacted-path]", text)
 
 
 def _check_execution_deadline(
