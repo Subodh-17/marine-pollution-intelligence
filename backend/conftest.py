@@ -29,6 +29,8 @@ def _reset_caches_after_monkeypatch():
         orchestrator._INV_VERSIONS.clear()
     get_settings.cache_clear()
     reset_login_throttle()
+    if "app.main" in sys.modules:
+        sys.modules["app.main"].reset_public_rate_limiters()
     _db.reset_schema_cache()
     if _ml_detector._engine is None or not getattr(_ml_detector._engine, "available", True) or _ml_detector._engine_initially_failed:
         _ml_detector.reset_ml_engine()
@@ -38,6 +40,8 @@ def _reset_caches_after_monkeypatch():
         orchestrator._INV_VERSIONS.clear()
     get_settings.cache_clear()
     reset_login_throttle()
+    if "app.main" in sys.modules:
+        sys.modules["app.main"].reset_public_rate_limiters()
     _db.reset_schema_cache()
     if _ml_detector._engine is None or not getattr(_ml_detector._engine, "available", True) or _ml_detector._engine_initially_failed:
         _ml_detector.reset_ml_engine()

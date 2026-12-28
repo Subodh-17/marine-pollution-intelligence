@@ -348,10 +348,16 @@ def plan_maritime_route(
 
     vessel_resp = VesselProfileResponse(**vessel.to_dict())
 
+    recommended_type = (
+        "baseline"
+        if (not avoidable or not edges_to_remove or avoid_coords == baseline_coords)
+        else "spill_avoiding"
+    )
+
     return RoutePlanResponse(
         origin=origin,
         destination=destination,
-        recommended_route_type="spill_avoiding",
+        recommended_route_type=recommended_type,
         baseline_route=baseline_summary,
         spill_avoiding_route=avoid_summary,
         comparison=comparison,
