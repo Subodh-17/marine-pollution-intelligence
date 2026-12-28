@@ -300,8 +300,6 @@ def run_drift(
         horizon = abs(origin.t_offset_hours)
         if horizon <= 12:
             origin_confidence = "medium"
-        elif horizon <= 24:
-            origin_confidence = "low"
         else:
             origin_confidence = "low"
         origin = TrackPoint(**{**origin.__dict__, "label": "PROBABLE_ORIGIN"})
@@ -321,13 +319,33 @@ def run_drift(
     if any(c.endswith("_REUSED") for c in all_coverages):
         notes.append("The weather service did not answer for some hours. The wind and current of the image time were used for them, so the drift is less certain than for a complete record. The regions allow for the unknown current of these hours, but not for a change of the wind.")
 
+    def _source_severity(src: str) -> int:
+        if src == "REAL_OPEN_METEO":
+            return 0
+        if src == "MIXED":
+            return 1
+        if "PARTIAL" in src:
+            return 2
+        if "SYNTHETIC" in src:
+            return 3
+        if src == "UNKNOWN":
+            return 4
+        return 1
+
+    if not backward_points and forward_points:
+        environment_source = fwd_src
+    elif forward_points and _source_severity(fwd_src) > _source_severity(back_src):
+        environment_source = fwd_src
+    else:
+        environment_source = back_src
+
     return DriftResult(
         observed=observed_point,
         backward_track=backward_points,
         forward_track=forward_points,
         probable_origin=origin,
         origin_confidence=origin_confidence,
-        environment_source=back_src,
+        environment_source=environment_source,
         wind_deflection_deg=_wind_deflection_deg(observed_lat),
         drift_status=drift_status,
         notes=notes,

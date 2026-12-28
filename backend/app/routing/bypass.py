@@ -58,10 +58,17 @@ def _leave_lane(a: tuple[float, float], b: tuple[float, float], edges: tuple[np.
     return a[0] + share * (b[0] - a[0]), a[1] + share * (b[1] - a[1])
 
 
+def _wrap_dlon(dlon: np.ndarray) -> np.ndarray:
+    """Wrap longitude deltas into [-180, 180) so ?180? dateline crossings stay short."""
+    return ((dlon + 180.0) % 360.0) - 180.0
+
+
 def _distance_nm(points: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
     """Distances from points to the lines a-b, on a map that is flat around each line's start."""
-    scale = np.stack([np.full(a.shape[:-1], 60.0), 60.0 * np.cos(np.radians(a[..., 0]))], axis=-1)
-    line, to_point = (b - a) * scale, (points - a) * scale
+    mid_lat = 0.5 * (a[..., 0] + b[..., 0])
+    scale = np.stack([np.full_like(mid_lat, 60.0), 60.0 * np.cos(np.radians(mid_lat))], axis=-1)
+    line = np.stack([b[..., 0] - a[..., 0], _wrap_dlon(b[..., 1] - a[..., 1])], axis=-1) * scale
+    to_point = np.stack([points[..., 0] - a[..., 0], _wrap_dlon(points[..., 1] - a[..., 1])], axis=-1) * scale
     along = np.clip((line * to_point).sum(-1) / np.maximum((line ** 2).sum(-1), 1e-12), 0, 1)
     return np.hypot(*np.moveaxis(to_point - along[..., None] * line, -1, 0))
 
@@ -147,13 +154,27 @@ def add_ways_around(graph: MaritimeGraph, slicks: Sequence[Sequence[Sequence[flo
             lat_pad = (OFF_LAND_NM + 1.0) / 60.0
             cos_lat = max(0.05, float(np.cos(np.radians(max(abs(b_min[0]), abs(b_max[0]))))))
             lon_pad = lat_pad / cos_lat
-            pm = (
-                (land_pts[:, 0] >= b_min[0] - lat_pad) & (land_pts[:, 0] <= b_max[0] + lat_pad)
-                & (land_pts[:, 1] >= b_min[1] - lon_pad) & (land_pts[:, 1] <= b_max[1] + lon_pad)
-            )
+            if b_max[1] - b_min[1] > 180.0:
+                lon_ok = np.ones(len(land_pts), dtype=bool)
+            else:
+                lon_ok = (
+                    ((land_pts[:, 1] - b_min[1]) % 360.0 <= b_max[1] - b_min[1] + lon_pad)
+                    | ((b_min[1] - land_pts[:, 1]) % 360.0 <= lon_pad)
+                )
+            pm = (land_pts[:, 0] >= b_min[0] - lat_pad) & (land_pts[:, 0] <= b_max[0] + lat_pad) & lon_ok
             if pm.any():
-                room = np.minimum(OFF_LAND_NM, np.minimum(off_land[i], off_land[batch]))
-                batch = batch[_distance_nm(land_pts[pm], a[None, None], pts[:, None]).min(axis=1) >= room - 0.1]
+                lp = land_pts[pm]
+                dists = _distance_nm(lp, a[None, None], pts[:, None])
+                # Only relax coastal clearance for land vertices near a low-clearance endpoint itself,
+                # never letting a coastal port lower clearance against distant unrelated coasts.
+                da = np.hypot((lp[:, 0] - a[0]) * 60.0,
+                              _wrap_dlon(lp[:, 1] - a[1]) * 60.0 * np.cos(np.radians(0.5 * (lp[:, 0] + a[0]))))
+                db = np.hypot((lp[None, :, 0] - pts[:, None, 0]) * 60.0,
+                              _wrap_dlon(lp[None, :, 1] - pts[:, None, 1]) * 60.0 * np.cos(np.radians(0.5 * (lp[None, :, 0] + pts[:, None, 0]))))
+                req_a = np.where(da <= OFF_LAND_NM, min(OFF_LAND_NM, float(off_land[i])), OFF_LAND_NM)
+                req_b = np.where(db <= OFF_LAND_NM, np.minimum(OFF_LAND_NM, off_land[batch])[:, None], OFF_LAND_NM)
+                room = np.minimum(req_a[None, :], req_b)
+                batch = batch[(dists >= room - 0.1).all(axis=1)]
             for j in batch:
                 row.append(i), col.append(j), length.append(haversine_distance_nm(*a, *points[j]))
 

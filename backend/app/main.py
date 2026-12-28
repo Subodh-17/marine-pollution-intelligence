@@ -9,9 +9,11 @@ import asyncio
 import math
 import os
 import tempfile
+import threading as _threading
 import time
 import uuid
 import hashlib
+from collections import OrderedDict, deque
 from contextlib import asynccontextmanager
 from functools import lru_cache
 
@@ -22,7 +24,7 @@ from fastapi import FastAPI, UploadFile, File, Header, HTTPException, Query, Req
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StrictStr, field_validator
 from starlette.background import BackgroundTask
 
 from app.investigation.orchestrator import (
@@ -925,12 +927,77 @@ def auth_login(credentials: dict, request: Request):
     return auth_module.create_access_token(username)
 
 
+class _BoundedSlidingWindowLimiter:
+    """Process-local bounded per-IP sliding-window rate limiter."""
+
+    def __init__(self, max_requests: int, window_seconds: float, max_keys: int = 4096):
+        self._max_requests = max_requests
+        self._window = window_seconds
+        self._max_keys = max_keys
+        self._lock = _threading.Lock()
+        self._hits: OrderedDict[str, deque[float]] = OrderedDict()
+
+    def check(self, key: str, label: str) -> None:
+        now = time.monotonic()
+        cutoff = now - self._window
+        with self._lock:
+            bucket = self._hits.get(key)
+            if bucket is not None:
+                while bucket and bucket[0] <= cutoff:
+                    bucket.popleft()
+                if not bucket:
+                    del self._hits[key]
+                    bucket = None
+            if bucket is not None and len(bucket) >= self._max_requests:
+                retry_after = max(1, int(self._window - (now - bucket[0]) + 0.999))
+                self._hits.move_to_end(key)
+                raise HTTPException(
+                    429,
+                    f"Rate limit exceeded for {label}; retry after {retry_after}s.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+            if bucket is None:
+                # Prune expired keys first before evicting the oldest active entry.
+                if len(self._hits) >= self._max_keys:
+                    stale = [k for k, dq in self._hits.items() if not dq or dq[-1] <= cutoff]
+                    for k in stale:
+                        del self._hits[k]
+                while len(self._hits) >= self._max_keys:
+                    self._hits.popitem(last=False)
+                bucket = deque()
+                self._hits[key] = bucket
+            bucket.append(now)
+            self._hits.move_to_end(key)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._hits.clear()
+
+
+_REGISTER_RATE_LIMITER = _BoundedSlidingWindowLimiter(max_requests=10, window_seconds=60.0)
+_SPILL_DETECT_RATE_LIMITER = _BoundedSlidingWindowLimiter(max_requests=15, window_seconds=60.0)
+_ROUTE_PLAN_RATE_LIMITER = _BoundedSlidingWindowLimiter(max_requests=30, window_seconds=60.0)
+
+
+def reset_public_rate_limiters() -> None:
+    """Test helper clearing in-memory per-IP public endpoint limiters."""
+    _REGISTER_RATE_LIMITER.reset()
+    _SPILL_DETECT_RATE_LIMITER.reset()
+    _ROUTE_PLAN_RATE_LIMITER.reset()
+
+
+class AuthRegisterRequest(BaseModel):
+    username: StrictStr = Field(..., min_length=1, max_length=128)
+    password: StrictStr = Field(..., min_length=1, max_length=1024)
+
+
 @app.post("/api/auth/register")
-def auth_register(credentials: dict):
+def auth_register(credentials: AuthRegisterRequest, request: Request):
+    _REGISTER_RATE_LIMITER.check(resolve_client_ip(request, get_settings()), "registration")
     if not get_settings().auth_allow_registration:
         raise HTTPException(403, "Self-registration is disabled on this deployment (AUTH_ALLOW_REGISTRATION=false).")
-    username = str(credentials.get("username", "")).strip()
-    password = str(credentials.get("password", ""))
+    username = credentials.username.strip()
+    password = credentials.password
     if auth_module.is_configured_operator(username):
         raise HTTPException(403, "Configured operator accounts cannot be self-registered.")
     try:
@@ -950,7 +1017,6 @@ def auth_me(current_user: str = Depends(get_current_user)):
     }
 
 
-import threading as _threading
 
 MAX_CONCURRENT_SYNC_INFERENCE = 4
 _SYNC_INFLIGHT_COUNT = 0
@@ -1239,6 +1305,7 @@ def _compute_file_sha256(path: str) -> str:
 
 @app.post("/api/spill/detect")
 async def spill_detect(
+    request: Request,
     mode: str = Query("demo", pattern="^(demo|custom_ais|live_ais)$", description="'demo' (synthetic offline scenario), 'custom_ais' (requires prior AIS upload), or 'live_ais' (attempts a configured live AIS provider, falls back to synthetic)"),
     search_radius_km: float = Query(SEARCH_RADIUS_KM_DEFAULT, gt=0.0, le=2000.0),
     time_window_hours: float = Query(TIME_WINDOW_HOURS_DEFAULT, gt=0.0, le=720.0),
@@ -1249,6 +1316,7 @@ async def spill_detect(
     hindcast -> AIS analysis -> attribution scoring under bounded concurrency and
     configured `PROCESSING_TIMEOUT_SECONDS`. Returns the complete investigation
     object (powers the 'Run Demo Investigation' workflow)."""
+    _SPILL_DETECT_RATE_LIMITER.check(resolve_client_ip(request, get_settings()), "spill detection")
     ais_path = _get_user_ais_path(current_user) if mode == "custom_ais" else None
     if mode == "custom_ais" and not ais_path:
         raise HTTPException(400, "mode=custom_ais requires an AIS CSV to be uploaded first via POST /api/ais/upload.")
@@ -1295,17 +1363,19 @@ async def spill_detect(
     return inv.to_dict()
 
 
+_AIS_UPLOAD_LOCK = _threading.Lock()
 _LAST_UPLOADED_AIS: dict = {}
 _USER_UPLOADED_AIS: dict[str, dict] = {}
 
 
 def _get_user_ais_path(user_or_owner: str | None = None) -> str | None:
-    if get_settings().auth_enabled:
-        if not user_or_owner:
-            return None
-        user_data = _USER_UPLOADED_AIS.get(user_or_owner)
-        return user_data.get("path") if user_data else None
-    return _LAST_UPLOADED_AIS.get("path")
+    with _AIS_UPLOAD_LOCK:
+        if get_settings().auth_enabled:
+            if not user_or_owner:
+                return None
+            user_data = _USER_UPLOADED_AIS.get(user_or_owner)
+            return user_data.get("path") if user_data else None
+        return _LAST_UPLOADED_AIS.get("path")
 
 
 def _save_upload_with_size_limit(file, suffix: str, max_bytes: int) -> tuple[str, str]:
@@ -1353,18 +1423,16 @@ def _save_upload_with_size_limit(file, suffix: str, max_bytes: int) -> tuple[str
 
 async def _save_upload_with_size_limit_async(file: UploadFile, suffix: str, max_bytes: int) -> tuple[str, str]:
     """Async streaming upload saver: reads bounded chunks without blocking the
-    asyncio event loop and offloads temp file writes + SHA-256 hashing."""
-    tmp = await asyncio.to_thread(tempfile.NamedTemporaryFile, delete=False, suffix=suffix)
+    asyncio event loop and writes through a single open file handle + SHA-256 hasher."""
+    tmp = await asyncio.to_thread(tempfile.NamedTemporaryFile, mode="wb", delete=False, suffix=suffix)
     tmp_path = tmp.name
-    await asyncio.to_thread(tmp.close)
     written = 0
     chunk_size = 1024 * 1024
     hasher = hashlib.sha256()
 
-    def _append_chunk(chunk_bytes: bytes) -> None:
+    def _write_chunk(chunk_bytes: bytes) -> None:
         hasher.update(chunk_bytes)
-        with open(tmp_path, "ab") as fh:
-            fh.write(chunk_bytes)
+        tmp.write(chunk_bytes)
 
     try:
         while True:
@@ -1377,8 +1445,13 @@ async def _save_upload_with_size_limit_async(file: UploadFile, suffix: str, max_
                     413,
                     f"Uploaded file exceeds the maximum allowed size of {max_bytes / (1024 * 1024):.0f} MB.",
                 )
-            await asyncio.to_thread(_append_chunk, chunk)
-    except Exception:
+            await asyncio.to_thread(_write_chunk, chunk)
+        await asyncio.to_thread(tmp.close)
+    except BaseException:
+        try:
+            await asyncio.to_thread(tmp.close)
+        except OSError:
+            pass
         try:
             await asyncio.to_thread(os.unlink, tmp_path)
         except OSError:
@@ -1402,19 +1475,22 @@ async def upload_ais(file: UploadFile = File(...), current_user: str = Depends(g
     # Section 9 fix: a previous upload's temp file was silently orphaned on
     # disk every time a new one replaced it - clean it up now that it's about
     # to be superseded, scoped per user to prevent cross-user races.
-    user_key = current_user if get_settings().auth_enabled else "anonymous"
-    previous_path = _USER_UPLOADED_AIS.get(user_key, {}).get("path") or (
-        _LAST_UPLOADED_AIS.get("path") if not get_settings().auth_enabled else None
-    )
+    auth_on = s.auth_enabled
+    user_key = current_user if auth_on else "anonymous"
+    entry = {"path": tmp_path, "filename": file.filename, "sha256": upload_sha256}
+    with _AIS_UPLOAD_LOCK:
+        previous_path = _USER_UPLOADED_AIS.get(user_key, {}).get("path") or (
+            _LAST_UPLOADED_AIS.get("path") if not auth_on else None
+        )
+        _USER_UPLOADED_AIS[user_key] = entry
+        if not auth_on:
+            _LAST_UPLOADED_AIS.clear()
+            _LAST_UPLOADED_AIS.update(entry)
     if previous_path and previous_path != tmp_path:
         try:
             os.unlink(previous_path)
         except OSError:
             pass
-    entry = {"path": tmp_path, "filename": file.filename, "sha256": upload_sha256}
-    _USER_UPLOADED_AIS[user_key] = entry
-    _LAST_UPLOADED_AIS.clear()
-    _LAST_UPLOADED_AIS.update(entry)
     _log.info("ais_uploaded", extra={"uploaded_filename": file.filename})
     return {"status": "uploaded", "filename": file.filename}
 
@@ -2806,7 +2882,7 @@ def get_active_spills(
 
 
 @app.post("/api/routes/plan", response_model=RoutePlanResponse)
-def plan_route(req: RoutePlanRequest, current_user: str = Depends(get_current_user)):
+def plan_route(req: RoutePlanRequest, request: Request, current_user: str = Depends(get_current_user)):
     """
     Plan a maritime voyage between origin and destination:
     - Calculates baseline shortest navigable route.
@@ -2814,6 +2890,7 @@ def plan_route(req: RoutePlanRequest, current_user: str = Depends(get_current_us
     - Generates optimal avoidance detour around slick polygons if hazard detected.
     - Calculates hydrodynamic propulsion power, SFOC fuel consumption, bunker costs, and CO2.
     """
+    _ROUTE_PLAN_RATE_LIMITER.check(resolve_client_ip(request, get_settings()), "route planning")
     owner_filter = current_user if get_settings().auth_enabled else None
     spill_zones = []
     if req.custom_spill_polygons:
@@ -2864,16 +2941,16 @@ def plan_route(req: RoutePlanRequest, current_user: str = Depends(get_current_us
 
 
 @app.post("/api/routes/compare")
-def compare_routes(req: RoutePlanRequest, current_user: str = Depends(get_current_user)):
+def compare_routes(req: RoutePlanRequest, request: Request, current_user: str = Depends(get_current_user)):
     """Convenience endpoint returning the route comparison metrics between baseline and avoidance paths."""
-    res = plan_route(req, current_user=current_user)
+    res = plan_route(req, request=request, current_user=current_user)
     return {
-        "origin": res.origin.model_dump() if hasattr(res.origin, "model_dump") else res.origin.dict(),
-        "destination": res.destination.model_dump() if hasattr(res.destination, "model_dump") else res.destination.dict(),
+        "origin": res.origin.model_dump(),
+        "destination": res.destination.model_dump(),
         "recommended_route_type": res.recommended_route_type,
-        "comparison": (res.comparison.model_dump() if hasattr(res.comparison, "model_dump") else res.comparison.dict()) if res.comparison else None,
-        "baseline_summary": res.baseline_route.model_dump() if hasattr(res.baseline_route, "model_dump") else res.baseline_route.dict(),
-        "spill_avoiding_summary": (res.spill_avoiding_route.model_dump() if hasattr(res.spill_avoiding_route, "model_dump") else res.spill_avoiding_route.dict()) if res.spill_avoiding_route else None,
+        "comparison": res.comparison.model_dump() if res.comparison else None,
+        "baseline_summary": res.baseline_route.model_dump(),
+        "spill_avoiding_summary": res.spill_avoiding_route.model_dump() if res.spill_avoiding_route else None,
         "disclaimer": res.disclaimer,
     }
 

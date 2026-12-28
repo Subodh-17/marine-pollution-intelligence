@@ -90,6 +90,9 @@ def test_concurrent_same_key_threads_reserve_once_never_duplicate(monkeypatch):
     import app.main as main_mod
 
     monkeypatch.setattr(main_mod, "run_investigation", slow_run)
+    # This test asserts 16-thread DB idempotency atomicity from one TestClient IP,
+    # independent of the production 15/60s per-IP rate limit on /api/spill/detect.
+    monkeypatch.setattr(main_mod, "_SPILL_DETECT_RATE_LIMITER", main_mod._BoundedSlidingWindowLimiter(max_requests=32, window_seconds=60.0))
 
     responses: list[tuple[int, dict]] = []
     resp_lock = threading.Lock()
