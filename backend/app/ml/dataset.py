@@ -6,7 +6,7 @@ Dataset preparation for the real Zenodo Sentinel-1 SAR Oil Spill Dataset.
 
 WHAT THIS MODULE IS FOR
 
-\------------------------
+------------------------
 
 Everything else in this codebase (the classical detector, the synthetic demo,
 
@@ -44,7 +44,7 @@ exact published folder layout this module's discovery logic is built against.
 
 THE PUBLISHED DATASET (three separate Zenodo records - see docs/DATASET_SETUP.md)
 
-\------------------------------------------------------------------------------
+------------------------------------------------------------------------------
 
   Part I   (10.5281/zenodo.8346860)  - 1200 train/val Oil Spill images+masks
 
@@ -76,7 +76,7 @@ without requiring the user to rename anything after extraction.
 
 LEAKAGE PREVENTION
 
-\-------------------
+-------------------
 
 Part III is the dataset's own published test split. The default split
 
@@ -100,7 +100,7 @@ than silently producing a leaky split if that happens.
 
 DOES NOT MODIFY THE ORIGINAL DOWNLOADED FILES
 
-\-----------------------------------------------
+-----------------------------------------------
 
 This module only ever reads image/mask files under `dataset_root` and writes
 
@@ -783,7 +783,7 @@ def _quick_fingerprint(path: str, sample_bytes: int = 65536) -> str:
 
     accidentally duplicated file across splits) - deliberately NOT a full
 
-    file hash, since hashing every byte of a \~90GB dataset on every manifest
+    file hash, since hashing every byte of a ~90GB dataset on every manifest
 
     build would be prohibitively slow. Two different large scientific TIFFs
 
@@ -1767,7 +1767,7 @@ def get_dataset_status(dataset_root: Optional[str] = None) -> dict:
 
 # TIFF pair. That is deliberately thorough (see the module docstring's
 
-# "OFFLINE, EXPLICIT, OPT-IN" contract) but expensive on the real, \~90GB
+# "OFFLINE, EXPLICIT, OPT-IN" contract) but expensive on the real, ~90GB
 
 # published dataset - slow enough that re-running it on every single ML
 

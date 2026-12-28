@@ -40,9 +40,11 @@ def cmems_grid_node(lat: float, lon: float) -> tuple[float, float]:
     1/12° (e.g. k/12). Snapping coordinates to the nearest provider grid node (round(x * 12) / 12)
     aligns requests directly with native provider grid points, avoiding artificial midpoint ties.
     """
-    node_lat = round(lat * 12.0) / 12.0
-    node_lon = round(lon * 12.0) / 12.0
-    return round(node_lat, 4), round(node_lon, 4)
+    node_lat = round(round(lat * 12.0) / 12.0, 4)
+    node_lon = round(round(lon * 12.0) / 12.0, 4)
+    if node_lon == 180.0:
+        node_lon = -180.0
+    return node_lat, node_lon
 
 
 class _OpenMeteoCache:
@@ -433,6 +435,8 @@ class OpenMeteoOceanAdapter:
 
         # Marine data extraction
         m_hourly = (marine_data or {}).get("hourly", {})
+        m_times = m_hourly.get("time", [])
+        m_index_by_time = {t: i for i, t in enumerate(m_times)} if m_times else None
         m_cur_speeds = m_hourly.get("ocean_current_velocity", [])
         m_cur_dirs = m_hourly.get("ocean_current_direction", [])
         m_waves = m_hourly.get("wave_height", [])
@@ -458,24 +462,26 @@ class OpenMeteoOceanAdapter:
                 wind_speed_ms = wind_speed_ms / 3.6
             wind_dir_deg = float(raw_w_dir) % 360.0
 
-            # Ocean current parsing
+            # Ocean current parsing (align by timestamp when marine hourly times are present)
+            m_idx = m_index_by_time.get(t_str) if m_index_by_time is not None else idx
             has_current = (
-                idx < len(m_cur_speeds)
-                and idx < len(m_cur_dirs)
-                and m_cur_speeds[idx] is not None
-                and m_cur_dirs[idx] is not None
+                m_idx is not None
+                and m_idx < len(m_cur_speeds)
+                and m_idx < len(m_cur_dirs)
+                and m_cur_speeds[m_idx] is not None
+                and m_cur_dirs[m_idx] is not None
             )
 
-            has_wave = idx < len(m_waves) and m_waves[idx] is not None
-            wave_h = float(m_waves[idx]) if has_wave else None
+            has_wave = m_idx is not None and m_idx < len(m_waves) and m_waves[m_idx] is not None
+            wave_h = float(m_waves[m_idx]) if has_wave else None
 
             notes = []
             if has_current:
-                cur_speed = float(m_cur_speeds[idx])
+                cur_speed = float(m_cur_speeds[m_idx])
                 # Open-Meteo marine current velocity defaults to km/h
                 if m_units.get("ocean_current_velocity", "km/h") == "km/h":
                     cur_speed = cur_speed / 3.6
-                cur_dir = float(m_cur_dirs[idx]) % 360.0
+                cur_dir = float(m_cur_dirs[m_idx]) % 360.0
                 coverage_status = "FULL_METOCEAN"
                 current_provider = "OPEN_METEO_COPERNICUS_CMEMS"
                 source = "REAL_OPEN_METEO"

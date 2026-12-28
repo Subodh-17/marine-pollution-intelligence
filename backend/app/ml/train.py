@@ -44,7 +44,6 @@ import numpy as np
 
 try:
     import torch
-    import torch.nn as nn
     import torch.nn.functional as F
     from torch.utils.data import Dataset, DataLoader
     TORCH_AVAILABLE = True
