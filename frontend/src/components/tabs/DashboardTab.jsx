@@ -497,7 +497,7 @@ export default function DashboardTab({
           </div>
 
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
-            Evaluation across 450 held-out Sentinel-1 Part III scenes. &ldquo;Whole app&rdquo; is what an upload gets; the other figures test each model alone.
+            &ldquo;Whole app&rdquo; is what an upload gets, on {honestMetrics.full_pipeline?.num_scenes ?? 'the'} test scenes outside the training data. The other figures test each model alone on all 450 test scenes, 81 of which overlap with training scenes.
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
