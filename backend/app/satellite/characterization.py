@@ -115,7 +115,8 @@ def characterize_slick(
     # Sum perimeters across all valid components
     total_perimeter_px = sum(p.perimeter for p in valid_props)
     # shortcut: metres per pixel around an ellipse the size of the largest patch, used for every patch; measure each outline if perimeter is ever used in a calculation
-    m_per_px = _ellipse_outline(length_m, width_m) / _ellipse_outline(r.axis_major_length, r.axis_minor_length)
+    outline_px = _ellipse_outline(r.axis_major_length, r.axis_minor_length)
+    m_per_px = (_ellipse_outline(length_m, width_m) / outline_px) if outline_px > 0 else math.sqrt(lat_m_per_px * lon_m_per_px)
     perimeter_km = (total_perimeter_px * m_per_px) / 1000.0
 
     # compass direction, 0 = north, 90 = east
