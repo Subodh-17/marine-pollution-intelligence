@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-import time
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
@@ -34,6 +34,8 @@ def _enable_auth(monkeypatch, *, ip_limit="10", acct_limit="5", window="300", ba
 
 def test_login_account_throttle_triggers_429_and_resets_on_success_or_window(monkeypatch):
     _enable_auth(monkeypatch, ip_limit="50", acct_limit="3", window="1", backoff_base="1")
+    clock = [1000.0]  # the test moves the time itself: on a busy computer three password checks take longer than the window
+    monkeypatch.setattr("app.login_throttle.time", SimpleNamespace(monotonic=lambda: clock[0]))
     client = TestClient(app)
 
     # 3 failed attempts allowed -> 401
@@ -56,7 +58,7 @@ def test_login_account_throttle_triggers_429_and_resets_on_success_or_window(mon
     assert r_no_4.json()["detail"] == r4.json()["detail"]
 
     # After lockout/window expires, a valid login clears the account bucket
-    time.sleep(1.15)
+    clock[0] += 1.15
     reg = client.post("/api/auth/register", json={"username": "alice_clean", "password": "Password123!"})
     assert reg.status_code == 200
 
