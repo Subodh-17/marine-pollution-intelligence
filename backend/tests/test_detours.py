@@ -92,3 +92,10 @@ def test_many_patches_do_not_take_long():
     assert time.perf_counter() - began < 10
     assert plan.spill_avoiding_route.closest_spill_distance_nm >= 2.5
     assert plan.spill_avoiding_route.distance_nm < plan.baseline_route.distance_nm + 60
+
+
+def test_leave_lane_handles_zero_length_segment():
+    from app.routing.bypass import _edges, _leave_lane
+
+    poly = [(18.4, 72.4), (18.6, 72.4), (18.6, 72.6), (18.4, 72.6)]
+    assert _leave_lane((18.5, 72.5), (18.5, 72.5), _edges([poly])) == (18.5, 72.5)
