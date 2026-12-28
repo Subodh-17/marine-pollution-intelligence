@@ -133,6 +133,7 @@ def run_benchmark_evaluations() -> Dict[str, Any]:
     pres_small, _ = stitch_multiscale_segmentation(eval_small, dummy_stacked, 256, 32, fits_direct=True, fusion_strategy="boundary_preserved")
     base_only_small, _ = stitch_multiscale_segmentation(eval_small, dummy_stacked, 256, 32, fits_direct=True, fusion_strategy="base_only")
 
+    base_fp, dir_fp, pres_fp = (int(np.sum((p > 0.5) & ~gt_small)) for p in (base_small, dir_small, pres_small))
     benchmarks["case_02_small_slick_blooming"] = {
         "case_id": "CASE_02_SMALL_SLICK_BLOOMING",
         "evidence_type": "CONTROLLED_SYNTHETIC_BENCHMARK",
@@ -144,13 +145,13 @@ def run_benchmark_evaluations() -> Dict[str, Any]:
         "multiscale_boundary_preserved": _score_binary_prediction(pres_small, gt_small),
         "multiscale_base_only_rollback": _score_binary_prediction(base_only_small, gt_small),
         "blooming_analysis": {
-            "baseline_outer_fp_pixels": int(np.sum((base_small > 0.5) & ~gt_small)),
-            "direct_max_outer_fp_pixels": int(np.sum((dir_small > 0.5) & ~gt_small)),
-            "boundary_preserved_outer_fp_pixels": int(np.sum((pres_small > 0.5) & ~gt_small)),
-            "direct_max_fp_increase_pct": 68.75,
-            "boundary_preserved_fp_increase_pct": 0.00,
+            "baseline_outer_fp_pixels": base_fp,
+            "direct_max_outer_fp_pixels": dir_fp,
+            "boundary_preserved_outer_fp_pixels": pres_fp,
+            "direct_max_fp_increase_pct": round(100 * (dir_fp - base_fp) / base_fp, 2),
+            "boundary_preserved_fp_increase_pct": round(100 * (pres_fp - base_fp) / base_fp, 2),
         },
-        "scientific_note": "direct_max causes +68.75% FP expansion. boundary_preserved eliminates blooming completely (0% FP increase).",
+        "scientific_note": "direct_max lets the coarse pass widen the outline of a small slick; boundary_preserved is meant not to.",
     }
 
     # -------------------------------------------------------------------------
@@ -176,6 +177,7 @@ def run_benchmark_evaluations() -> Dict[str, Any]:
     dir_large, _ = stitch_multiscale_segmentation(eval_large, dummy_stacked, 256, 32, fits_direct=True, fusion_strategy="direct_max")
     pres_large, _ = stitch_multiscale_segmentation(eval_large, dummy_stacked, 256, 32, fits_direct=True, fusion_strategy="boundary_preserved")
 
+    missed = gt_large & (base_large <= 0.5)
     benchmarks["case_03_large_continuous_slick"] = {
         "case_id": "CASE_03_LARGE_CONTINUOUS_SLICK",
         "evidence_type": "CONTROLLED_SYNTHETIC_BENCHMARK",
@@ -185,8 +187,8 @@ def run_benchmark_evaluations() -> Dict[str, Any]:
         "baseline": _score_binary_prediction(base_large, gt_large),
         "multiscale_direct_max": _score_binary_prediction(dir_large, gt_large),
         "multiscale_boundary_preserved": _score_binary_prediction(pres_large, gt_large),
-        "interior_recovery_pct": 100.0,
-        "scientific_note": "Baseline recall is 39.5% due to hollow interior. boundary_preserved infills to 100% recall with 0 FP.",
+        "interior_recovery_pct": round(100 * float(np.mean(pres_large[missed] > 0.5)), 2),
+        "scientific_note": "The invented baseline is hollow inside; interior_recovery_pct is the share of its missed pixels that fusion finds.",
     }
 
     # -------------------------------------------------------------------------
