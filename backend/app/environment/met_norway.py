@@ -60,10 +60,6 @@ class _MetNorwayCache:
 _CACHE = _MetNorwayCache(max_entries=200)
 
 
-def get_met_norway_cache() -> _MetNorwayCache:
-    return _CACHE
-
-
 def _parse_iso_utc(ts_str: str) -> datetime:
     """Parse ISO 8601 timestamp string from MET Norway into UTC datetime."""
     # Handles strings like '2026-10-25T16:00:00Z'

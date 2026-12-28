@@ -653,7 +653,7 @@ class MLDetectorEngine:
             if score >= band["score_from"]:
                 scores = f"{band['score_from']:.0%} or more" if i == 0 else f"{band['score_from']:.0%} to {bands[i - 1]['score_from']:.0%}"
                 return (
-                    f"On {evaluation['num_scenes']} test scenes outside the training data, the app was right {band['right']} of the "
+                    f"On {evaluation['num_scenes']} test scenes with no known overlap with the training data, the app was right {band['right']} of the "
                     f"{band['scenes']} times ({band['right'] / band['scenes']:.0%}) it said \"{label}\" with a score of {scores}."
                     + (f" {1 - evaluation['non_oil_scenes'] / evaluation['num_scenes']:.0%} of those scenes had oil; real sea images have far less, so expect more false oil alerts." if label == "Oil" else "")
                 )
@@ -687,7 +687,7 @@ class MLDetectorEngine:
             whole_app = self._full_pipeline_evaluation()
             if whole_app:
                 limitations += [
-                    f"On {whole_app['num_scenes']} test scenes outside the training data the whole app chose the right class "
+                    f"On {whole_app['num_scenes']} test scenes with no known overlap with the training data the whole app chose the right class "
                     f"{whole_app['accuracy']:.1%} of the time and called {whole_app['non_oil_called_oil']} of "
                     f"{whole_app['non_oil_scenes']} scenes without oil \"Oil\".",
                     f"The outlined area was too small in {whole_app['recognised_with_area_too_small']} of the "

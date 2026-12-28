@@ -3213,16 +3213,6 @@ def reserve_operation(
     raise PersistenceError("Could not reserve operation due to concurrent idempotency contention.")
 
 
-def reconcile_operation_commit(op_id: str, inv_id: str, now_iso: str) -> None:
-    if not get_settings().database_enabled:
-        return
-    try:
-        with _connect() as conn:
-            _finalize_operation_and_job_in_tx(conn, inv_id=inv_id, op_id=op_id, now_iso=now_iso)
-    except Exception as e:
-        _log.warning("operation_reconcile_failed", extra={"operation_id": op_id, "error": _redact_credentials(str(e))})
-
-
 def get_operation(op_id: str) -> dict[str, Any] | None:
     if not get_settings().database_enabled:
         return None
@@ -3299,5 +3289,3 @@ def prune_expired_operations(now_iso: str) -> int:
             return int(getattr(cur, "rowcount", 0) or 0)
     except Exception:
         return 0
-
-

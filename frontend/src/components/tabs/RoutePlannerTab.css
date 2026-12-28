@@ -55,7 +55,7 @@
 
 @media (max-width: 1100px) {
   .route-planner-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -437,7 +437,7 @@
 .route-recommendation-banner--detour {
   background: rgba(255, 184, 77, 0.12);
   border: 1px solid rgba(255, 184, 77, 0.35);
-  color: #ffb84d;
+  color: var(--signal-amber);
 }
 
 .route-recommendation-banner--neutral {

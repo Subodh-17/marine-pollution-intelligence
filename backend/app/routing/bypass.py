@@ -9,13 +9,9 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 
 from app.routing.geometry import expand_polygon_buffer, haversine_distance_nm, point_in_polygon
-from app.routing.land import LAND, land_crossed
+from app.routing.land import COAST, LAND, OFF_LAND_NM, distances_nm, land_crossed
 from app.routing.maritime_graph import MaritimeGraph
 
-# The land outlines lie 10-30 km inside the real coast, so this keeps a ship at least 7 km from it.
-# shortcut: shoals, depths and small islands are not known here; use a real chart before relying on a bypass.
-OFF_LAND_NM = 20.0
-PORT_COAST_NM = 60.0  # a port's own coast: ships leaving Salalah or Kandla still have it beside them 40 NM out
 # Where a buffer covers a turning point, a ship stays on its lane until this far from the buffer. Joining the far
 # ends of the lanes instead would cut across open sea.
 LEAVE_LANE_NM = 10.0
@@ -59,21 +55,6 @@ def _leave_lane(a: tuple[float, float], b: tuple[float, float], edges: tuple[np.
     return a[0] + share * (b[0] - a[0]), a[1] + share * (b[1] - a[1])
 
 
-def _wrap_dlon(dlon: np.ndarray) -> np.ndarray:
-    """Wrap longitude deltas into [-180, 180) so ±180° dateline crossings stay short."""
-    return ((dlon + 180.0) % 360.0) - 180.0
-
-
-def _distance_nm(points: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """Distances from points to the lines a-b, on a map that is flat around each line's start."""
-    mid_lat = 0.5 * (a[..., 0] + b[..., 0])
-    scale = np.stack([np.full_like(mid_lat, 60.0), 60.0 * np.cos(np.radians(mid_lat))], axis=-1)
-    line = np.stack([b[..., 0] - a[..., 0], _wrap_dlon(b[..., 1] - a[..., 1])], axis=-1) * scale
-    to_point = np.stack([points[..., 0] - a[..., 0], _wrap_dlon(points[..., 1] - a[..., 1])], axis=-1) * scale
-    along = np.clip((line * to_point).sum(-1) / np.maximum((line ** 2).sum(-1), 1e-12), 0, 1)
-    return np.hypot(*np.moveaxis(to_point - along[..., None] * line, -1, 0))
-
-
 def add_ways_around(graph: MaritimeGraph, slicks: Sequence[Sequence[Sequence[float]]],
                     zones: Sequence[Sequence[Sequence[float]]], blocked: Sequence[tuple[str, str]], buffer_nm: float) -> None:
     """Joins the open ends of the blocked lanes again, around the buffered zones. The zones belong to the slicks one by one."""
@@ -108,21 +89,24 @@ def add_ways_around(graph: MaritimeGraph, slicks: Sequence[Sequence[Sequence[flo
     names = sorted({n for pair in joins for n in pair})
     points = np.array([at[n] for n in names] + corners, float)
     lane_points = len(names)
-    off_land = _distance_nm(points[:, None], *_LAND).min(axis=1)
+    off_land = distances_nm(points[:, None], *_LAND).min(axis=1)
     usable = off_land >= OFF_LAND_NM
     for zone in zones:
         usable &= ~_covered(points, zone)
     usable[usable] = [not land_crossed(p, p) for p in points[usable].tolist()]
     usable[:lane_points] = True  # a port may lie closer to the coast
     beside = np.array([(at[n], at[n]) for n in names] + beside, float)[usable]
-    points, off_land = points[usable], off_land[usable]
+    points = points[usable]
+    keep_off = np.full((len(points), len(COAST.corners)), OFF_LAND_NM)
+    for i in np.flatnonzero(off_land[:lane_points] < OFF_LAND_NM):
+        keep_off[i] = COAST.room_nm(points[i])
 
     # Precompute segment bounding boxes so each candidate batch only tests overlapping edges and nearby land vertices.
     z_min = np.minimum(zone_edges[0], zone_edges[1])
     z_max = np.maximum(zone_edges[0], zone_edges[1])
     l_min = np.minimum(_LAND[0], _LAND[1])
     l_max = np.maximum(_LAND[0], _LAND[1])
-    land_pts = _LAND[0]
+    land_pts = COAST.corners
     row, col, length = [], [], []
     for i, a in enumerate(points[:-1]):
         later = np.arange(i + 1, len(points))
@@ -151,7 +135,7 @@ def add_ways_around(graph: MaritimeGraph, slicks: Sequence[Sequence[Sequence[flo
                 pts = points[batch]
                 b_min = np.minimum(a, pts.min(axis=0))
                 b_max = np.maximum(a, pts.max(axis=0))
-            # Never closer to the coast than allowed, or than the lane point where the leg starts or ends.
+            # Never closer to a stretch of shore than allowed, or than the leg's own start or end already is.
             lat_pad = (OFF_LAND_NM + 1.0) / 60.0
             cos_lat = max(0.05, float(np.cos(np.radians(max(abs(b_min[0]), abs(b_max[0]))))))
             lon_pad = lat_pad / cos_lat
@@ -165,16 +149,8 @@ def add_ways_around(graph: MaritimeGraph, slicks: Sequence[Sequence[Sequence[flo
             pm = (land_pts[:, 0] >= b_min[0] - lat_pad) & (land_pts[:, 0] <= b_max[0] + lat_pad) & lon_ok
             if pm.any():
                 lp = land_pts[pm]
-                dists = _distance_nm(lp, a[None, None], pts[:, None])
-                # Only relax coastal clearance for a low-clearance endpoint's own coast,
-                # never letting a coastal port lower clearance against distant unrelated coasts.
-                da = np.hypot((lp[:, 0] - a[0]) * 60.0,
-                              _wrap_dlon(lp[:, 1] - a[1]) * 60.0 * np.cos(np.radians(0.5 * (lp[:, 0] + a[0]))))
-                db = np.hypot((lp[None, :, 0] - pts[:, None, 0]) * 60.0,
-                              _wrap_dlon(lp[None, :, 1] - pts[:, None, 1]) * 60.0 * np.cos(np.radians(0.5 * (lp[None, :, 0] + pts[:, None, 0]))))
-                req_a = np.where(da <= PORT_COAST_NM, min(OFF_LAND_NM, float(off_land[i])), OFF_LAND_NM)
-                req_b = np.where(db <= PORT_COAST_NM, np.minimum(OFF_LAND_NM, off_land[batch])[:, None], OFF_LAND_NM)
-                room = np.minimum(req_a[None, :], req_b)
+                dists = distances_nm(lp, a[None, None], pts[:, None])
+                room = np.minimum(keep_off[i][pm], keep_off[batch][:, pm])
                 batch = batch[(dists >= room - 0.1).all(axis=1)]
             for j in batch:
                 row.append(i), col.append(j), length.append(haversine_distance_nm(*a, *points[j]))

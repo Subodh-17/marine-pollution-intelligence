@@ -5,12 +5,15 @@ Implemented in pure Python using Dijkstra / A* priority queue algorithm with zer
 from __future__ import annotations
 
 import heapq
+from itertools import islice
 from typing import Dict, List, Tuple, Set, Any
 
 from app.routing.geometry import (
     haversine_distance_nm,
 )
-from app.routing.land import land_crossed
+from app.routing.land import COAST, land_crossed
+
+SKIM_NM = 5.0  # the outlines lie at least this far inside the real coast, so a leg nearer to one is over land
 
 # Standard Navigable Corridors and Deep-Water Waypoints
 # Formulated to preserve international maritime navigation separation and avoid shoals/land.
@@ -314,7 +317,8 @@ def connect_custom_point(
 ) -> MaritimeGraph:
     """
     Connects a custom point (e.g. user-selected port or coordinates) to the k nearest
-    navigable nodes it can reach without crossing land. It stays unconnected if there are none.
+    navigable nodes it can reach without crossing land or skimming another shore. Where every way
+    does, only the land rule counts. It stays unconnected if there are none.
     """
     g = graph.copy()
     g.add_node(point_id, lat=lat, lon=lon, label=label)
@@ -329,13 +333,11 @@ def connect_custom_point(
 
     nodes_by_dist.sort(key=lambda x: x[0])
 
-    connected = 0
-    for dist, node_id, n_lat, n_lon in nodes_by_dist:
-        if land_crossed((lat, lon), (n_lat, n_lon)):
-            continue
+    def nearest(allowed):
+        return list(islice((n for n in nodes_by_dist if not land_crossed((lat, lon), n[2:]) and allowed(n[2:])), k_nearest))
+
+    clear = nearest(lambda node: COAST.leg_is_clear((lat, lon), node, at_least=SKIM_NM))
+    for dist, node_id, _, _ in clear or nearest(lambda node: True):
         g.add_edge(point_id, node_id, weight=dist, distance_nm=dist)
-        connected += 1
-        if connected >= k_nearest:
-            break
 
     return g

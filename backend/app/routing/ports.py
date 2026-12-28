@@ -114,7 +114,3 @@ PRESET_PORTS: Dict[str, PortInfo] = {
 
 def list_ports() -> List[PortInfo]:
     return list(PRESET_PORTS.values())
-
-
-def get_port(port_id: str) -> PortInfo | None:
-    return PRESET_PORTS.get(port_id.lower().strip())

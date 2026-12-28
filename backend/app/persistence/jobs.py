@@ -72,10 +72,6 @@ VALID_STATUSES = ACTIVE_STATUSES + TERMINAL_STATUSES
 MAX_CONCURRENT_ACTIVE_JOBS = 20
 
 
-def get_worker_instance_id() -> str:
-    return _WORKER_INSTANCE_ID
-
-
 def _lease_ttl_seconds() -> float:
     if _LEASE_TTL_OVERRIDE_SECONDS is not None:
         return max(0.05, float(_LEASE_TTL_OVERRIDE_SECONDS))
@@ -219,30 +215,6 @@ def release_execution_slot() -> None:
         if _ACTIVE_EXEC_SLOTS > 0:
             globals()["_ACTIVE_EXEC_SLOTS"] -= 1
         _EXEC_COND.notify_all()
-
-
-def get_inflight_inference_count() -> int:
-    """Returns total capacity consumed by active workers + queued operations."""
-    with _JOBS_LOCK:
-        op_count = sum(
-            1
-            for j in _JOBS.values()
-            if j.worker_active or j.status in ACTIVE_STATUSES
-        )
-    with _EXEC_LOCK:
-        return max(_ACTIVE_EXEC_SLOTS, op_count)
-
-
-def _sync_active_count_for_limit() -> int:
-    """Counts active operations + active workers against unified pool capacity."""
-    with _JOBS_LOCK:
-        tracked_active = sum(
-            1
-            for j in _JOBS.values()
-            if j.worker_active or j.status in ACTIVE_STATUSES
-        )
-    with _EXEC_LOCK:
-        return max(_ACTIVE_EXEC_SLOTS, tracked_active)
 
 
 def register_job_handler(job_type: str, handler: Callable[[dict], Any]) -> None:
@@ -1215,51 +1187,6 @@ def get_job(job_id: str) -> Job | None:
 
 def get_operation(op_id: str) -> Job | None:
     return get_job(op_id)
-
-
-def find_existing_idempotent_operation(
-    *,
-    owner: str,
-    scope: str,
-    idempotency_key: str,
-) -> Job | None:
-    if not idempotency_key:
-        return None
-    norm_owner = owner or "anonymous"
-    now_iso = _now()
-    with _JOBS_LOCK:
-        for job in _JOBS.values():
-            if (
-                job.owner == norm_owner
-                and job.idempotency_scope == scope
-                and job.idempotency_key == idempotency_key
-            ):
-                if (
-                    job.expires_at
-                    and job.expires_at < now_iso
-                    and not job.worker_active
-                    and job.status not in ACTIVE_STATUSES
-                ):
-                    continue
-                return job
-    row = _db.find_operation_by_idempotency(
-        owner=norm_owner,
-        scope=scope,
-        idempotency_key=idempotency_key,
-        now_iso=now_iso,
-    )
-    if row is None:
-        return None
-    return _job_from_db_row(row)
-
-
-def reclaim_failed_idempotent_operation(job_id: str) -> None:
-    """Removes a cleanly aborted (uncommitted, worker-inactive) idempotent operation so retry runs cleanly."""
-    with _JOBS_LOCK:
-        existing = _JOBS.get(job_id)
-        if existing is not None and not existing.worker_active and existing.result_investigation_id is None:
-            _JOBS.pop(job_id, None)
-    _db.delete_operation(job_id)
 
 
 def cancel_job(job_id: str) -> bool:
