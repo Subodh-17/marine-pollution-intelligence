@@ -31,10 +31,6 @@ SEGMENTATION_THRESHOLD = 0.5
 PARITY_TOLERANCE = 1e-4
 
 
-def _sizes(hw):
-    return [(1, 2, h, w) for h, w in hw]
-
-
 def main(argv=None) -> int:
     from app.ml.detector import CHECKPOINT_DIR
     from app.ml.onnx_engine import ONNX_AVAILABLE, ONNXRUNTIME_VERSION, OnnxBackend

@@ -70,10 +70,6 @@ export function getProvenanceInfo(provenance) {
   return PROVENANCE_INFO[provenance] || UNKNOWN_PROVENANCE_INFO
 }
 
-export function isKnownProvenance(provenance) {
-  return Object.prototype.hasOwnProperty.call(PROVENANCE_INFO, provenance)
-}
-
 export function normalizeVerdictLabel(rawLabel, oilStatus) {
   const cleaned = String(rawLabel || '').trim().toLowerCase()
   if (cleaned === 'no oil' || cleaned === 'no-oil' || cleaned === 'no_oil') return 'No-Oil'

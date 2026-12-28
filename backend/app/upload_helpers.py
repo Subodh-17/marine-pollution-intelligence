@@ -83,7 +83,7 @@ def check_image_dimensions(path: str, ext: str) -> None:
     else:
         from PIL import Image
 
-        with Image.open(path) as img:
+        with _IMAGE_CHECK_LOCK, Image.open(path) as img:
             width, height = img.size
             bytes_per_sample = 2 if "16" in img.mode else 4 if img.mode in ("F", "I") else 1
             check_decoded_size(height, width, height * width * len(img.getbands()) * bytes_per_sample)

@@ -63,18 +63,3 @@ def render_grayscale(image: np.ndarray) -> str:
     """Render a float [0,1] 2-D SAR array as a grayscale PNG data-URI."""
     img = Image.fromarray(_float_to_uint8(image), mode="L")
     return _png_to_base64(img)
-
-
-def render_detection_overlay(image: np.ndarray, mask: np.ndarray) -> str:
-    """Render a grayscale base image with a semi-transparent red overlay
-    where *mask* is True.  Equivalent to matplotlib's 0.45-alpha red imshow
-    overlay used in the previous implementation.
-    """
-    return _png_to_base64(_build_detection_overlay_image(image, mask))
-
-
-def render_mask(mask: np.ndarray) -> str:
-    """Render a boolean or float mask as a grayscale PNG data-URI."""
-    arr = mask.astype(np.float32) if mask.dtype == bool else mask.astype(np.float32)
-    img = Image.fromarray(_float_to_uint8(arr), mode="L")
-    return _png_to_base64(img)
