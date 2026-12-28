@@ -899,7 +899,7 @@ def _limit_key(request: Request, user: str) -> str:
 
 
 def reset_public_rate_limiters() -> None:
-    """Test helper clearing in-memory per-IP public endpoint limiters."""
+    """Test helper clearing in-memory public endpoint limiters."""
     _REGISTER_RATE_LIMITER.reset()
     _SPILL_DETECT_RATE_LIMITER.reset()
     _ROUTE_PLAN_RATE_LIMITER.reset()
@@ -1050,25 +1050,6 @@ async def _reserve_or_resolve_idempotent_submission_async(
         payload=payload,
         max_retries=max_retries,
     )
-
-
-def _resolve_idempotent_submission(
-    *,
-    current_user: str,
-    scope: str,
-    idempotency_key: str | None,
-    fingerprint: str,
-    async_mode: bool,
-) -> JSONResponse | None:
-    resp, _ = _reserve_or_resolve_idempotent_submission(
-        current_user=current_user,
-        scope=scope,
-        operation_type=scope,
-        idempotency_key=idempotency_key,
-        fingerprint=fingerprint,
-        async_mode=async_mode,
-    )
-    return resp
 
 
 def _remove_files(*paths: str | None) -> None:
@@ -2756,4 +2737,3 @@ def compare_routes(req: RoutePlanRequest, request: Request, current_user: str = 
         "spill_avoiding_summary": res.spill_avoiding_route.model_dump() if res.spill_avoiding_route else None,
         "disclaimer": res.disclaimer,
     }
-

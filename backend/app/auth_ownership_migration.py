@@ -112,15 +112,6 @@ def _acquire_write_lock(conn: Any, *, db_backend: str, for_update_sql: bool) -> 
         conn.execute("SELECT pg_advisory_xact_lock(2614302026);")
 
 
-def _select_by_ids(conn: Any, table: str, ids: list[str], *, where_extra: str = "", params_extra: tuple = ()) -> list[Any]:
-    rows: list[Any] = []
-    for chunk in _chunks(ids):
-        ph = _in_placeholders(len(chunk))
-        sql = f"SELECT id FROM {table} WHERE id IN ({ph}){where_extra} ORDER BY id"
-        rows.extend(conn.execute(sql, (*chunk, *params_extra)).fetchall())
-    return rows
-
-
 def _update_owner_by_ids(conn: Any, table: str, ids: list[str], *, from_owner: str, to_owner: str) -> int:
     total = 0
     for chunk in _chunks(ids):

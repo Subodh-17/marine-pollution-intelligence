@@ -245,7 +245,7 @@ def test_base_only_strategy_guarantees_exact_single_scale_rollback():
     assert np.array_equal(fused, base_output)
 
 
-def test_evaluator_module_runs_and_evaluates_three_tier_gates():
+def test_evaluator_module_runs_and_evaluates_three_tier_gates(monkeypatch):
     """The evaluate_multiscale_comparison module executes cleanly and produces three-tier gate decisions."""
     from app.ml.evaluate_multiscale_comparison import (
         run_benchmark_evaluations,
@@ -258,11 +258,22 @@ def test_evaluator_module_runs_and_evaluates_three_tier_gates():
     assert "case_04_fragmented_slicks" in benchmarks
     assert "case_05_narrow_filament_slick" in benchmarks
 
+    bloom = benchmarks["case_02_small_slick_blooming"]["blooming_analysis"]
+    assert (bloom["baseline_outer_fp_pixels"], bloom["direct_max_outer_fp_pixels"], bloom["direct_max_fp_increase_pct"]) == (60, 85, 41.67)
+
     gates = evaluate_three_tier_gates(benchmarks, held_out_present=False)
     assert gates["engineering_test_gate"]["status"] == "PASSED"
     assert gates["real_data_accuracy_gate"]["status"] == "BLOCKED"
     assert gates["demonstration_readiness_gate"]["status"].startswith("CONDITIONALLY_READY")
     assert all(c["passed"] for c in gates["engineering_test_gate"]["criteria"])
+
+    # the gate reads what fusion really did: plain max fusion widens the small slick, base only leaves the large one hollow
+    import app.ml.evaluate_multiscale_comparison as module
+    real = module.stitch_multiscale_segmentation
+    for strategy, failing in (("direct_max", "ENG-02"), ("base_only", "ENG-01")):
+        monkeypatch.setattr(module, "stitch_multiscale_segmentation", lambda *a, strategy=strategy, **k: real(*a, **{**k, "fusion_strategy": strategy}))
+        criteria = evaluate_three_tier_gates(run_benchmark_evaluations(), held_out_present=False)["engineering_test_gate"]["criteria"]
+        assert failing in [c["id"] for c in criteria if not c["passed"]]
 
     # the written report must follow the measurements: a failed case may not print as passed
     from app.ml.evaluate_multiscale_comparison import generate_markdown_report

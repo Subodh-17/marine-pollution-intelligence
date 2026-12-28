@@ -136,5 +136,6 @@ class RoutePlanResponse(BaseModel):
     spill_avoiding_route: Optional[RouteSummaryResponse] = None
     comparison: Optional[RouteDeltaComparison] = None
     spill_zones: List[SpillAvoidanceZone]
+    slick_around_endpoint: bool = False  # a slick's buffer covers the start or destination, so no detour can avoid it
     vessel: VesselProfileResponse
     disclaimer: str
