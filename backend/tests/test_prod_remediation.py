@@ -228,3 +228,46 @@ def test_open_meteo_wraps_dateline_and_matches_marine_timestamps():
     assert parsed[1].current_dir_deg == pytest.approx(120.0)
     assert parsed[1].wave_height_m == pytest.approx(1.5)
     assert parsed[1].coverage_status == "FULL_METOCEAN"
+
+
+def test_bypass_distance_wraps_dateline():
+    # Segment crossing ±180° from (0, 179.9) to (0, -179.9); points 0.05° north on either side are ~3 nm away.
+    a = np.array([[0.0, 179.9]])
+    b = np.array([[0.0, -179.9]])
+    pts = np.array([[0.05, 179.95], [0.05, -179.95]])
+    dists = bypass._distance_nm(pts, a, b)
+    assert float(dists[0]) == pytest.approx(3.0, abs=0.05)
+    assert float(dists[1]) == pytest.approx(3.0, abs=0.05)
+
+    # Land vertex across ±180° from a short segment on the east side must also wrap (~6 nm, not ~21,594 nm).
+    d_across = bypass._distance_nm(np.array([[0.0, -179.95]]), np.array([[0.0, 179.9]]), np.array([[0.0, 179.95]]))
+    assert float(d_across[0]) == pytest.approx(6.0, abs=0.05)
+
+
+def test_save_upload_cleans_up_temp_file_on_cancelled_error(monkeypatch):
+    created = []
+    real_ntf = app_main.tempfile.NamedTemporaryFile
+
+    def spy_ntf(*args, **kwargs):
+        fh = real_ntf(*args, **kwargs)
+        created.append(fh)
+        return fh
+
+    monkeypatch.setattr(app_main.tempfile, "NamedTemporaryFile", spy_ntf)
+
+    class _CancellingUpload:
+        def __init__(self):
+            self.calls = 0
+
+        async def read(self, _size: int) -> bytes:
+            self.calls += 1
+            if self.calls == 1:
+                return b"mmsi,lat,lon\n"
+            raise asyncio.CancelledError()
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(app_main._save_upload_with_size_limit_async(_CancellingUpload(), ".csv", max_bytes=1024))
+
+    assert len(created) == 1
+    assert created[0].closed is True
+    assert not os.path.exists(created[0].name)

@@ -1447,7 +1447,7 @@ async def _save_upload_with_size_limit_async(file: UploadFile, suffix: str, max_
                 )
             await asyncio.to_thread(_write_chunk, chunk)
         await asyncio.to_thread(tmp.close)
-    except Exception:
+    except BaseException:
         try:
             await asyncio.to_thread(tmp.close)
         except OSError:
