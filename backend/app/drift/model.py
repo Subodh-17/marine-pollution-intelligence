@@ -5,7 +5,7 @@ MODEL
 -----
 Standard oil-spill trajectory "leeway" formulation used operationally
 (e.g. NOAA GNOME, OpenDrift) at a level of fidelity appropriate for a
-hackathon prototype:
+prototype:
 
     drift_velocity = current_velocity + WIND_DRIFT_FACTOR * R(theta) * wind_velocity
 

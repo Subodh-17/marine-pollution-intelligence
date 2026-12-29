@@ -54,7 +54,7 @@ function renderApp(ui) {
  * leaving the "Upload & run" button enabled and ready to click - the exact
  * point every test below starts from. */
 function openModalAndSelectFile() {
-  fireEvent.click(screen.getByText('ANALYZE SATELLITE IMAGE'))
+  fireEvent.click(screen.getByText('Analyze satellite image'))
   const file = new File(['fake-tiff-bytes'], 'scene.tif', { type: 'image/tiff' })
   const input = document.querySelector('input[type="file"]')
   Object.defineProperty(input, 'files', { value: [file], writable: false })
@@ -229,7 +229,7 @@ describe('Real satellite upload: duplicate-request prevention and error/success 
 
   it('states truthfully that embedded GeoTIFF metadata is used when available', () => {
     renderApp(<App />)
-    fireEvent.click(screen.getByText('ANALYZE SATELLITE IMAGE'))
+    fireEvent.click(screen.getByText('Analyze satellite image'))
     expect(screen.getByText(/Embedded geographic GeoTIFF metadata is used when available/i)).toBeInTheDocument()
     expect(screen.queryByText(/This file format carries no embedded geolocation/i)).not.toBeInTheDocument()
   })

@@ -1,5 +1,5 @@
 # ONNX vs PyTorch Parity & Prediction Discrepancy Investigation Report
-**Marine Oil Spill Detection and Vessel Attribution Intelligence System (SIH-26143)**  
+**Marine Oil Spill Detection and Vessel Attribution Intelligence System**  
 **Component:** Scene Classifier V2 (`SceneClassifierV2`)  
 **Audit Date:** October 31, 2026  
 **Auditor:** Autonomous Systems & Senior ML Verification Agent  

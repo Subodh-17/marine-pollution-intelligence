@@ -1,6 +1,6 @@
-# DEMO GUIDE — exact SIH demonstration sequence
+# DEMO GUIDE — exact demonstration sequence
 
-## Setup (before the judges arrive)
+## Setup (before the audience arrives)
 
 ```bash
 # Terminal 1
@@ -63,10 +63,10 @@ and deterministic (the map's base tiles are the only piece that needs internet).
 8. **Timeline tab.** Show the drift-stage chain (T-24h → ... → PROBABLE ORIGIN → SATELLITE
    DETECTION → ... → T+48h) and the vessel-closest-approach axis beneath it.
 
-9. **Report tab.** Click **Download PDF** — hand the judges a real, generated investigation
+9. **Report tab.** Click **Download PDF** — hand the reviewers a real, generated investigation
    report with all 15 required sections, closing with the Limitations section read verbatim.
 
-## If a judge asks "is this real data?"
+## If a reviewer asks "is this real data?"
 
 Answer directly: *"The pipeline — detection, drift physics, AIS filtering, scoring — is fully
 real and unit-tested. The **inputs** in this demo are synthetic because this development
@@ -133,4 +133,4 @@ http://localhost:8000/docs
 ```
 
 `POST /api/spill/detect?mode=demo` returns the full investigation JSON in under a second — you
-can walk judges through the same narrative reading raw JSON if absolutely necessary.
+can walk reviewers through the same narrative reading raw JSON if absolutely necessary.

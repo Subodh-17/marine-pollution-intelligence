@@ -156,8 +156,8 @@ describe('Robustness Hardening - Frontend Components', () => {
         />
       )
 
-      expect(screen.getByText('Ocean Current (CMEMS):')).toBeInTheDocument()
-      expect(screen.getByText('Atmospheric Wind (ECMWF):')).toBeInTheDocument()
+      expect(screen.getByText('Ocean current (CMEMS)')).toBeInTheDocument()
+      expect(screen.getByText('Wind (ECMWF)')).toBeInTheDocument()
     })
   })
 })

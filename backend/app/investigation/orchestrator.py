@@ -1,6 +1,6 @@
 """
 Investigation orchestrator - the seam that wires together every pipeline
-stage described in Section 4 of the SIH brief:
+stage described in Section 4 of the project specification:
 
   SAR imagery -> preprocessing -> detection -> segmentation ->
   characterisation -> environment conditions -> hindcast -> origin ->

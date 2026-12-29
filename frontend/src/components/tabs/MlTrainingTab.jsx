@@ -34,7 +34,7 @@ function fmtNum(value, decimals = 3) {
 function fmtDate(iso) {
   if (!iso) return 'Not available'
   try {
-    return new Date(iso).toLocaleString()
+    return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
   } catch {
     return iso
   }
@@ -151,10 +151,8 @@ export default function MlTrainingTab() {
     <div>
       <div className="section-head">
         <div>
-          <span className="eyebrow">Model status & provenance</span>
-          <h1 className="page-title">ML Training</h1>
+          <h1 className="page-title">Model status</h1>
         </div>
-        <p>Genuine backend-verified model status - never hardcoded.</p>
       </div>
 
       {statusRes.loading && <p className="ml-empty-note">Loading model status…</p>}
@@ -266,7 +264,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
               <Row label="Dataset type" value={fmt(info.dataset_type)} />
               <Row
                 label="Dataset DOI"
-                value={dois ? dois.join(', ') : 'Not available'}
+                value={dois ? dois.map((d) => <div key={d}>{d}</div>) : 'Not available'}
               />
               <Row label="Training samples" value={fmt(info.dataset_split?.train)} />
               <Row label="Validation samples" value={fmt(info.dataset_split?.val)} />
@@ -351,7 +349,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                 <div className="kpi-card">
                   <div className="kpi-card__label">Completed Epochs</div>
                   <div className="kpi-card__value">{activeHistory.total_epochs ?? epochs.length}</div>
-                  <div className="kpi-card__sub">{isClassifier ? '40 of 40 epochs' : '20 of 20 epochs'}</div>
+                  <div className="kpi-card__sub">Recorded in training</div>
                 </div>
                 <div className="kpi-card">
                   <div className="kpi-card__label">Best Checkpoint</div>
@@ -414,16 +412,16 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                     <XAxis
                       dataKey="epoch"
                       stroke="var(--text-muted)"
-                      fontSize={11}
-                      label={{ value: 'Epoch', position: 'insideBottom', offset: -2, fill: 'var(--text-muted)', fontSize: 11 }}
+                      fontSize={13}
+                      label={{ value: 'Epoch', position: 'insideBottom', offset: -2, fill: 'var(--text-muted)', fontSize: 13 }}
                     />
                     {(metricView === 'loss' || metricView === 'both') && (
                       <YAxis
                         yAxisId="loss"
                         stroke="var(--text-muted)"
-                        fontSize={11}
+                        fontSize={13}
                         domain={['auto', 'auto']}
-                        label={{ value: 'Loss', angle: -90, position: 'insideLeft', fill: 'var(--text-muted)', fontSize: 11 }}
+                        label={{ value: 'Loss', angle: -90, position: 'insideLeft', fill: 'var(--text-muted)', fontSize: 13 }}
                       />
                     )}
                     {(metricView === 'metric' || metricView === 'both') && (
@@ -431,7 +429,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                         yAxisId={metricView === 'both' ? 'metric' : 'loss'}
                         orientation={metricView === 'both' ? 'right' : 'left'}
                         stroke="var(--signal-green)"
-                        fontSize={11}
+                        fontSize={13}
                         domain={[0, 1]}
                         tickFormatter={(v) => `${Math.round(v * 100)}%`}
                         label={{
@@ -439,12 +437,12 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                           angle: metricView === 'both' ? 90 : -90,
                           position: metricView === 'both' ? 'insideRight' : 'insideLeft',
                           fill: 'var(--signal-green)',
-                          fontSize: 11,
+                          fontSize: 13,
                         }}
                       />
                     )}
                     <Tooltip
-                      contentStyle={{ background: 'var(--bg-panel-raised)', border: '1px solid var(--border-hairline)', borderRadius: 6, fontSize: 12 }}
+                      contentStyle={{ background: 'var(--bg-panel-raised)', border: '1px solid var(--border-hairline)', borderRadius: 6, fontSize: 13 }}
                       formatter={(val, name) => {
                         if (val == null) return ['Not recorded', name]
                         if (typeof val === 'number') {
@@ -456,14 +454,14 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                         return [val, name]
                       }}
                     />
-                    <Legend wrapperStyle={{ fontSize: 12 }} />
+                    <Legend wrapperStyle={{ fontSize: 13 }} />
                     {bestEpoch && (
                       <ReferenceLine
                         yAxisId="loss"
                         x={bestEpoch}
                         stroke="var(--signal-green)"
                         strokeDasharray="4 3"
-                        label={{ value: `Best: Ep ${bestEpoch}`, fill: 'var(--signal-green)', fontSize: 11, position: 'top' }}
+                        label={{ value: `Best: Ep ${bestEpoch}`, fill: 'var(--signal-green)', fontSize: 13, position: 'top' }}
                       />
                     )}
                     {(metricView === 'loss' || metricView === 'both') && (
@@ -542,7 +540,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
           ) : metrics && metrics.metrics_available ? (
             <>
               <div style={{ marginBottom: 'var(--sp-4)', background: 'var(--bg-inset)', padding: '12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-hairline)' }}>
-                <h3 style={{ fontSize: '13px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 8px 0' }}>
+                <h3 style={{ fontSize: '14px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 8px 0' }}>
                   Whole App Accuracy
                 </h3>
                 {metrics.full_pipeline ? (
@@ -553,7 +551,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                       <div className="kpi-card"><div className="kpi-card__label">False Oil Alarms</div><div className="kpi-card__value">{fmtPct(metrics.full_pipeline.false_alarm_rate)}</div><div className="kpi-card__sub">{metrics.full_pipeline.non_oil_called_oil} of {metrics.full_pipeline.non_oil_scenes} scenes without oil</div></div>
                       <div className="kpi-card"><div className="kpi-card__label">Oil Area Found</div><div className="kpi-card__value">{fmtPct(metrics.full_pipeline.oil_pixel_recall)}</div><div className="kpi-card__sub">of all oil pixels</div></div>
                     </div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                    <div style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
                       What users get from an upload, measured {metrics.full_pipeline.measured_on} on revision {metrics.full_pipeline.code_revision.slice(0, 7)}. The figures below test each model alone. {metrics.full_pipeline.caveats.join(' ')}
                     </div>
                   </>
@@ -564,13 +562,13 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
 
               {/* Honest Metric Hierarchy */}
               <div style={{ marginBottom: 'var(--sp-4)' }}>
-                <h3 style={{ fontSize: '13px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 8px 0' }}>
-                  Metric Hierarchy: Pixel-Pooled vs. Macro Scene vs. Historical
+                <h3 style={{ fontSize: '14px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 8px 0' }}>
+                  Segmentation accuracy, calculated three ways
                 </h3>
-                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '10px', lineHeight: 1.5 }}>
+                <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '10px', lineHeight: 1.5 }}>
                   Unweighted scene averages inflate recall when empty-mask scenes receive recall = 1.0. Honest pixel-pooled recall ({fmtPct(metrics.pixel_pooled?.recall)}) and oil-scene macro recall ({fmtPct(metrics.oil_scene_macro?.recall)}) are reported directly from backend evaluation artifacts.
                 </div>
-                <div className="table-scroll-wrap">
+                <div className="table-scroll-wrap" tabIndex={0} role="region" aria-label="Segmentation accuracy, calculated three ways (scrolls sideways)">
                   <table className="ml-category-table" style={{ marginBottom: 'var(--sp-4)' }}>
                     <thead>
                       <tr>
@@ -589,7 +587,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                         <td style={{ color: 'var(--signal-amber)', fontWeight: 'bold' }}>{fmtPct(metrics.pixel_pooled?.recall)}</td>
                         <td>{fmtPct(metrics.pixel_pooled?.f1)}</td>
                         <td>{fmtPct(metrics.pixel_pooled?.iou)}</td>
-                        <td><span className="bento-badge bento-badge--green">Honest Benchmark</span></td>
+                        <td><span className="bento-badge bento-badge--green">Use this one</span></td>
                       </tr>
                       <tr>
                         <td><strong>Oil-Scene Macro Mean</strong></td>
@@ -597,7 +595,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                         <td>{fmtPct(metrics.oil_scene_macro?.recall)}</td>
                         <td>{fmtPct(metrics.oil_scene_macro?.f1)}</td>
                         <td>{fmtPct(metrics.oil_scene_macro?.iou)}</td>
-                        <td><span className="bento-badge bento-badge--cyan">Oil Scenes Only</span></td>
+                        <td><span className="bento-badge bento-badge--cyan">Oil scenes only</span></td>
                       </tr>
                       <tr>
                         <td><em>Historical All-Scene Mean</em></td>
@@ -605,7 +603,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                         <td>{fmtPct(metrics.recall)}</td>
                         <td>{fmtPct(metrics.f1)}</td>
                         <td>{fmtPct(metrics.iou)}</td>
-                        <td><span className="bento-badge bento-badge--amber">Inflated Empty-GT</span></td>
+                        <td><span className="bento-badge bento-badge--amber">Too optimistic</span></td>
                       </tr>
                     </tbody>
                   </table>
@@ -614,7 +612,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
 
               {/* SceneClassifierV2 on its own (whole app: card above) */}
               <div style={{ marginBottom: 'var(--sp-4)', background: 'var(--bg-inset)', padding: '12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-hairline)' }}>
-                <h3 style={{ fontSize: '13px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 8px 0' }}>
+                <h3 style={{ fontSize: '14px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 8px 0' }}>
                   SceneClassifierV2 alone (256 × 256 input)
                 </h3>
                 <div className="ml-metric-grid" style={{ marginBottom: '8px' }}>
@@ -623,7 +621,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                   <div className="kpi-card"><div className="kpi-card__label">False Alarm Rate</div><div className="kpi-card__value" style={{ color: 'var(--signal-cyan)' }}>{fmtPct(metrics.classifier_metrics?.false_alarm_rate)}</div><div className="kpi-card__sub">{metrics.classifier_metrics?.oil_metrics?.false_positive != null ? `${metrics.classifier_metrics.oil_metrics.false_positive} non-oil false positives` : 'Unavailable'}</div></div>
                   <div className="kpi-card"><div className="kpi-card__label">Expected Calibration Error</div><div className="kpi-card__value">{fmtNum(metrics.classifier_metrics?.expected_calibration_error ?? metrics.classifier_metrics?.ece, 4)}</div></div>
                 </div>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
                   Three-class overall accuracy: {fmtPct(metrics.classifier_metrics?.accuracy ?? activeHistory?.reported_test_accuracy)}.
                 </div>
               </div>
@@ -631,10 +629,10 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
               {/* Slick-Size Quartile Breakdown */}
               {metrics.slick_size_quartiles && (
                 <div style={{ marginBottom: 'var(--sp-4)' }}>
-                  <h3 style={{ fontSize: '13px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 6px 0' }}>
+                  <h3 style={{ fontSize: '14px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 6px 0' }}>
                     Accuracy by slick size
                   </h3>
-                  <div className="table-scroll-wrap">
+                  <div className="table-scroll-wrap" tabIndex={0} role="region" aria-label="Accuracy by slick size (scrolls sideways)">
                   <table className="ml-category-table">
                     <thead>
                       <tr>
@@ -658,9 +656,9 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                           <td>{q.predicted_to_true_area_ratio != null ? `${q.predicted_to_true_area_ratio.toFixed(2)}x` : '—'}</td>
                           <td>
                             {qKey === 'Q4_largest' ? (
-                              <span style={{ color: 'var(--signal-coral)', fontSize: '11px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                              <span style={{ color: 'var(--signal-coral)', fontSize: '13px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
                                 <span>Under-segmentation: RF ~35–45px vs slicks 85–226px</span>
-                                <span style={{ color: 'var(--text-muted)', fontSize: '10px' }}>
+                                <span style={{ color: 'var(--text-muted)', fontSize: '12.5px' }}>
                                   {info.multiscale_enabled === true
                                     ? 'Multiscale pass for large slicks: on (experimental)'
                                     : info.multiscale_enabled === false
@@ -669,7 +667,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                                 </span>
                               </span>
                             ) : (
-                              <span style={{ color: 'var(--signal-green)', fontSize: '11px' }}>Nominal</span>
+                              <span style={{ color: 'var(--signal-green)', fontSize: '13px' }}>Nominal</span>
                             )}
                           </td>
                         </tr>
@@ -691,10 +689,10 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
 
               {metrics.per_category && (
                 <div style={{ marginTop: 'var(--sp-4)' }}>
-                  <h3 style={{ fontSize: '13px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 6px 0' }}>
+                  <h3 style={{ fontSize: '14px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 6px 0' }}>
                     Per-Category Scene Segmentation
                   </h3>
-                  <div className="table-scroll-wrap">
+                  <div className="table-scroll-wrap" tabIndex={0} role="region" aria-label="Model results by category (scrolls sideways)">
                   <table className="ml-category-table">
                     <thead>
                       <tr><th>Category</th><th>Precision</th><th>Recall</th><th>F1</th><th>IoU</th><th>Scenes</th></tr>
@@ -724,7 +722,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
             </>
           ) : (
             <>
-              <p className="ml-empty-note">Genuine evaluation metrics are not available yet.</p>
+              <p className="ml-empty-note">Evaluation metrics are not available yet.</p>
               {metrics?.reason && <p className="caveat-note">{metrics.reason}</p>}
             </>
           )}
@@ -736,7 +734,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
           <table className="ml-table">
             <tbody>
               <Row label="Training source" value={fmt(info.dataset_used_for_training)} />
-              <Row label="Dataset DOI" value={dois ? dois.join(', ') : 'Not available'} />
+              <Row label="Dataset DOI" value={dois ? dois.map((d) => <div key={d}>{d}</div>) : 'Not available'} />
               <Row label="Model version" value={fmt(info.model_version)} />
               <Row label="Checkpoint source" value={fmt(info.segmenter_checkpoint_filename)} />
               <Row label="Training config available" value={info.preprocessing_version ? 'Yes' : 'Not available'} />

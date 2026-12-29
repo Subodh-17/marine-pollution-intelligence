@@ -4,7 +4,7 @@ ML prototype detector (app/ml/detector.py, app/satellite/real_image.py).
 
 These exercise the ACTUAL bundled sample SAR images in
 backend/data/sample_sar/ (real dual-polarization GeoTIFFs carried over from
-the SIH26143_Marine_Spill_Intelligence_Platform project), not synthetic
+the Marine_Spill_Intelligence_Platform project), not synthetic
 stand-ins, so a failure here means the real upload path is actually broken.
 
 Per project policy, these tests do not assert what label the ML detector

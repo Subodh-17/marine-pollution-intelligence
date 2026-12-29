@@ -76,7 +76,7 @@ code and pass against the fix (reverted and re-applied live to verify this, not 
    `tileerror` event from an already-superseded `<TileLayer>` instance could push
    `providerIndex` one past the end of `TILE_PROVIDERS`, crashing the entire Overview/AIS map
    with `Cannot read properties of undefined (reading 'url')` — caught by the ErrorBoundary, so
-   the very first tab a judge sees after "Run Demo Investigation" showed a "This section
+   the very first tab a reviewer sees after "Run Demo Investigation" showed a "This section
    couldn't be rendered" card instead of the map. Fixed by gating and clamping off a `useRef`
    that's always synchronously current, making the index mathematically unable to leave the
    valid range regardless of event timing. New test: `src/test/InteractiveMap.test.jsx`.
@@ -143,7 +143,7 @@ data/coordinates/AIS records/attribution evidence were invented — all fixes ab
 pure bug fixes (crashes, ordering, missing headers) or doc corrections against already-real
 code.
 
-## Full-project audit pass against the SIH brief (previous — see AUDIT_LOG.md's matching entry for full detail)
+## Full-project audit pass against the project specification (previous — see AUDIT_LOG.md's matching entry for full detail)
 
 Re-ran everything fresh in this session rather than trusting the numbers in the section below.
 **Backend:** `pytest tests -q` → **246 passed, 14 skipped, 0 failed** (all skips are
@@ -230,18 +230,18 @@ verified only via the synthetic/mocked fallback logic. Zenodo integration remain
 future work (`ENABLE_ZENODO_DATA=false`). No frontend login screen exists for the (disabled by
 default) auth backend. SQLite only; no PostgreSQL client dependency was added.
 
-**Documentation fixes made this pass:** `SIH_REQUIREMENT_MATRIX.md` row L corrected a stale
+**Documentation fixes made this pass:** `REQUIREMENT_MATRIX.md` row L corrected a stale
 `7/7` frontend test count to `12/12` (the file's own summary paragraph elsewhere already said
 12 — an inconsistency within the same file). `MODEL_CARD.md`'s "torch could not be imported"
 paragraph, accurate for every earlier pass, was rewritten to describe this pass's successful
 install and real inference run instead of leaving stale text standing.
 
-**ZIP:** repackaged as `Marine_Pollution_Intelligence_SIH_FINAL.zip`, single root folder
-`Marine_Pollution_Intelligence_SIH_FINAL/`, extracted afterward and re-verified (see the end of
+**ZIP:** repackaged as `Marine_Pollution_Intelligence.zip`, single root folder
+`Marine_Pollution_Intelligence/`, extracted afterward and re-verified (see the end of
 this document / the accompanying chat response for the extraction check and forbidden-file
 absence confirmation).
 
-## "Remove remaining limitations" upgrade pass (previous — this ZIP, `Marine_Pollution_Intelligence_SIH_FINAL_10.zip`)
+## "Remove remaining limitations" upgrade pass (previous — this ZIP, `Marine_Pollution_Intelligence_10.zip`)
 
 This is the current, authoritative validation status. The sections below it are an accurate
 historical record of earlier sessions and are preserved as-is; use the numbers in *this*
@@ -300,16 +300,16 @@ instruction); no frontend login screen was built for the new auth backend.
   store cleared mid-test, investigation still reachable from SQLite), and all four export
   formats (PDF/Markdown/CSV/GeoJSON) were re-verified via `TestClient`-driven calls against the
   real, running application code.
-- ZIP repackaged as `Marine_Pollution_Intelligence_SIH_FINAL_10.zip`, extracted into a clean
+- ZIP repackaged as `Marine_Pollution_Intelligence_10.zip`, extracted into a clean
   temporary directory, and confirmed to contain exactly one top-level folder
-  (`Marine_Pollution_Intelligence_SIH_FINAL/`) with no `__pycache__`, `.pytest_cache`,
+  (`Marine_Pollution_Intelligence/`) with no `__pycache__`, `.pytest_cache`,
   `node_modules`, `dist`, virtual environment, or leftover database/upload files.
 
 ## Production-readiness + ML-interface hardening pass (previous)
 
 This is the current, authoritative validation status of the project as shipped in
-`Marine_Pollution_Intelligence_SIH_FINAL.zip` (repackaged and renamed from
-`Marine_Pollution_Intelligence_SIH_PRODUCTION_ML_FINAL.zip` during the final packaging pass —
+`Marine_Pollution_Intelligence.zip` (repackaged and renamed from
+`Marine_Pollution_Intelligence_PRODUCTION_ML.zip` during the final packaging pass —
 no code change, folder/zip naming only). The sections below it are an
 accurate historical record of earlier sessions and are preserved as-is; use the numbers in
 *this* section for the current state. See the chat response that accompanied this ZIP for the
@@ -402,21 +402,21 @@ was true *at that earlier time*.
   8 new tests cover this, both through the real HTTP endpoint and at the unit level.
 - Report title changed from "Oil Spill Investigation Report" to "Marine Pollution Intelligence
   Investigation Report" in both the generated Markdown/PDF report and the Report tab UI.
-- Repackaged as a single-root-folder ZIP (`Marine_Pollution_Intelligence_SIH_FINAL/`), verified
+- Repackaged as a single-root-folder ZIP (`Marine_Pollution_Intelligence/`), verified
   by extracting into a clean temporary directory and inspecting the resulting tree.
 
-## Merge pass: SIH26143_Marine_Spill_Intelligence_Platform → this project
+## Merge pass: Marine_Spill_Intelligence_Platform → this project
 
 This section documents a subsequent merge pass performed on top of everything below (which
 remains an accurate historical record of this project's own development). Two archives were
 merged: this project (`marine-pollution-intel`, used as the architectural base) and
-`SIH26143_Marine_Spill_Intelligence_Platform` (source of the ML detector and the bundled
+`Marine_Spill_Intelligence_Platform` (source of the ML detector and the bundled
 sample SAR-like imagery). See `MERGE_MATRIX.md` for the full component-by-component comparison
 and rationale.
 
 **What was added, concretely:**
 - `app/ml/detector.py` + `app/ml/architectures.py` — an optional PyTorch CNN classifier + U-Net
-  segmenter, ported from SIH26143 with its checkpoint-loading bug fixed (was silently failing to
+  segmenter, ported from the earlier Marine Spill project with its checkpoint-loading bug fixed (was silently failing to
   load wrapped training checkpoints; now unwraps and loads strictly, zero errors). Honestly
   labelled `ML_PROTOTYPE_SYNTHETIC_TRAINED` everywhere it surfaces — see `MODEL_CARD.md` §6.
 - `app/satellite/real_image.py` + `POST /api/satellite/upload` — real GeoTIFF/PNG upload,
@@ -424,7 +424,7 @@ and rationale.
   zero duplication.
 - `GET /api/ml/status` and three new export endpoints (`vessels.csv`, `spill_polygon.geojson`,
   `vessel_tracks.geojson`), all built from the existing in-memory `Investigation` object.
-- Five sample SAR-like GeoTIFFs (`backend/data/sample_sar/`, carried over from SIH26143) so the
+- Five sample SAR-like GeoTIFFs (`backend/data/sample_sar/`, carried over from the earlier Marine Spill project) so the
   real-upload path can be tried immediately — real files with procedurally-generated (not
   satellite-acquired) pixel data; see `DATA_PIPELINE.md` §1a.
 - Frontend: a new "Use real satellite image" upload modal, wired the same way the existing
@@ -435,7 +435,7 @@ and rationale.
   deterministic demo scenario always detects something; the new real-upload path makes a true
   no-detection result newly reachable, so it was fixed as part of this merge.
 
-**What was deliberately NOT taken from SIH26143:** its own FastAPI app/orchestrator, its ML-only
+**What was deliberately NOT taken from the earlier Marine Spill project:** its own FastAPI app/orchestrator, its ML-only
 detection-as-primary-path design, its frontend, its hardcoded scenario coordinates, its fabricated
 evaluation-metrics function (already independently found and fixed in a prior session on that
 project, but the fix itself wasn't relevant here since this project's evaluation approach - "no
@@ -480,7 +480,7 @@ A `marine-pollution-intel-final.zip` was uploaded and inspected directly (diffed
 against the working copy already in this environment). It contained exactly one genuine,
 adoptable improvement beyond what was already here — `/api/ais/analyze`'s response was missing
 `total_raw_records`/`cleaned_records`/`within_spatial_filter`, so the AIS tab's funnel showed a
-stale `—` for "Within radius" after a judge actually touched the filter sliders. That fix was
+stale `—` for "Within radius" after a reviewer actually touched the filter sliders. That fix was
 verified and adopted (see Bug #5 below). An earlier draft of this handoff file (bundled in that
 same upload) also described a prior "browser verification pass" with very specific numbers and
 a Playwright screenshot session — those specific claims were **not** independently reproducible
@@ -814,7 +814,7 @@ accordingly — not just echoed back unchanged.
   browser test that the app degrades gracefully (SVG overlays still render) when they're
   unavailable, but a real demo venue should have working internet for the polished look.
 
-## SIH demo sequence
+## Demo sequence
 
 See `DEMO_GUIDE.md` for the full narrated script. Verified this session, in order: start both
 servers → open `http://localhost:5173` → **RUN DEMO INVESTIGATION** → Dashboard (KPIs + map) →

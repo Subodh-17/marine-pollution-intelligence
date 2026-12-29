@@ -9,7 +9,7 @@ can only produce a coarse heuristic bucket from spreading/thinning proxies
 (area-to-perimeter ratio, aspect ratio elongation under assumed wind/current
 stretching), and we must say so honestly.
 
-Per the SIH spec (Section 9): "If reliable age estimation is not possible
+Per the project specification (Section 9): "If reliable age estimation is not possible
 from the available data, explicitly show 'Age estimate unavailable / low
 confidence.' Do not invent an age."
 """

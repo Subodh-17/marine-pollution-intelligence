@@ -1,7 +1,7 @@
-# Smart India Hackathon (SIH) — Final Five-Minute Presentation Script
+# Final Five-Minute Presentation Script
 
 **Project Title:** Marine Pollution Intelligence & Spill-Aware Maritime Navigation Platform  
-**Target Audience:** SIH Jury Panel (Maritime Domain Specialists, AI/ML Researchers, Defense/Coast Guard Evaluators, Software Architects)  
+**Target Audience:** Review panel (Maritime Domain Specialists, AI/ML Researchers, Defense/Coast Guard Evaluators, Software Architects)  
 **Total Allocated Duration:** 5 Minutes (300 Seconds) + 3 Minutes Q&A  
 **Production URLs:**
 - **Live Frontend Application:** [marine-pollution-intelligence-sih.vercel.app](https://marine-pollution-intelligence-sih.vercel.app)
@@ -13,7 +13,7 @@
 ## Presentation Delivery Principles
 1. **Never exaggerate or fabricate:** Cite measured benchmark statistics from the held-out 450 Zenodo Sentinel-1 SAR test scenes ($N=450$, Platt calibrated $T=1.0879$).
 2. **Honest Legal Boundary:** State clearly that AIS vessel ranking produces *investigative prioritization leads*, not criminal proof of guilt.
-3. **Judge Recommendation Highlight:** Explicitly highlight the **Spill-Aware Maritime Route Optimization and Fuel Intelligence System** implemented directly in response to hackathon evaluation feedback.
+3. **Key Recommendation Highlight:** Explicitly highlight the **Spill-Aware Maritime Route Optimization and Fuel Intelligence System** implemented directly in response to project evaluation feedback.
 4. **Tight Coordination:** Speaker 1 narrates the problem, science, and AI; Speaker 2 operates the live dashboard.
 
 ---
@@ -26,7 +26,7 @@
   1:15 ─── 1:55 : Despeckling, SpillUNet & Platt-Calibrated Confidence
   1:55 ─── 2:35 : Hydrodynamic Drift & Probabilistic Gaussian Trajectory
   2:35 ─── 3:15 : AIS Spatio-Temporal Correlation (Investigative Leads)
-  3:15 ─── 4:15 : Judge Feature: Spill-Aware Routing & Fuel Intelligence
+  3:15 ─── 4:15 : Key Feature: Spill-Aware Routing & Fuel Intelligence
   4:15 ─── 4:45 : Benchmark Verification, Safety Gates & Reproducibility
   4:45 ─── 5:00 : Regulatory Compliance (IMO / SOLAS) & Live Conclusion
 ```
@@ -40,7 +40,7 @@
 - The map is centered on the Indian Exclusive Economic Zone (EEZ) showing Arabian Sea / Bay of Bengal shipping lanes.
 
 **Speaker 1 (Opening):**
-> "Respected jury members, over 90% of global trade and 70% of India's petroleum imports travel across our sea lanes. Every day, thousands of merchant vessels transit the Indian Exclusive Economic Zone—spanning 2.3 million square kilometers.
+> "Respected reviewers, over 90% of global trade and 70% of India's petroleum imports travel across our sea lanes. Every day, thousands of merchant vessels transit the Indian Exclusive Economic Zone—spanning 2.3 million square kilometers.
 > 
 > Contrary to popular belief, catastrophic tanker collisions account for less than 15% of marine oil pollution. The vast majority stems from illicit, deliberate bilge dumping under the cover of night. By the time coast guard vessels or patrol aircraft arrive, the slick has dispersed, evidence is compromised, and the offending vessel has escaped international waters.
 > 
@@ -121,11 +121,11 @@
 > 3. **Vessel Risk Profile:** Type weighting (Crude Tanker vs Container Ship vs Fishing).
 > 4. **Kinematic Anomalies:** Course alterations or slow-steaming characteristic of tank washing operations.
 > 
-> **Important Legal Boundary:** We explicitly state to judges and operators that this ranking produces **investigative leads**, not legal conviction. AIS signals can suffer clock jitter or spoofing. Our system provides actionable surveillance prioritization for maritime patrol aircraft to perform physical dye or fluorosensor sampling."
+> **Important Legal Boundary:** We explicitly state to reviewers and operators that this ranking produces **investigative leads**, not legal conviction. AIS signals can suffer clock jitter or spoofing. Our system provides actionable surveillance prioritization for maritime patrol aircraft to perform physical dye or fluorosensor sampling."
 
 ---
 
-### Segment 6: Judge Feature — Spill-Aware Routing & Fuel Intelligence (3:15 – 4:15) | 60 Seconds
+### Segment 6: Key Feature — Spill-Aware Routing & Fuel Intelligence (3:15 – 4:15) | 60 Seconds
 
 **Screen Action:**
 - Click the **Route Planner Tab**.
@@ -139,7 +139,7 @@
 - Point out the **Fuel Indication Meter** and the **Comparative Metrics Table**.
 
 **Speaker 1:**
-> "In earlier hackathon evaluation rounds, the judges asked: *'Once an oil slick is detected, how do commercial vessels safely navigate around it without excessive fuel waste?'*
+> "In earlier reviews, the reviewers asked: *'Once an oil slick is detected, how do commercial vessels safely navigate around it without excessive fuel waste?'*
 > 
 > We engineered the **Spill-Aware Maritime Route Optimization and Fuel Intelligence System**:
 > 1. **Automated Spill Integration:** As you see, the slick polygon detected in our SAR analysis is automatically fed into the maritime graph engine—no manual drawing required.
@@ -193,6 +193,6 @@
 ## Technical Equipment & Demonstration Checklist
 - [x] Primary laptop connected to HDMI projector (1920x1080).
 - [x] Secondary backup laptop running local containerized mirror (`localhost:5173` and `localhost:8000`).
-- [x] Production URLs pre-warmed 5 minutes before judging to avoid Render cold-start latency.
+- [x] Production URLs pre-warmed 5 minutes before the demonstration to avoid Render cold-start latency.
 - [x] Browser tabs arranged: 1. Live Dashboard, 2. Route Planner, 3. ML Status, 4. Zenodo Manifest.
 - [x] Laser pointer / presenter remote tested.

@@ -1,8 +1,8 @@
-# Phase 6 — Final SIH Competition Handover Report
-## Smart India Hackathon (SIH-26143) — Marine Pollution Intelligence & Route Optimization
+# Phase 6 — Final Demonstration Handover Report
+## Marine Pollution Intelligence & Route Optimization
 
 **Evaluation Date:** October 30, 2026  
-**Repository:** `E:\Projects\Marine_Pollution_Intelligence_SIH_FINAL`  
+**Repository:** `E:\Projects\Marine_Pollution_Intelligence`  
 **Git Baseline Commit:** `9774ca0` (HEAD: `d9df2bc`)  
 **Production Frontend:** `https://marine-pollution-intelligence-sih.vercel.app`  
 **Production Backend:** `https://marine-pollution-intelligence-api.onrender.com`  
@@ -10,13 +10,13 @@
 
 ---
 
-## 1. Definitive Competition Handover Status
+## 1. Definitive Demonstration Handover Status
 
 ### **STATUS: READY WITH MANUAL CONTINGENCIES**
 
-The Marine Pollution Intelligence platform is fully developed, tested, scientifically verified, and presentation-ready. All core and hackathon-recommended features—including Sentinel-1 SAR ingestion, SpillUNet segmentation, Platt-calibrated CNN classification, hydrodynamic drift modeling, Bayesian AIS vessel correlation, and the **Spill-Aware Maritime Route Optimization and Fuel Intelligence System**—are operational on both cloud production and local mirrors.
+The Marine Pollution Intelligence platform is fully developed, tested, scientifically verified, and presentation-ready. All core and project-recommended features—including Sentinel-1 SAR ingestion, SpillUNet segmentation, Platt-calibrated CNN classification, hydrodynamic drift modeling, Bayesian AIS vessel correlation, and the **Spill-Aware Maritime Route Optimization and Fuel Intelligence System**—are operational on both cloud production and local mirrors.
 
-The classification is designated as **READY WITH MANUAL CONTINGENCIES** because live demonstration success in a high-stakes competition venue requires four documented manual operator actions (container warm-up, offline tile pre-caching, local mirror standby, and tab setup) to guarantee resilience against venue Wi-Fi failure and cloud container sleeping.
+The classification is designated as **READY WITH MANUAL CONTINGENCIES** because live demonstration success in a high-stakes demonstration venue requires four documented manual operator actions (container warm-up, offline tile pre-caching, local mirror standby, and tab setup) to guarantee resilience against venue Wi-Fi failure and cloud container sleeping.
 
 ---
 
@@ -40,7 +40,7 @@ All three execution log and claim discrepancies identified from Phase 5 have bee
 
 ## 3. Exact Remaining Actions You Must Perform Manually Before Presenting
 
-To ensure a flawless live demonstration before the SIH jury, execute these 5 manual actions:
+To ensure a flawless live demonstration for reviewers, execute these 5 manual actions:
 
 ```
   ┌────────────────────────────────────────────────────────────────────────┐
@@ -55,12 +55,12 @@ To ensure a flawless live demonstration before the SIH jury, execute these 5 man
 ```
 
 ### Action 1: Pre-Flight Cloud Warm-Up (T - 10 Minutes)
-Render free-tier containers spin down after 15 minutes of inactivity. Run this single command in PowerShell 10 minutes prior to judging to prevent a 15-second cold-start delay during the demo:
+Render free-tier containers spin down after 15 minutes of inactivity. Run this single command in PowerShell 10 minutes prior to the demonstration to prevent a 15-second cold-start delay during the demo:
 ```powershell
 python -c "import urllib.request; [urllib.request.urlopen(f'https://marine-pollution-intelligence-api.onrender.com{ep}', timeout=25) for ep in ['/health', '/ready', '/api/routes/ports', '/api/routes/spills']]; print('Render Cloud Container is Warm!')"
 ```
 
-### Action 2: Offline Map Tile Pre-Caching (Morning of Competition)
+### Action 2: Offline Map Tile Pre-Caching (Morning of Demonstration)
 Leaflet map background tiles are requested from OpenStreetMap / CartoDB. If venue Wi-Fi blocks external traffic, vector overlays (polygons, lines, ship icons) will still render, but raster map tiles will show as dark grid squares unless cached by your browser:
 1. Connect laptop to your mobile phone hotspot.
 2. Open `http://localhost:5173` in Google Chrome.
@@ -71,13 +71,13 @@ Leaflet map background tiles are requested from OpenStreetMap / CartoDB. If venu
 Keep a local air-gapped mirror running in the background as a zero-network fallback:
 - **Terminal 1 (Backend):**
   ```powershell
-  cd E:\Projects\Marine_Pollution_Intelligence_SIH_FINAL\backend
+  cd E:\Projects\Marine_Pollution_Intelligence\backend
   $env:PYTHONPATH = "."
   uvicorn app.main:app --host 127.0.0.1 --port 8000
   ```
 - **Terminal 2 (Frontend):**
   ```powershell
-  cd E:\Projects\Marine_Pollution_Intelligence_SIH_FINAL\frontend
+  cd E:\Projects\Marine_Pollution_Intelligence\frontend
   npm run dev
   ```
 
@@ -90,31 +90,31 @@ Arrange 4 clean tabs and press `F11` for fullscreen presentation mode:
 
 ### Action 5: Print or Position Rapid Defense Cheatsheets
 Place physical copies or secondary laptop displays of:
-- [SIH_FINAL_OPERATOR_QUICKSTART.md](./SIH_FINAL_OPERATOR_QUICKSTART.md) — Timed 5-minute cue card for Speaker 1 and Speaker 2.
-- [SIH_FINAL_JUDGE_DEFENSE_CHEATSHEET.md](./SIH_FINAL_JUDGE_DEFENSE_CHEATSHEET.md) — 10 rapid-fire answers for jury Q&A.
+- [FINAL_OPERATOR_QUICKSTART.md](./FINAL_OPERATOR_QUICKSTART.md) — Timed 5-minute cue card for Speaker 1 and Speaker 2.
+- [FINAL_TECHNICAL_ANSWERS_CHEATSHEET.md](./FINAL_TECHNICAL_ANSWERS_CHEATSHEET.md) — 10 rapid-fire answers for reviewer Q&A.
 
 ---
 
-## 4. Master Competition Handover Index
+## 4. Master Demonstration Handover Index
 
-The complete Phase 6 competition handover package is indexed below:
+The complete Phase 6 demonstration handover package is indexed below:
 
 | # | Document | Primary Role |
 |---|---|---|
-| **1** | [PHASE_6_FINAL_COMPETITION_HANDOVER_REPORT.md](./PHASE_6_FINAL_COMPETITION_HANDOVER_REPORT.md) | Master release verdict, status, and manual contingency actions |
+| **1** | [PHASE_6_FINAL_HANDOVER_REPORT.md](./PHASE_6_FINAL_HANDOVER_REPORT.md) | Master release verdict, status, and manual contingency actions |
 | **2** | `PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md` | Forensic resolution of Phase 5 execution logs and claim bounds |
-| **3** | [SIH_OFFLINE_DEMO_CONTINGENCY.md](./SIH_OFFLINE_DEMO_CONTINGENCY.md) | Air-gapped startup procedures, asset inventories, and tile pre-caching |
-| **4** | [SIH_FINAL_OPERATOR_QUICKSTART.md](./SIH_FINAL_OPERATOR_QUICKSTART.md) | Minute-by-minute speaking cues and screen operator guide |
-| **5** | [SIH_FINAL_SYSTEM_ARCHITECTURE.md](./SIH_FINAL_SYSTEM_ARCHITECTURE.md) | End-to-end technical blueprint covering SAR, DL, drift, AIS, routing, and fuel |
-| **6** | [SIH_FINAL_MODEL_METRICS_CHEATSHEET.md](./SIH_FINAL_MODEL_METRICS_CHEATSHEET.md) | Complete defensible metrics cheat sheet (79.33% ONNX, 91.23% F1, etc.) |
-| **7** | [SIH_FINAL_JUDGE_DEFENSE_CHEATSHEET.md](./SIH_FINAL_JUDGE_DEFENSE_CHEATSHEET.md) | 10 rapid-fire 30-second defenses for jury cross-examination |
-| **8** | [SIH_FINAL_RELEASE_HANDOVER.md](./SIH_FINAL_RELEASE_HANDOVER.md) | Official software release sign-off and baseline freeze confirmation |
-| **9** | [SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md](./SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md) | Full spoken presentation narrative (rehearsed at 4m 35s) |
-| **10**| [SIH_LIVE_DEMO_RUNBOOK.md](./SIH_LIVE_DEMO_RUNBOOK.md) | Complete 24-step click-by-click operational runbook |
-| **11**| [SIH_DEMO_DATA_MANIFEST.md](./SIH_DEMO_DATA_MANIFEST.md) | Provenance manifest of SAR scenes, vessel profiles, and ports |
+| **3** | [OFFLINE_DEMO_CONTINGENCY.md](./OFFLINE_DEMO_CONTINGENCY.md) | Air-gapped startup procedures, asset inventories, and tile pre-caching |
+| **4** | [FINAL_OPERATOR_QUICKSTART.md](./FINAL_OPERATOR_QUICKSTART.md) | Minute-by-minute speaking cues and screen operator guide |
+| **5** | [FINAL_SYSTEM_ARCHITECTURE.md](./FINAL_SYSTEM_ARCHITECTURE.md) | End-to-end technical blueprint covering SAR, DL, drift, AIS, routing, and fuel |
+| **6** | [FINAL_MODEL_METRICS_CHEATSHEET.md](./FINAL_MODEL_METRICS_CHEATSHEET.md) | Complete defensible metrics cheat sheet (79.33% ONNX, 91.23% F1, etc.) |
+| **7** | [FINAL_TECHNICAL_ANSWERS_CHEATSHEET.md](./FINAL_TECHNICAL_ANSWERS_CHEATSHEET.md) | 10 rapid-fire 30-second defenses for reviewer cross-examination |
+| **8** | [FINAL_RELEASE_HANDOVER.md](./FINAL_RELEASE_HANDOVER.md) | Official software release sign-off and baseline freeze confirmation |
+| **9** | [FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md](./FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md) | Full spoken presentation narrative (rehearsed at 4m 35s) |
+| **10**| [LIVE_DEMO_RUNBOOK.md](./LIVE_DEMO_RUNBOOK.md) | Complete 24-step click-by-click operational runbook |
+| **11**| [DEMO_DATA_MANIFEST.md](./DEMO_DATA_MANIFEST.md) | Provenance manifest of SAR scenes, vessel profiles, and ports |
 
 ---
 
 ## 5. Handover Sign-Off
 
-The Marine Pollution Intelligence platform is **officially handed over**. The engineering baseline is frozen, test suites are green, presentation scripts are rehearsed, and contingencies are verified. Good luck at the Smart India Hackathon Grand Finale!
+The Marine Pollution Intelligence platform is **officially handed over**. The engineering baseline is frozen, test suites are green, presentation scripts are rehearsed, and contingencies are verified. Good luck at the final demonstration!

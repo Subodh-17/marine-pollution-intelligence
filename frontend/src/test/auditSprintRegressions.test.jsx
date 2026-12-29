@@ -55,7 +55,7 @@ describe('Audit Sprint Regressions', () => {
       },
     }
     const { container } = render(<SatelliteTab investigation={q4Inv} />)
-    expect(screen.getByText('Large-Slick Q4 Diagnostic')).toBeInTheDocument()
+    expect(screen.getByText('Large slick: area is probably underestimated')).toBeInTheDocument()
     const badge = container.querySelector('.bento-badge--coral')
     expect(badge).toBeInTheDocument()
     expect(badge.textContent).toContain('Q4 (>11%)')
@@ -79,8 +79,8 @@ describe('Audit Sprint Regressions', () => {
       ],
     })
     const { container } = render(<DashboardTab investigation={fixture} />)
-    await waitFor(() => expect(screen.getByText('ATTRIBUTION_PERMITTED')).toBeInTheDocument())
-    expect(screen.getByText('ATTRIBUTION_PERMITTED')).toHaveClass('bento-badge--green')
+    await waitFor(() => expect(screen.getByText('Ships ranked')).toBeInTheDocument())
+    expect(screen.getByText('Ships ranked')).toHaveClass('bento-badge--green')
     expect(screen.getByText('Q4 (>11%)')).toHaveClass('bento-badge--coral')
     expect(container.textContent).toContain('Unavailable')
     expect(container.textContent).not.toContain('1.7% (5/300)')
@@ -103,7 +103,8 @@ describe('Audit Sprint Regressions', () => {
       },
     }
     render(<RankingTab investigation={invWithExcluded} onSelectVessel={() => {}} />)
-    expect(screen.getByText('MV COASTAL STAR (MMSI 419000999)')).toBeInTheDocument()
+    expect(screen.getByText('MV COASTAL STAR')).toBeInTheDocument()
+    expect(screen.getByText(/MMSI 419000999/)).toBeInTheDocument()
     expect(screen.getByText('14.2 km')).toBeInTheDocument()
     expect(screen.getByText(/came within the 50 km search radius/)).toBeInTheDocument()
   })

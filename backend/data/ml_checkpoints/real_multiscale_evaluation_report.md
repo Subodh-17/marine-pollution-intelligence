@@ -1,5 +1,5 @@
 # Real-Data Comparative Evaluation Report — Single-Scale Baseline vs Multiscale (Boundary-Preserved)
-## SIH-26143 Phase 4.3A Independent Release Audit on Zenodo Part III (450 Scenes)
+## Phase 4.3A Independent Release Audit on Zenodo Part III (450 Scenes)
 
 **Evaluation Date:** 2026-10-20T09:32:44.170012+00:00 UTC  
 **Dataset Location:** `D:\zenodo_sar`  

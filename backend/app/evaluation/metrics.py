@@ -1,7 +1,7 @@
 """
 Generic binary segmentation metrics - precision / recall / F1 / IoU.
 
-Pure, dependency-free function operating on two boolean arrays. No SIH-
+Pure, dependency-free function operating on two boolean arrays. No project-
 specific assumptions live here; `evaluate_samples.py` is what decides which
 scenes are legitimate to score with this function and which are not.
 """
@@ -47,7 +47,7 @@ def binary_mask_metrics(pred: np.ndarray, gt: np.ndarray) -> MaskMetrics:
         as 1.0 by convention (there was nothing to miss), matching the
         common scikit-learn convention for an empty positive class.
 
-    SCIENTIFIC HONESTY GUARD (SIH-26143 ML Audit finding §1):
+    SCIENTIFIC HONESTY GUARD (ML Audit finding §1):
     Setting recall = 1.0 on empty-mask scenes is an isolated convention for
     single-image evaluation. It MUST NOT be averaged across all-negative
     scenes (e.g. Lookalike and No-Oil) to report inflated macro recall.

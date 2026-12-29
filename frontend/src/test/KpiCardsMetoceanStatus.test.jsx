@@ -5,7 +5,7 @@ import SatelliteTab from '../components/tabs/SatelliteTab.jsx'
 import investigationFixture from './fixtures/investigation.json'
 
 describe('KPI Cards & Satellite Tab Metocean Status Integrity (Phase 4.8.39)', () => {
-  it('displays Metocean data unavailable when a slick is detected but age estimate is null', () => {
+  it('displays Weather data unavailable when a slick is detected but age estimate is null', () => {
     const inv = JSON.parse(JSON.stringify(investigationFixture))
     inv.satellite.age_estimate = null
     inv.drift.probable_origin = null
@@ -22,8 +22,8 @@ describe('KPI Cards & Satellite Tab Metocean Status Integrity (Phase 4.8.39)', (
     expect(screen.queryByText(/Confidence: undefined/i)).toBeNull()
 
     // Must explicitly explain that metocean data is unavailable
-    expect(screen.getByText('Metocean data unavailable')).toBeInTheDocument()
-    expect(screen.getByText('Drift unavailable (metocean unreachable)')).toBeInTheDocument()
+    expect(screen.getByText('Weather data unavailable')).toBeInTheDocument()
+    expect(screen.getByText('Drift unavailable (no weather data)')).toBeInTheDocument()
   })
 
   it('displays No slick detected when no slick geometry exists in scene', () => {

@@ -2,7 +2,7 @@
 Genuine comparative evaluation of Single-Scale Baseline vs Boundary-Preserved Multiscale
 on the held-out Zenodo Sentinel-1 SAR Oil Spill Dataset (Test Split, Part III - 450 scenes).
 
-SIH-26143 Phase 4.3A: Rigorous real-data validation gate execution.
+Phase 4.3A: Rigorous real-data validation gate execution.
 """
 from __future__ import annotations
 
@@ -389,7 +389,7 @@ def evaluate_comparative(
 def format_comparative_markdown(report: Dict[str, Any]) -> str:
     lines = [
         "# Real-Data Comparative Evaluation Report — Single-Scale Baseline vs Multiscale (Boundary-Preserved)",
-        "## SIH-26143 Phase 4.3A Independent Release Audit on Zenodo Part III (450 Scenes)",
+        "## Phase 4.3A Independent Release Audit on Zenodo Part III (450 Scenes)",
         "",
         f"**Evaluation Date:** {report['evaluated_at']} UTC  ",
         f"**Dataset Location:** `{report['dataset_root']}`  ",

@@ -1,4 +1,4 @@
-# Marine Pollution Intelligence — SIH-26143: Release-Gate Audit
+# Marine Pollution Intelligence: Release-Gate Audit
 
 **Generated:** 2026-10-27T20:17:27Z
 **Release Verdict:** `EXPERIMENTAL_CANDIDATE_FROZEN`

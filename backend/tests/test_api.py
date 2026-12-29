@@ -133,7 +133,7 @@ def test_attribution_analyze_actually_uses_custom_weights():
 
     # heavily weight only behavioural anomalies — should change the ranking/score.
     # Every known component must be listed (and zeroed) here, or the two newer
-    # components (speed_consistency, data_completeness — see SIH requirement D)
+    # components (speed_consistency, data_completeness — see Requirement D)
     # would merge in at their nonzero defaults and dilute the "100% on one
     # component" intent of this test.
     skewed = {
@@ -158,7 +158,7 @@ def test_attribution_analyze_actually_uses_custom_weights():
 
 
 def test_new_explainable_factors_present_end_to_end():
-    """SIH requirement D/E: distance-from-detection-location, speed
+    """Requirement D/E: distance-from-detection-location, speed
     consistency, data completeness, confidence level, and missing-data
     warnings must reach every candidate returned by the main detect
     endpoint AND both re-scoring endpoints (/api/ais/analyze,

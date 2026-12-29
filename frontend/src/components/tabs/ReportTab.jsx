@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { plainStatus } from '../../lib/formatters'
 import { marked, Renderer } from 'marked'
 import api from '../../api'
 import CaseDecision from '../CaseDecision'
@@ -158,16 +159,15 @@ export default function ReportTab({ investigation, onUpdateInvestigation }) {
     <div>
       <div className="section-head">
         <div>
-          <span className="eyebrow">Section 31 · Investigation report</span>
-          <h1 className="page-title">Marine Pollution Intelligence Investigation Report</h1>
+          <h1 className="page-title">Investigation report</h1>
         </div>
       </div>
 
       <div className="report-meta-strip">
-        <span><strong>Incident:</strong> #{investigation.id}</span>
-        <span><strong>Mode:</strong> {investigation.mode || 'investigation'}</span>
+        <span><strong>Investigation:</strong> #{investigation.id}</span>
+        <span><strong>Type:</strong> {plainStatus(investigation.mode || 'investigation')}</span>
         <span><strong>Verdict:</strong> {investigation.satellite?.scene_classification?.label || 'Unknown'}</span>
-        <span><strong>Attribution:</strong> {investigation.ais_summary?.attribution_status || 'Unknown'}</span>
+        <span><strong>Ship ranking:</strong> {plainStatus(investigation.ais_summary?.attribution_status || 'Unknown')}</span>
       </div>
 
       <div className="report-toolbar">
@@ -211,7 +211,7 @@ export default function ReportTab({ investigation, onUpdateInvestigation }) {
           className="btn-secondary"
           onClick={() => window.print()}
         >
-          Print Report
+          Print report
         </button>
       </div>
 

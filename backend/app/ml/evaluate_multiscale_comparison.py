@@ -1,5 +1,5 @@
 """
-Reproducible Baseline-vs-Multiscale Evaluator and Three-Tier Reliability Gate for SIH-26143.
+Reproducible Baseline-vs-Multiscale Evaluator and Three-Tier Reliability Gate.
 
 Scientifically evaluates and compares:
   A. Baseline single-scale inference

@@ -228,7 +228,7 @@ describe('CP-01.3 Phase C — Full Authenticated Lifecycle, Recovery, Downloads 
 
     await waitFor(() => {
       expect(screen.getByTestId('logout-btn')).toBeInTheDocument()
-      expect(screen.getByText(/INV\s*#cp013-lifecycle-inv/)).toBeInTheDocument()
+      expect(screen.getByText(/^Investigation #cp013-lifecycle-inv$/)).toBeInTheDocument()
     })
 
     fireEvent.click(screen.getByTestId('logout-btn'))
