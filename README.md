@@ -186,8 +186,8 @@ Vercel builds the website from every commit on `main`. The API runs on Render an
 
 ## Security
 
-- **The live site is a public demo without sign-in.** Do not upload confidential images: other visitors can open saved results.
-- For any real use, set `APP_ENV=production` and `AUTH_ENABLED=true` with your own `AUTH_SECRET_KEY`. Each account then sees only its own results.
+- **The live site is a public demo.** Anyone can create an account, and each account sees only its own results. Email addresses are not asked for and forgotten passwords cannot be reset. Do not upload confidential images.
+- For any real use, set `APP_ENV=production` and `AUTH_ENABLED=true` with your own `AUTH_SECRET_KEY`. New accounts are off in production unless `AUTH_ALLOW_REGISTRATION=true`.
 - Uploads are limited in size, type and dimensions, and the website sends a strict content security policy. CI scans every change for secrets.
 - Found a security problem? Open an issue that only asks for a private contact. Leave out the details.
 
