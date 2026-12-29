@@ -34,7 +34,7 @@ function fmtNum(value, decimals = 3) {
 function fmtDate(iso) {
   if (!iso) return 'Not available'
   try {
-    return new Date(iso).toLocaleString()
+    return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
   } catch {
     return iso
   }
@@ -264,7 +264,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
               <Row label="Dataset type" value={fmt(info.dataset_type)} />
               <Row
                 label="Dataset DOI"
-                value={dois ? dois.join(', ') : 'Not available'}
+                value={dois ? dois.map((d) => <div key={d}>{d}</div>) : 'Not available'}
               />
               <Row label="Training samples" value={fmt(info.dataset_split?.train)} />
               <Row label="Validation samples" value={fmt(info.dataset_split?.val)} />
@@ -734,7 +734,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
           <table className="ml-table">
             <tbody>
               <Row label="Training source" value={fmt(info.dataset_used_for_training)} />
-              <Row label="Dataset DOI" value={dois ? dois.join(', ') : 'Not available'} />
+              <Row label="Dataset DOI" value={dois ? dois.map((d) => <div key={d}>{d}</div>) : 'Not available'} />
               <Row label="Model version" value={fmt(info.model_version)} />
               <Row label="Checkpoint source" value={fmt(info.segmenter_checkpoint_filename)} />
               <Row label="Training config available" value={info.preprocessing_version ? 'Yes' : 'Not available'} />

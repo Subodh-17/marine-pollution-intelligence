@@ -104,6 +104,13 @@
   word-break: break-word;
 }
 
+/* Phones: label above value, so long file names and DOIs get the full width. */
+@media (max-width: 600px) {
+  .ml-table td { display: block; padding: 0 4px 8px; }
+  .ml-table td:first-child { width: auto; padding: 8px 4px 2px; }
+  .ml-table td:last-child { text-align: left; }
+}
+
 .ml-metric-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));

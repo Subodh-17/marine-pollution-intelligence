@@ -109,9 +109,8 @@ describe('End-to-end UI smoke test (App)', () => {
 
   it('renders the empty state before any investigation has run', () => {
     renderApp(<App />)
-    // both the always-present header button and the empty-state's own CTA
-    // button are expected here — that's intentional duplication, not a bug
-    expect(screen.getAllByText(/^Run demo$/i).length).toBe(2)
+    // The start page has its own button, so the header leaves its copy out.
+    expect(screen.getAllByText(/^Run demo$/i).length).toBe(1)
     expect(screen.getByText(/Find oil slicks in radar images/i)).toBeInTheDocument()
   })
 
