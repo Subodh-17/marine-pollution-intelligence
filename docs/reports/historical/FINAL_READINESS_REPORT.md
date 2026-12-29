@@ -2,7 +2,7 @@
 ## Master Defense Guide & final demonstration Operational Demonstration Script
 
 **Project Name:** Marine Pollution Intelligence  
-**Problem Statement:** Satellite-Based Marine Oil Spill Intelligence, Vessel Attribution & Maritime Navigation System  
+**Scope:** Satellite-Based Marine Oil Spill Intelligence, Vessel Attribution & Maritime Navigation System  
 **Repository:** `E:\Projects\Marine_Pollution_Intelligence`  
 **Live Production API:** `https://marine-pollution-intelligence-api.onrender.com`  
 **Live Production UI:** `https://marine-pollution-intelligence-sih.vercel.app`  
