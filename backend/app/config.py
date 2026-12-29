@@ -157,13 +157,15 @@ def _env_optional_str(name: str) -> str | None:
 # lifespan handler's insecure-secret warning.
 INSECURE_DEFAULT_AUTH_SECRET_KEY = "dev-only-insecure-default-secret-change-me-for-any-real-deployment"
 
-# Restrictive production allowlist: deployed Vercel frontend origin only (no localhost).
+# Restrictive production allowlist: the two addresses of the deployed frontend only (no localhost).
 PRODUCTION_CORS_ALLOWED_ORIGINS: tuple[str, ...] = (
+    "https://marine-pollution-intelligence.vercel.app",
     "https://marine-pollution-intelligence-sih.vercel.app",
 )
 
 # Local development allowlist preserves local frontend dev servers outside production.
 DEV_CORS_ALLOWED_ORIGINS: tuple[str, ...] = (
+    "https://marine-pollution-intelligence.vercel.app",
     "https://marine-pollution-intelligence-sih.vercel.app",
     "http://localhost:5173",
     "http://127.0.0.1:5173",

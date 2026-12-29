@@ -69,7 +69,7 @@ for a working deployment:
 |---|---|---|
 | `APP_ENV` | `production` | Enforces fail-fast auth checks (`AUTH_ENABLED=true`, real `AUTH_SECRET_KEY`), disables demo-user auto-seeding, disables public self-registration by default, and strips `localhost` from CORS allowlists. |
 | `PYTHON_VERSION` | `3.11.11` | Matches tested CI Python 3.11 toolchain. |
-| `CORS_ALLOWED_ORIGINS` | `https://marine-pollution-intelligence-sih.vercel.app` | **Never include `*` or `localhost`/`127.0.0.1` in production** - see §4. Comma-separate explicit HTTPS origins only. |
+| `CORS_ALLOWED_ORIGINS` | `https://marine-pollution-intelligence.vercel.app,https://marine-pollution-intelligence-sih.vercel.app` | **Never include `*` or `localhost`/`127.0.0.1` in production** - see §4. Comma-separate explicit HTTPS origins only. |
 | `DATABASE_ENABLED` | `true` | Keeps investigations across restarts/redeploys. |
 | `DATABASE_MANDATORY` | `true` (in `render.yaml`) | Refuses silent ephemeral in-memory fallback in production if the DB volume is missing/unhealthy. |
 | `DATABASE_PATH` | `/var/data/app.db` | Points SQLite at the Render persistent disk mount (`/var/data`), surviving redeploys. |

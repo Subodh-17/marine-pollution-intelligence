@@ -34,7 +34,7 @@ services:
       - key: ARTIFACT_DECOUPLING_ENABLED
         value: "true"
       - key: CORS_ALLOWED_ORIGINS
-        value: https://marine-pollution-intelligence-sih.vercel.app
+        value: https://marine-pollution-intelligence.vercel.app,https://marine-pollution-intelligence-sih.vercel.app
       - key: ML_RUNTIME
         value: auto
       - key: ML_MAX_INFERENCE_PIXELS

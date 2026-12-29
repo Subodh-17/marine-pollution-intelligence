@@ -15,7 +15,7 @@ import numpy as np
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.config import get_settings
+from app.config import PRODUCTION_CORS_ALLOWED_ORIGINS, get_settings
 
 client = TestClient(app)
 
@@ -177,9 +177,11 @@ def test_public_config_endpoint_dynamic_env(monkeypatch):
 def test_cors_restrictive_allowlist_enforcement():
     """Workstream A: Deployed Vercel origin and permitted local development
     origins are allowed; unauthorized origins are strictly denied."""
-    # Deployed Vercel origin allowed
-    r_vercel = client.get("/api/health", headers={"Origin": "https://marine-pollution-intelligence-sih.vercel.app"})
-    assert r_vercel.headers.get("access-control-allow-origin") == "https://marine-pollution-intelligence-sih.vercel.app"
+    # Both addresses of the deployed frontend allowed
+    for origin in PRODUCTION_CORS_ALLOWED_ORIGINS:
+        r_vercel = client.get("/api/health", headers={"Origin": origin})
+        assert r_vercel.headers.get("access-control-allow-origin") == origin
+    assert "https://marine-pollution-intelligence.vercel.app" in PRODUCTION_CORS_ALLOWED_ORIGINS
 
     # Local dev origin allowed
     r_local = client.get("/api/health", headers={"Origin": "http://localhost:5173"})

@@ -5,7 +5,7 @@
 [![CI](https://github.com/Subodh-17/marine-pollution-intelligence/actions/workflows/ci.yml/badge.svg)](https://github.com/Subodh-17/marine-pollution-intelligence/actions/workflows/ci.yml)
 [![Uptime](https://github.com/Subodh-17/marine-pollution-intelligence/actions/workflows/uptime.yml/badge.svg)](https://github.com/Subodh-17/marine-pollution-intelligence/actions/workflows/uptime.yml)
 
-**Live app:** <https://marine-pollution-intelligence-sih.vercel.app>
+**Live app:** <https://marine-pollution-intelligence.vercel.app>
 
 The server runs on a free plan and sleeps after 15 minutes without visitors. If the app says the server is not answering, click **Wake the server**, wait about a minute, and try again.
 
