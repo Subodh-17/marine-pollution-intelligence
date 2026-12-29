@@ -92,3 +92,24 @@ describe('DashboardTab unknown health and incomplete responses', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   })
 })
+
+describe('DashboardTab accuracy card', () => {
+  const show = (full_pipeline) => {
+    vi.spyOn(api, 'getCommandCenter').mockResolvedValue({ ...body(1), model_readiness: { honest_metrics: { full_pipeline } } })
+    render(<DashboardTab investigation={invA} />)
+    return screen.findByText(/is what an upload gets/)
+  }
+  const measured = { num_scenes: 369, false_alarm_rate: 0.0421, oil_pixel_recall: 0.3993 }
+
+  it('says that the refused scenes count as wrong and were not checked for overlap', async () => {
+    const text = await show({ ...measured, scenes_not_readable: 32 })
+    await waitFor(() => expect(text).toHaveTextContent('refused to judge 32 of them (more than half empty); they count as wrong and were not checked for overlap'))
+    expect(text).not.toHaveTextContent('no known overlap')
+  })
+
+  it('mentions no refused scenes when there are none', async () => {
+    const text = await show({ ...measured, scenes_not_readable: 0 })
+    await waitFor(() => expect(text).toHaveTextContent('369 test scenes'))
+    expect(text).not.toHaveTextContent(/refused/)
+  })
+})

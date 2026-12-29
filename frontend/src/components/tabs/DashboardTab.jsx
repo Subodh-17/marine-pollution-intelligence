@@ -497,7 +497,7 @@ export default function DashboardTab({
           </div>
 
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
-            &ldquo;Whole app&rdquo; is what an upload gets, on {honestMetrics.full_pipeline?.num_scenes ?? 'the'} test scenes with no known overlap with the training data. The other figures test each model alone on all 450 test scenes, 81 of which overlap with training scenes.
+            &ldquo;Whole app&rdquo; is what an upload gets, on {honestMetrics.full_pipeline?.num_scenes ?? 'the'} test scenes, without those known to overlap with the training data.{honestMetrics.full_pipeline?.scenes_not_readable > 0 && ` The app refused to judge ${honestMetrics.full_pipeline.scenes_not_readable} of them (more than half empty); they count as wrong and were not checked for overlap.`} The other figures test each model alone on all 450 test scenes, 81 of which overlap with training scenes.
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
