@@ -3,7 +3,7 @@ Deterministic offline demo scenario (Section 20 - Synthetic Demonstration
 Mode, mandatory).
 
 Builds a synthetic AIS fleet around a given estimated spill origin
-(lat/lon/time), reproducing the five-vessel narrative described in the SIH
+(lat/lon/time), reproducing the five-vessel narrative described in the project
 brief:
 
     Vessel A -> passes directly through estimated origin, correct time

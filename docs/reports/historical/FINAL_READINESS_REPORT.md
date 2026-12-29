@@ -1,21 +1,21 @@
-# FINAL SIH COMPETITION READINESS & LIVE DEMONSTRATION PLAYBOOK
-## Master Defense Guide & Grand Finale Operational Demonstration Script
+# FINAL READINESS & LIVE DEMONSTRATION PLAYBOOK
+## Master Defense Guide & final demonstration Operational Demonstration Script
 
 **Project Name:** Marine Pollution Intelligence  
-**Problem Statement:** Smart India Hackathon (SIH) — Satellite-Based Marine Oil Spill Intelligence, Vessel Attribution & Maritime Navigation System  
-**Repository:** `E:\Projects\Marine_Pollution_Intelligence_SIH_FINAL`  
+**Problem Statement:** Satellite-Based Marine Oil Spill Intelligence, Vessel Attribution & Maritime Navigation System  
+**Repository:** `E:\Projects\Marine_Pollution_Intelligence`  
 **Live Production API:** `https://marine-pollution-intelligence-api.onrender.com`  
 **Live Production UI:** `https://marine-pollution-intelligence-sih.vercel.app`  
 **Verified Release Commit:** `6810652` + Phase 3 Hardening Commit  
 **Current Test Coverage:** **714 Backend Pytest + 85 Frontend Vitest (100% Green)**  
 **Date of Readiness Review:** October 30, 2026  
-**Final Status:** **GRAND FINALE READY — FULLY OPERATIONAL & SCIENTIFICALLY DEFENSIBLE**  
+**Final Status:** **DEMONSTRATION READY — FULLY OPERATIONAL & SCIENTIFICALLY DEFENSIBLE**  
 
 ---
 
 ## 1. Executive Summary
 
-This playbook prepares the Marine Pollution Intelligence platform for the Smart India Hackathon Grand Finale defense before the expert jury and ministry evaluators.
+This playbook prepares the Marine Pollution Intelligence platform for its live demonstration.
 
 Over three intensive development and audit phases, the platform has evolved from a prototype into a production-grade, mathematically verified decision-support system. It connects two mission-critical maritime workflows into a single unified operational dashboard:
 1. **Marine Environmental Intelligence:** Autonomous Sentinel-1 SAR detection, dual-polarization feature extraction, calibrated deep neural classification, Lagrangian leeway drift modeling, and explainable Bayesian AIS vessel attribution.
@@ -44,9 +44,9 @@ Every metric, equation, and workflow in this system has been verified using genu
 
 ---
 
-## 3. Step-by-Step 11-Stage Grand Finale Jury Demonstration
+## 3. Step-by-Step 11-Stage Demonstration
 
-To showcase maximum engineering depth within a standard 10-minute SIH presentation, execute the following verified demonstration sequence:
+To showcase maximum engineering depth within a standard 10-minute presentation, execute the following verified demonstration sequence:
 
 ```mermaid
 sequenceDiagram
@@ -75,7 +75,7 @@ sequenceDiagram
 
 ### Stage 1: Authentic SAR Satellite Image Ingestion
 - **Action:** Open the **Satellite Analysis** tab. Click **"Upload SAR Image"** and select `part3_Oil_00008.tif` from the real Zenodo dataset.
-- **Talking Point to Jury:** *"Judges, unlike standard hackathon prototypes that rely on synthetic mock images, our platform ingests genuine dual-polarization Sentinel-1 SAR imagery acquired by the European Space Agency over the Southern Red Sea shipping corridor. It reads embedded WGS 84 geographic tiepoints directly from the GeoTIFF header without heavyweight external GIS servers."*
+- **Talking Point to reviewers:** *"Reviewers, unlike standard prototypes that rely on synthetic mock images, our platform ingests genuine dual-polarization Sentinel-1 SAR imagery acquired by the European Space Agency over the Southern Red Sea shipping corridor. It reads embedded WGS 84 geographic tiepoints directly from the GeoTIFF header without heavyweight external GIS servers."*
 
 ### Stage 2: Dual-Polarization Preprocessing & Speckle Attenuation
 - **Action:** Observe the preprocessing progress bar.
@@ -107,7 +107,7 @@ sequenceDiagram
 
 ### Stage 9: Automated Seamless Spill-to-Route Integration
 - **Action:** Click the top-nav **"Route Planner"** tab or deep-link `/routeplanner`.
-- **Talking Point:** *"Judges, this is our newest capability suggested during the SIH evaluations. Notice that the detected Red Sea slick polygon has automatically loaded into the Maritime Route Planner as an active navigational hazard without manual coordinate entry. Even if our backend restarts, persistent SQLite discovery ensures zero data loss."*
+- **Talking Point:** *"Reviewers, this is our newest capability suggested by earlier reviewers. Notice that the detected Red Sea slick polygon has automatically loaded into the Maritime Route Planner as an active navigational hazard without manual coordinate entry. Even if our backend restarts, persistent SQLite discovery ensures zero data loss."*
 
 ### Stage 10: Dynamic Avoidance Routing & Land-Crossing Prevention
 - **Action:** Set Origin to **Mumbai** and Destination to **Dubai** with an Aframax Tanker profile. Click **"Calculate Optimal Route"**.
@@ -119,10 +119,10 @@ sequenceDiagram
 
 ---
 
-## 4. Jury Q&A Defensive Guide: Anticipated Questions & Authoritative Answers
+## 4. Reviewer Q&A Defensive Guide: Anticipated Questions & Authoritative Answers
 
 ### Q1: "How do you know your model didn't just overfit to the training dataset?"
-> **Answer:** *"Judges, we conducted a formal cryptographic hash and coordinate audit. All 450 test scenes originate strictly from Zenodo Part III, published under DOI 10.5281/zenodo.13761290 as an independent external test partition. We verified that there are exactly 0 shared scene IDs and 0 shared SHA-256 image hashes between training and test sets. Furthermore, band normalization is computed strictly per-image on-the-fly, and Platt temperature scaling ($T = 1.0879$) was fitted strictly on the validation set, ensuring zero data leakage."*
+> **Answer:** *"Reviewers, we conducted a formal cryptographic hash and coordinate audit. All 450 test scenes originate strictly from Zenodo Part III, published under DOI 10.5281/zenodo.13761290 as an independent external test partition. We verified that there are exactly 0 shared scene IDs and 0 shared SHA-256 image hashes between training and test sets. Furthermore, band normalization is computed strictly per-image on-the-fly, and Platt temperature scaling ($T = 1.0879$) was fitted strictly on the validation set, ensuring zero data leakage."*
 
 ### Q2: "Why did you keep multiscale segmentation disabled in your configuration?"
 > **Answer:** *"Because we prioritize real-world reliability over theoretical benchmark chasing. When we tested hierarchical 3-level pyramid tiling, it improved massive slick recall by +29.2%, but downsampling blurred fine capillary wave textures, causing a 37.6% surge in false positive pixels on natural lookalikes (8.74% FPR, breaching our 4.5% safety threshold). Following strict safety-gate protocols, we kept `ml_multiscale_segmentation: False` by default."*
@@ -135,6 +135,6 @@ sequenceDiagram
 
 ---
 
-## 5. Final Competition Sign-Off
+## 5. Final Demonstration Sign-Off
 
-The Marine Pollution Intelligence platform is fully verified, robust, and competition-ready. All code, models, documentation, and live deployments stand ready for evaluation.
+The Marine Pollution Intelligence platform is fully verified, robust, and demonstration-ready. All code, models, documentation, and live deployments stand ready for evaluation.

@@ -1,7 +1,7 @@
-# Smart India Hackathon (SIH) — Final Judge Defense Cheatsheet
-## Marine Pollution Intelligence & Spill-Aware Navigation Platform (SIH-26143)
+# Final Reviewer Defense Cheatsheet
+## Marine Pollution Intelligence & Spill-Aware Navigation Platform
 
-**Document Purpose:** Rapid-fire 30-second response guide for the 3-minute jury cross-examination. Use these structured, defensible answers to address technical scrutiny from AI researchers, defense evaluators, and maritime domain specialists.
+**Document Purpose:** Rapid-fire 30-second response guide for the 3-minute reviewer cross-examination. Use these structured, defensible answers to address technical scrutiny from AI researchers, defense evaluators, and maritime domain specialists.
 
 ---
 

@@ -1,8 +1,8 @@
 # Phase 5 — Live Demonstration Rehearsal Report
-## Smart India Hackathon (SIH-26143) — Marine Pollution Intelligence & Route Optimization
+## Marine Pollution Intelligence & Route Optimization
 
 **Date & Time:** 2026-10-30  
-**Repository:** `E:\Projects\Marine_Pollution_Intelligence_SIH_FINAL`  
+**Repository:** `E:\Projects\Marine_Pollution_Intelligence`  
 **Git Baseline Commit:** `9774ca0` (HEAD: `d9df2bc`)  
 **Production Frontend:** `https://marine-pollution-intelligence-sih.vercel.app`  
 **Production Backend:** `https://marine-pollution-intelligence-api.onrender.com`  
@@ -13,7 +13,7 @@
 
 ## 1. Executive Summary
 
-This report documents the end-to-end dry-run rehearsal of the official **Smart India Hackathon Live Demonstration Runbook** (`SIH_LIVE_DEMO_RUNBOOK.md`) and the **Five-Minute Presentation Script** (`SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md`). 
+This report documents the end-to-end dry-run rehearsal of the official **Live Demonstration Runbook** (`LIVE_DEMO_RUNBOOK.md`) and the **Five-Minute Presentation Script** (`FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md`). 
 
 The rehearsal systematically exercised both the live cloud environment (Vercel CDN + Render containerized API) and the zero-network local fallback mirror. All 24 operational steps—spanning satellite SAR ingestion, despeckling, SpillUNet segmentation, CNN classification with temperature calibration, hydrodynamic drift hindcast/forecast, AIS candidate ranking, automated spill-to-routing polygon transfer, visibility-tangent route optimization, Admiralty fuel physics, and SOLAS regulatory notices—executed cleanly without runtime errors, latency spikes, or unhandled exceptions.
 
@@ -213,4 +213,4 @@ All sample SAR GeoTIFF assets in `backend/data/sample_sar/` were checked for pre
 
 ## 5. Rehearsal Conclusion
 
-The complete demonstration script was rehearsed within **4 minutes 35 seconds**, leaving 25 seconds of buffer within the 5-minute SIH presentation limit. Every visual asset, scorecard metric, and interactive widget operated reliably with zero anomalies. The system is certified **READY FOR LIVE DEMONSTRATION**.
+The complete demonstration script was rehearsed within **4 minutes 35 seconds**, leaving 25 seconds of buffer within the 5-minute presentation limit. Every visual asset, scorecard metric, and interactive widget operated reliably with zero anomalies. The system is certified **READY FOR LIVE DEMONSTRATION**.

@@ -1,6 +1,6 @@
 # Independent Labeled SAR Dataset Intake Procedure & Candidate Evaluation Protocol
 
-**Project:** Marine Pollution Intelligence — SIH-26143  
+**Project:** Marine Pollution Intelligence  
 **Document ID:** `DOC-DATA-INTAKE-01`  
 **Status:** ACTIVE  
 **Last Updated:** 2026-10-20  
@@ -10,7 +10,7 @@
 
 ## 1. Executive Summary & Rationale
 
-During Phase 4.3A and 4.3B of the SIH-26143 project, the Zenodo Sentinel-1 SAR Oil Spill Dataset (`D:\zenodo_sar`, 3,020 paired scenes) was utilized for training (Part I & Part II), validation (Part II, 386 scenes), and initial release gating (Part III, 450 scenes). 
+During Phase 4.3A and 4.3B of this project, the Zenodo Sentinel-1 SAR Oil Spill Dataset (`D:\zenodo_sar`, 3,020 paired scenes) was utilized for training (Part I & Part II), validation (Part II, 386 scenes), and initial release gating (Part III, 450 scenes). 
 
 Because Part III was previously inspected and consulted to make candidate decisions, it cannot serve as an unbiased, independent validation set for final promotion of experimental multiscale models. An audit of local drives confirms that **no unconsulted, genuinely independent labeled SAR dataset currently exists locally**.
 
@@ -31,7 +31,7 @@ Any candidate independent dataset must undergo formal intake verification across
 
 ### 2.1 Provenance & Legal Clearance
 1. **Source Verifiability:** The dataset must originate from a verified public repository, government agency (e.g., EMSA CleanSeaNet, NOAA, ESA, ISRO), or peer-reviewed academic publication. Direct URL, DOI, and publication citations must be archived in `docs/DATASET_PROVENANCE.json`.
-2. **Licensing:** The dataset must carry an open, permissive license compatible with the SIH-26143 project (e.g., CC-BY 4.0, CC0, Open Government Licence, or explicit research/commercial permission). Proprietary datasets without license grants are strictly rejected.
+2. **Licensing:** The dataset must carry an open, permissive license compatible with this project (e.g., CC-BY 4.0, CC0, Open Government Licence, or explicit research/commercial permission). Proprietary datasets without license grants are strictly rejected.
 3. **Data Protection & Ethics:** Imagery must be free of personal identifiable information (PII) or classified defense coordinates not cleared for public research.
 
 ### 2.2 Acquisition Conditions & Sensor Specifications

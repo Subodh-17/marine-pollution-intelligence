@@ -1,5 +1,5 @@
-# Smart India Hackathon (SIH) — Offline Demonstration Contingency Plan
-## Marine Pollution Intelligence & Spill-Aware Navigation Platform (SIH-26143)
+# Offline Demonstration Contingency Plan
+## Marine Pollution Intelligence & Spill-Aware Navigation Platform
 
 **Document Version:** 1.0.0 (Phase 6 Final Release)  
 **Target Environment:** Local Standalone Laptop (Windows / macOS / Linux)  
@@ -12,7 +12,7 @@
 
 | Operational Scenario | Environmental Condition | Recommended Presentation Route | Contingency Action |
 |---|---|---|---|
-| **Scenario 1: Full Cloud** | Reliable venue Wi-Fi / Hotspot ($\ge 5\text{ Mbps}$) | Primary: `https://marine-pollution-intelligence-sih.vercel.app` + `https://marine-pollution-intelligence-api.onrender.com` | Run pre-flight warm-up script 10 min prior to judging. |
+| **Scenario 1: Full Cloud** | Reliable venue Wi-Fi / Hotspot ($\ge 5\text{ Mbps}$) | Primary: `https://marine-pollution-intelligence-sih.vercel.app` + `https://marine-pollution-intelligence-api.onrender.com` | Run pre-flight warm-up script 10 min prior to the demonstration. |
 | **Scenario 2: Cloud Degraded / Sleeping** | Render free-tier container spinning down, or Metocean API timing out | Primary Cloud UI with automated graceful fallback to regional climatological priors | If Render latency exceeds 10s, seamlessly switch to Scenario 3. |
 | **Scenario 3: Zero-Network (Air-Gapped)** | Venue Wi-Fi blocked, unstable, or completely disconnected | **Local Standalone Mirror:** `http://localhost:5173` (Frontend) + `http://127.0.0.1:8000` (Backend) | Switch to Tab 4; entire pipeline runs locally with zero external network packets. |
 
@@ -23,14 +23,14 @@
 The backend requires **zero cloud connections** to execute full investigations, load models, perform drift calculations, and compute routes.
 
 ### 2.1 Prerequisites & Environment
-- **Working Directory:** `E:\Projects\Marine_Pollution_Intelligence_SIH_FINAL\backend`
+- **Working Directory:** `E:\Projects\Marine_Pollution_Intelligence\backend`
 - **Python Version:** Python 3.11.x (verified 3.11.0)
 - **Key Python Packages:** `fastapi`, `uvicorn`, `onnxruntime`, `numpy`, `scipy`, `shapely`, `tifffile`, `reportlab`
 
 ### 2.2 Startup Command (PowerShell / Command Prompt)
 Open a dedicated terminal window:
 ```powershell
-cd E:\Projects\Marine_Pollution_Intelligence_SIH_FINAL\backend
+cd E:\Projects\Marine_Pollution_Intelligence\backend
 $env:PYTHONPATH = "."
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
@@ -57,12 +57,12 @@ curl -s http://127.0.0.1:8000/api/routes/ports
 The React 19 single-page application is served via Vite with automated proxying to the local backend.
 
 ### 3.1 Prerequisites
-- **Working Directory:** `E:\Projects\Marine_Pollution_Intelligence_SIH_FINAL\frontend`
+- **Working Directory:** `E:\Projects\Marine_Pollution_Intelligence\frontend`
 - **Node.js Version:** Node.js 18+ or 20+
 
 ### 3.2 Startup Command (Dedicated Terminal)
 ```powershell
-cd E:\Projects\Marine_Pollution_Intelligence_SIH_FINAL\frontend
+cd E:\Projects\Marine_Pollution_Intelligence\frontend
 npm run dev
 ```
 
@@ -139,7 +139,7 @@ To guard against unexpected laptop operating system failures during presentation
   - **What Works:** All vector graphics—including the red oil slick polygon, amber 1.5 NM safety buffer, dashed Great-Circle route, solid blue avoidance path, and ship icons—render accurately on the Leaflet coordinate plane.
   - **What Does Not Load:** The underlying geographic map background tiles (coastline raster imagery) will appear as dark grid squares unless cached by the browser.
 - **Presenter Workaround (Pre-Caching Protocol):**
-  1. On the morning of the competition (or via smartphone mobile hotspot prior to judging), open `http://localhost:5173` in Google Chrome.
+  1. On the morning of the demonstration (or via smartphone mobile hotspot prior to the demonstration), open `http://localhost:5173` in Google Chrome.
   2. Pan and zoom across the Indian West Coast (Mumbai, Goa, Gujarat) at zoom levels 6 through 12.
   3. Chrome will automatically store these map tiles in its local disk cache, allowing them to render offline during the presentation even if venue Wi-Fi drops completely.
 
@@ -148,8 +148,8 @@ To guard against unexpected laptop operating system failures during presentation
 ## 9. Prerecorded Demonstration Fallback (Last-Resort Failsafe)
 
 If laptop hardware, projection adapters, or operating system issues prevent running local software, the team maintains an offline video demonstration fallback:
-- **Video Title:** `SIH_DEMO_WALKTHROUGH_FULL_HD.mp4`
+- **Video Title:** `DEMO_WALKTHROUGH_FULL_HD.mp4`
 - **Resolution:** 1080p 60fps (Full HD)
-- **Duration:** 4 minutes 45 seconds (synchronized exactly with `SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md`)
+- **Duration:** 4 minutes 45 seconds (synchronized exactly with `FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md`)
 - **Audio:** No baked-in voiceover (allows Speaker 1 and Speaker 2 to narrate live from the script while video plays).
 - **Storage Location:** Secondary USB Flash Drive + Presenter Desktop root.

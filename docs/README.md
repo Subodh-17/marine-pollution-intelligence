@@ -31,7 +31,7 @@ convention here.
 | [`backend/app/ml/README_ML_STATUS.md`](../backend/app/ml/README_ML_STATUS.md) | Current ML availability/validation status |
 | [`AUDIT_LOG.md`](../AUDIT_LOG.md) | Chronological record of hardening/audit passes |
 | [`MERGE_MATRIX.md`](../MERGE_MATRIX.md) | Feature/requirement merge tracking |
-| [`SIH_REQUIREMENT_MATRIX.md`](../SIH_REQUIREMENT_MATRIX.md) | Requirement-by-requirement coverage matrix |
+| [`REQUIREMENT_MATRIX.md`](../REQUIREMENT_MATRIX.md) | Requirement-by-requirement coverage matrix |
 | [`DEMO_GUIDE.md`](../DEMO_GUIDE.md) | Walkthrough script for demoing the platform |
 | [`DEPLOYMENT.md`](DEPLOYMENT.md) | Setup on Vercel and Render, monitoring, and going back to an earlier version |
 | [`INDEPENDENT_DATASET_INTAKE.md`](INDEPENDENT_DATASET_INTAKE.md) | How to supply data for an independent validation |

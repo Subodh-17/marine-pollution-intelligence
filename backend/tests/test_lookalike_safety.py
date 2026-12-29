@@ -131,7 +131,7 @@ class TestOrchestratorSurfacesOilStatus:
             )
 
     def test_attribution_abstention_on_non_confirmed_oil(self):
-        """SIH-26143 Audit §3: Vessel attribution MUST fail closed when oil status
+        """Audit §3: Vessel attribution MUST fail closed when oil status
         is not LIKELY_OIL or mask area is below threshold."""
         import app.investigation.orchestrator as orch
         sample = os.path.join(os.path.dirname(__file__), "..", "data", "sample_sar",

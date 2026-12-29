@@ -1,4 +1,4 @@
-# Smart India Hackathon (SIH) — Demonstration Dataset & Fixture Manifest
+# Demonstration Dataset & Fixture Manifest
 
 This manifest records every satellite SAR scene, test fixture, vessel profile, and navigation corridor used across the Marine Pollution Intelligence platform. It explicitly documents data provenance, ground-truth classification, and the boundary between authentic observations and simulated inputs.
 
@@ -69,7 +69,7 @@ The routing system maintains 5 active spill avoidance zones along key maritime c
 
 ## 5. Explicit Data Boundaries: Real Observations vs Simulated Inputs
 
-To ensure absolute integrity during the SIH evaluation, the system clearly delineates real data from simulated fixtures:
+To ensure absolute integrity during the evaluation, the system clearly delineates real data from simulated fixtures:
 
 ### **Real Observations (Authentic Sensor Data):**
 1. **Satellite Radar Imagery:** Raw dual-polarization Sentinel-1 GeoTIFF arrays from the European Space Agency (ESA) Copernicus constellation, curated in the Zenodo benchmark.
@@ -78,6 +78,6 @@ To ensure absolute integrity during the SIH evaluation, the system clearly delin
 4. **Geodesic Coordinates & Port Locations:** Official WGS-84 hydrographic coordinates for Indian EEZ commercial ports.
 
 ### **Simulated / Pre-Configured Inputs (Clearly Identified):**
-1. **Live AIS Streams:** Real-time satellite-AIS feeds (e.g., Spire/Orbcomm) require enterprise defense subscriptions. For hackathon demonstration purposes, historical AIS messages for merchant vessels (*Stolt Tenacity*, *Ever Given*, etc.) are replayed from curated historical maritime logs.
+1. **Live AIS Streams:** Real-time satellite-AIS feeds (e.g., Spire/Orbcomm) require enterprise defense subscriptions. For demonstration purposes, historical AIS messages for merchant vessels (*Stolt Tenacity*, *Ever Given*, etc.) are replayed from curated historical maritime logs.
 2. **Real-Time Ocean Weather (Metocean):** When live NOAA GFS or ECMWF APIs are queried, live data is used; if network latency occurs, the system utilizes deterministic seasonal climatological wind/current vectors.
 3. **Bunker Fuel Price:** Standard IFO380 / VLSFO market benchmark default ($\$650.00/\text{MT}$), editable interactively by the user.

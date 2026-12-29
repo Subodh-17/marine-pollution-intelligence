@@ -1,7 +1,7 @@
-# Smart India Hackathon (SIH) — Final Operator Quickstart Guide
-## Marine Pollution Intelligence & Spill-Aware Maritime Navigation (SIH-26143)
+# Final Operator Quickstart Guide
+## Marine Pollution Intelligence & Spill-Aware Maritime Navigation
 
-**Document Purpose:** High-tempo operational reference card for Speaker 1 (Narrator/Domain Expert) and Speaker 2 (Live System Operator) during the 5-minute SIH Grand Finale evaluation.
+**Document Purpose:** High-tempo operational reference card for Speaker 1 (Narrator/Domain Expert) and Speaker 2 (Live System Operator) during the 5-minute final demonstration evaluation.
 
 ---
 
@@ -41,9 +41,9 @@ Arrange four clean browser tabs in Google Chrome (set zoom to 100% or 90% for st
 | **1:15 – 1:55** | **Segmentation & Calibration** | SpillUNet segments boundary in 45ms CPU; CNN classifies oil vs lookalike with Platt temperature scaling ($T=1.0879$, ECE $7.57\%$). | Click **Run Pipeline Analysis**. Show red 61-vertex boundary ($20.02\text{ km}^2$) and point out **Classification Scorecard** (Oil Spill, 92.8% confidence). |
 | **1:55 – 2:35** | **Hydrodynamic Drift** | Advection $\vec{V} = \vec{U}_{\text{current}} + 0.03\mathbf{R}(10^\circ)\vec{U}_{\text{wind}}$. Hindcast (12h origin) and Forecast (24h dispersion cone). | Switch to **Timeline & Drift Tab**. Toggle hindcast (blue dashed) and forecast (amber solid) with Gaussian dispersion ellipses. |
 | **2:35 – 3:15** | **AIS Vessel Attribution** | Bayesian ranking (CPA distance, temporal alignment, vessel type). **Legal Boundary:** Investigative leads for aerial patrol, NOT criminal proof. | Switch to **AIS Attribution Tab**. Point to top vessel (*Stolt Tenacity* / *MV KONKAN STAR*, 82.5% likelihood). Open Evidence Drawer and highlight Legal Disclaimer. |
-| **3:15 – 4:15** | **Judge Feature: Routing & Fuel** | Direct baseline intersects slick. Visibility-tangent avoidance graph (+1.5 NM buffer) calculates safest detour. Admiralty cubic physics ($P \propto V^3$) estimates bunker consumption and emissions. | Switch to Tab 2 (`/routeplanner`). Show Mumbai $\rightarrow$ Arabian Sea route. Point out **Fuel Indication Meter**, toggle **MT $\longleftrightarrow$ L**, slide speed from 14.5 to 12.0 kts to show fuel cost recovery. |
+| **3:15 – 4:15** | **Key Feature: Routing & Fuel** | Direct baseline intersects slick. Visibility-tangent avoidance graph (+1.5 NM buffer) calculates safest detour. Admiralty cubic physics ($P \propto V^3$) estimates bunker consumption and emissions. | Switch to Tab 2 (`/routeplanner`). Show Mumbai $\rightarrow$ Arabian Sea route. Point out **Fuel Indication Meter**, toggle **MT $\longleftrightarrow$ L**, slide speed from 14.5 to 12.0 kts to show fuel cost recovery. |
 | **4:15 – 4:45** | **Scientific Rigor & Gates** | 450 held-out Zenodo scenes (0 data leakage). 96.00% lookalike rejection. Multiscale segmentation rejected via fail-closed safety gate. | Switch to Tab 3 (ML Status Tab). Point to confusion matrix, checksums, and temperature calibration curve. |
-| **4:45 – 5:00** | **SOLAS & Conclusion** | SOLAS Chapter V Regulation 34 advisory notice. Unified loop: **Detect $\rightarrow$ Trace $\rightarrow$ Correlate $\rightarrow$ Avoid $\rightarrow$ Optimize $\rightarrow$ Estimate Fuel.** | Scroll to SOLAS advisory notice at bottom of Route Planner. Conclude and open floor for jury Q&A. |
+| **4:45 – 5:00** | **SOLAS & Conclusion** | SOLAS Chapter V Regulation 34 advisory notice. Unified loop: **Detect $\rightarrow$ Trace $\rightarrow$ Correlate $\rightarrow$ Avoid $\rightarrow$ Optimize $\rightarrow$ Estimate Fuel.** | Scroll to SOLAS advisory notice at bottom of Route Planner. Conclude and open floor for reviewer Q&A. |
 
 ---
 

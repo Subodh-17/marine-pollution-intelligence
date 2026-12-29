@@ -1,7 +1,7 @@
-# Smart India Hackathon (SIH) — Presentation Day Master Checklist
-## Marine Pollution Intelligence & Spill-Aware Maritime Navigation (SIH-26143)
+# Presentation Day Master Checklist
+## Marine Pollution Intelligence & Spill-Aware Maritime Navigation
 
-**Document Purpose:** Unified, single-document operational preflight, runbook, failure-recovery guide, and judge defense cheatsheet for live Smart India Hackathon evaluation.  
+**Document Purpose:** Unified, single-document operational preflight, runbook, failure-recovery guide, and judge defense cheatsheet for live the project review evaluation.  
 **Production URLs:**
 - **Frontend:** `https://marine-pollution-intelligence-sih.vercel.app`
 - **Backend API:** `https://marine-pollution-intelligence-api.onrender.com`
@@ -21,7 +21,7 @@
 
 ---
 
-## 2. Competition-Morning Preparation Checklist
+## 2. Demonstration-Morning Preparation Checklist
 
 | # | Exact Action | Expected Successful Result | What to Do If It Fails |
 |---|---|---|---|
@@ -36,8 +36,8 @@
 
 | # | Exact Action | Expected Successful Result | What to Do If It Fails |
 |---|---|---|---|
-| **3.1** | Launch local backend in Terminal 1:  <br>`cd E:\Projects\Marine_Pollution_Intelligence_SIH_FINAL\backend`  <br>`$env:PYTHONPATH = "."`  <br>`uvicorn app.main:app --host 127.0.0.1 --port 8000` | Terminal displays: `Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)` | Check port collision: `netstat -ano \| findstr :8000` and kill conflicting PID. |
-| **3.2** | Launch local frontend in Terminal 2:  <br>`cd E:\Projects\Marine_Pollution_Intelligence_SIH_FINAL\frontend`  <br>`npm run dev` | Terminal displays: `VITE v8.2.2 ready in ... ms`  <br>`➜ Local: http://localhost:5173/` | Run `npm install` if node_modules missing (do not modify code). |
+| **3.1** | Launch local backend in Terminal 1:  <br>`cd E:\Projects\Marine_Pollution_Intelligence\backend`  <br>`$env:PYTHONPATH = "."`  <br>`uvicorn app.main:app --host 127.0.0.1 --port 8000` | Terminal displays: `Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)` | Check port collision: `netstat -ano \| findstr :8000` and kill conflicting PID. |
+| **3.2** | Launch local frontend in Terminal 2:  <br>`cd E:\Projects\Marine_Pollution_Intelligence\frontend`  <br>`npm run dev` | Terminal displays: `VITE v8.2.2 ready in ... ms`  <br>`➜ Local: http://localhost:5173/` | Run `npm install` if node_modules missing (do not modify code). |
 | **3.3** | Verify local backend endpoints in Terminal 3:  <br>`curl -s http://127.0.0.1:8000/health`  <br>`curl -s http://127.0.0.1:8000/api/ml/status` | Health returns `{"status":"ok"}`; ML status returns `{"available":true,"runtime":"onnxruntime_cpu"}` | Verify Python 3.11 environment has `onnxruntime` and `fastapi` loaded. |
 | **3.4** | Check HDMI projector connection: Press `Windows + P` $\rightarrow$ select **Duplicate**. | Both laptop display and projector display 1080p mirror. | Re-seat HDMI cable; toggle projector input source. |
 
@@ -45,7 +45,7 @@
 
 ## 4. T - 10 Minute Render Warm-Up
 
-Render free-tier containers spin down after 15 minutes of inactivity. Awakening the container 10 minutes prior to judging eliminates cold-start latency.
+Render free-tier containers spin down after 15 minutes of inactivity. Awakening the container 10 minutes prior to the demonstration eliminates cold-start latency.
 
 | # | Exact Action | Expected Successful Result | What to Do If It Fails |
 |---|---|---|---|
@@ -62,14 +62,14 @@ Keep these exact startup commands accessible in a terminal window for instant ex
 # =============================================================================
 # TERMINAL 1 — LOCAL BACKEND (Python 3.11 + Uvicorn)
 # =============================================================================
-cd E:\Projects\Marine_Pollution_Intelligence_SIH_FINAL\backend
+cd E:\Projects\Marine_Pollution_Intelligence\backend
 $env:PYTHONPATH = "."
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 # =============================================================================
 # TERMINAL 2 — LOCAL FRONTEND (Vite Dev Server)
 # =============================================================================
-cd E:\Projects\Marine_Pollution_Intelligence_SIH_FINAL\frontend
+cd E:\Projects\Marine_Pollution_Intelligence\frontend
 npm run dev
 ```
 
@@ -103,9 +103,9 @@ Arrange four clean browser tabs in Google Chrome in this exact order:
 | **1:15 – 1:55** | **Segmentation & Calibration** | SpillUNet extracts dense polygon boundary in 45ms CPU; CNN classifies slick with Platt temperature scaling ($T=1.0879$, ECE $7.57\%$). | Click **Run Pipeline Analysis**. Show red 61-vertex boundary ($20.02\text{ km}^2$). Point out **Classification Scorecard** (Oil Spill, 92.8% confidence). |
 | **1:55 – 2:35** | **Hydrodynamic Drift** | Advection $\vec{V} = \vec{U}_{\text{current}} + 0.03\mathbf{R}(10^\circ)\vec{U}_{\text{wind}}$. 12h hindcast traces origin; 24h forecast models expanding Gaussian dispersion cone. | Click **Timeline & Drift Tab**. Toggle hindcast (blue dashed) and forecast (amber solid) with Gaussian uncertainty ellipses. |
 | **2:35 – 3:15** | **AIS Vessel Attribution** | Bayesian ranking (CPA distance, temporal alignment, vessel type). **Legal Boundary:** Generates investigative leads for Coast Guard air patrol, NOT criminal proof. | Click **AIS Attribution Tab**. Point to top suspect (*Stolt Tenacity* / *MV KONKAN STAR*, 82.5% score). Open Evidence Drawer; highlight Legal Disclaimer. |
-| **3:15 – 4:15** | **Judge Feature: Routing & Fuel** | Direct baseline intersects hazard. Visibility-tangent avoidance graph (+1.5 NM buffer) finds safe detour. Admiralty cubic physics ($P \propto V^3$) estimates bunker consumption and emissions. | Switch to Tab 2 (`/routeplanner`). Show Mumbai $\rightarrow$ Arabian Sea route. Point out **Fuel Indication Meter**, toggle **MT $\longleftrightarrow$ L**, slide speed from 14.5 to 12.0 kts to show fuel cost recovery. |
+| **3:15 – 4:15** | **Key Feature: Routing & Fuel** | Direct baseline intersects hazard. Visibility-tangent avoidance graph (+1.5 NM buffer) finds safe detour. Admiralty cubic physics ($P \propto V^3$) estimates bunker consumption and emissions. | Switch to Tab 2 (`/routeplanner`). Show Mumbai $\rightarrow$ Arabian Sea route. Point out **Fuel Indication Meter**, toggle **MT $\longleftrightarrow$ L**, slide speed from 14.5 to 12.0 kts to show fuel cost recovery. |
 | **4:15 – 4:45** | **Scientific Rigor & Gates** | Evaluated on 450 held-out Zenodo scenes (0 leakage). 96.00% lookalike rejection. Multiscale segmentation rejected via fail-closed safety gate. | Switch to Tab 3 (ML Training Tab). Point to confusion matrix, cryptographic checksums, and temperature calibration curve. |
-| **4:45 – 5:00** | **SOLAS & Conclusion** | SOLAS Chapter V Regulation 34 advisory notice. Unified loop: **Detect $\rightarrow$ Characterize $\rightarrow$ Trace $\rightarrow$ Correlate $\rightarrow$ Avoid $\rightarrow$ Optimize $\rightarrow$ Estimate Fuel.** | Scroll to SOLAS advisory notice at bottom of Route Planner. Conclude and open floor for jury Q&A. |
+| **4:45 – 5:00** | **SOLAS & Conclusion** | SOLAS Chapter V Regulation 34 advisory notice. Unified loop: **Detect $\rightarrow$ Characterize $\rightarrow$ Trace $\rightarrow$ Correlate $\rightarrow$ Avoid $\rightarrow$ Optimize $\rightarrow$ Estimate Fuel.** | Scroll to SOLAS advisory notice at bottom of Route Planner. Conclude and open floor for reviewer Q&A. |
 
 ---
 
@@ -201,9 +201,9 @@ Always cite these exact numbers during presentation and cross-examination. Never
 
 ---
 
-## 16. Judge Questions and Concise Answers
+## 16. Reviewer Questions and Concise Answers
 
-| # | Tough Jury Question | Defensible 30-Second Answer |
+| # | Tough Reviewer Question | Defensible 30-Second Answer |
 |---|---|---|
 | **16.1** | *"How do you prove no data leakage occurred between training and testing?"* | *"Our test set consists of 450 scenes from Zenodo Part III (`10.5281/zenodo.13761290`), an independent benchmark. We verified **0 scene ID overlap and 0 SHA-256 hash collisions**. Our preprocessing calculates percentiles **strictly per-sample**, preventing any global dataset leakage."* |
 | **16.2** | *"Why is ONNX accuracy 79.33% while PyTorch is 78.44%?"* | *"The 4-scene difference is caused by sub-pixel coordinate differences between `scipy.ndimage.zoom` (CPU inference) and `torch.nn.functional.interpolate` when downsampling $2048\times2048$ rasters to $256\times256$. Feeding identical tensors yields identical logits down to $10^{-5}$."* |

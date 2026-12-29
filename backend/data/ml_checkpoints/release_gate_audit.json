@@ -7,28 +7,28 @@
   "checkpoint_integrity": {
     "spill_unet_real_best.pt": {
       "status": "VERIFIED",
-      "path": "E:\\Projects\\Marine_Pollution_Intelligence_SIH_FINAL\\backend\\data\\ml_checkpoints\\spill_unet_real_best.pt",
+      "path": "<repo>\\backend\\data\\ml_checkpoints\\spill_unet_real_best.pt",
       "expected": "af725b2587baed621b6ee264598a44dea008dc7214ccf454ccadc2fdd50e4361",
       "actual": "af725b2587baed621b6ee264598a44dea008dc7214ccf454ccadc2fdd50e4361",
       "match": true
     },
     "classifier_real_promoted.pth": {
       "status": "VERIFIED",
-      "path": "E:\\Projects\\Marine_Pollution_Intelligence_SIH_FINAL\\backend\\data\\ml_checkpoints\\classifier_real_promoted.pth",
+      "path": "<repo>\\backend\\data\\ml_checkpoints\\classifier_real_promoted.pth",
       "expected": "0f587cb7604047247424bf7a79a9f07ae0ab66b9e4a3070cf32c2c1957fed1ee",
       "actual": "0f587cb7604047247424bf7a79a9f07ae0ab66b9e4a3070cf32c2c1957fed1ee",
       "match": true
     },
     "spill_unet_real_best.onnx": {
       "status": "VERIFIED",
-      "path": "E:\\Projects\\Marine_Pollution_Intelligence_SIH_FINAL\\backend\\data\\ml_checkpoints\\spill_unet_real_best.onnx",
+      "path": "<repo>\\backend\\data\\ml_checkpoints\\spill_unet_real_best.onnx",
       "expected": "da94d5af9b68155a883365b8a2eb615cc296f12df1926c4f612ea1bcb7656d8c",
       "actual": "da94d5af9b68155a883365b8a2eb615cc296f12df1926c4f612ea1bcb7656d8c",
       "match": true
     },
     "classifier_real_best.onnx": {
       "status": "VERIFIED",
-      "path": "E:\\Projects\\Marine_Pollution_Intelligence_SIH_FINAL\\backend\\data\\ml_checkpoints\\classifier_real_best.onnx",
+      "path": "<repo>\\backend\\data\\ml_checkpoints\\classifier_real_best.onnx",
       "expected": "dc68400ca1b54116e75dc900afb63ac5f0cb48db452892c0ac8e401c44fdf6b7",
       "actual": "dc68400ca1b54116e75dc900afb63ac5f0cb48db452892c0ac8e401c44fdf6b7",
       "match": true

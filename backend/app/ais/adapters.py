@@ -7,7 +7,7 @@ Adapters implemented:
   - MarineCadastreAISAdapter: reads the canonical MarineCadastre AIS CSV
     column layout (MMSI, BaseDateTime, LAT, LON, SOG, COG, Heading,
     VesselName, VesselType, IMO, CallSign, Status, ...) - this is the
-    reference format named in the SIH problem statement
+    reference format the project specification names
     (https://marinecadastre.gov/accessais/).
   - GenericCSVAISAdapter: best-effort column-alias matching for arbitrary
     CSV exports that use different header names for the same fields.

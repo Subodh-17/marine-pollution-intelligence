@@ -5,7 +5,7 @@ comes from in this build, and how the fallback architecture (Section 21 of the b
 
 ## 1. Satellite (SAR) data
 
-**Reference dataset named in the problem statement:** Zenodo Sentinel-1 SAR Oil Spill Dataset.
+**Reference dataset for this project:** Zenodo Sentinel-1 SAR Oil Spill Dataset.
 
 **What actually happens in this build:** This repository now includes production ML checkpoints (`SceneClassifierV2` and `SpillUNet`) that *have* been trained and evaluated against the full ~96.5 GB real dataset. Genuine evaluation metrics are included in this codebase and served by the API: the whole app was right on 72.2% of the 450 held-out test scenes, and the classifier alone on 79.3%.
 
@@ -23,7 +23,7 @@ synthetic generator or a real Sentinel-1 GeoTIFF, so plugging in real data later
 `Sentinel1Adapter` reading an actual `.tif`/`.SAFE` product) requires no change to detection
 code.
 
-### 1a. Real satellite image upload (merged in from SIH26143_Marine_Spill_Intelligence_Platform)
+### 1a. Real satellite image upload (merged in from Marine_Spill_Intelligence_Platform)
 
 `POST /api/satellite/upload` accepts a user-provided GeoTIFF or PNG and runs it through the
 *same* detection/characterization/drift/AIS/attribution pipeline as the synthetic demo —
@@ -51,7 +51,7 @@ tags at all, always uses the assumed-coordinate path exactly as before.
 
 Five real (non-synthetic-at-request-time) sample SAR-like GeoTIFFs are bundled at
 `backend/data/sample_sar/` — two dual-polarization (VV+VH) oil scenes, one lookalike, and one
-no-oil reference scene, carried over from the SIH26143 project, with their original ground-truth
+no-oil reference scene, carried over from the earlier Marine Spill project, with their original ground-truth
 masks. Uploading `demo_oil_scene_01.tif` through the classical detector was independently
 verified during development to find a real, plausible elongated dark-spot region (~18.7 km²,
 aspect ratio ~5.8) — a genuine result on genuine (if procedurally-generated) pixel data, not a
@@ -70,7 +70,7 @@ default for both synthetic and real-image workflows.
 
 ## 2. AIS data
 
-**Reference dataset named in the problem statement:** MarineCadastre AIS
+**Reference dataset for this project:** MarineCadastre AIS
 (https://marinecadastre.gov/accessais/).
 
 **What actually happens in this build:** no network access to marinecadastre.gov in this
@@ -182,7 +182,7 @@ accordingly (e.g. `detection_method: "ML prototype (PyTorch CNN + U-Net, synthet
 app/ml/README_ML_STATUS.md)"`) — the indicator always reflects what actually ran, never a fixed
 demo-mode string.
 
-This is deliberately verbose rather than a single "demo mode" flag, so a judge (or a real
+This is deliberately verbose rather than a single "demo mode" flag, so a reviewer (or a real
 investigator) can see exactly which parts of the chain are real algorithms operating on
 synthetic inputs, versus parts that would need live network access to become fully real.
 

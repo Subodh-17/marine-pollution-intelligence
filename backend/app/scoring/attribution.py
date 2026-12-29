@@ -3,7 +3,7 @@ Explainable vessel attribution scoring (Section 18).
 
 Weighted, transparent scoring - every candidate gets a full breakdown, not
 just a final number. Weights are configurable constants (not hidden inside
-opaque model weights) so a judge/investigator can audit exactly how a score
+opaque model weights) so a reviewer/investigator can audit exactly how a score
 was produced.
 
 IMPORTANT LANGUAGE NOTE (Section 19): outputs use "candidate", "attribution
@@ -70,15 +70,15 @@ class VesselCandidate:
     distance_from_detection_km: float | None = None
     time_delta_from_detection_hours: float | None = None
     # Fraction (0-1) of expected AIS fields (SOG, COG, vessel identity)
-    # actually present for this vessel - SIH requirement D "data
+    # actually present for this vessel - Requirement D "data
     # completeness" - plus plain-language warnings about what is missing,
-    # SIH requirement E "missing-data warnings".
+    # Requirement E "missing-data warnings".
     data_completeness_pct: float = 100.0
     data_warnings: list = field(default_factory=list)
     # Heuristic "how much can this SPECIFIC score be trusted", derived from
     # how much real (non-neutral-fallback) data backed it - distinct from
     # `final_score` itself, which measures correlation strength, not data
-    # quality. SIH requirement E "confidence level".
+    # quality. Requirement E "confidence level".
     confidence_level: str = "medium"
 
     def to_dict(self):
@@ -193,7 +193,7 @@ SLOW_SPEED_KNOTS_THRESHOLD = 15.0
 
 
 def _speed_consistency_fraction(traj: VesselTrajectory) -> tuple[float, str]:
-    """SIH requirement D: "speed consistency where available".
+    """Requirement D: "speed consistency where available".
 
     A low speed (or a stop) recorded at/near closest approach is treated as
     a WEAK, EXPLAINABLE correlate - vessels moving slowly or stationary near
@@ -220,7 +220,7 @@ def _speed_consistency_fraction(traj: VesselTrajectory) -> tuple[float, str]:
 
 
 def _data_completeness(traj: VesselTrajectory) -> tuple[float, float, list[str]]:
-    """SIH requirement D "data completeness" + requirement E "missing-data
+    """Requirement D "data completeness" + requirement E "missing-data
     warnings". Checks the fraction of expected AIS fields that are actually
     present for this vessel: per-position SOG/COG, plus vessel-identity
     fields (name, type, IMO) that are static per vessel. Returns
