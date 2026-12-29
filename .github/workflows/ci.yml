@@ -40,7 +40,7 @@ jobs:
 
       - name: Run Backend Pytest Suite
         run: |
-          pytest backend/tests
+          pytest -rs backend/tests
 
   security-and-static:
     name: Secret Hygiene & Static Checks

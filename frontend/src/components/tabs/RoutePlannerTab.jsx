@@ -584,7 +584,6 @@ export default function RoutePlannerTab({ investigation }) {
 
               {routePlan.recommended_route_type === 'baseline_safe' && (
                 <div className="route-recommendation-banner route-recommendation-banner--safe">
-                  <span>🛡️</span>
                   <div>
                     <strong>Direct Baseline Recommended:</strong> The direct sea path is already safe and clears all active spill hazard zones by {routePlan.comparison?.safety_buffer_maintained_nm ?? routePlan.baseline_route.closest_spill_distance_nm ?? 0} NM. No detour required.
                   </div>
@@ -592,7 +591,6 @@ export default function RoutePlannerTab({ investigation }) {
               )}
               {routePlan.recommended_route_type === 'spill_avoiding' && (
                 <div className="route-recommendation-banner route-recommendation-banner--detour">
-                  <span>⚠️</span>
                   <div>
                     <strong>Spill-Avoiding Detour Recommended:</strong> The direct path crosses a slick or its safety buffer. {plannedClearance.ok
                       ? `The detour stays ${detour.closest_spill_distance_nm} NM from the nearest slick.`
@@ -602,7 +600,6 @@ export default function RoutePlannerTab({ investigation }) {
               )}
               {routePlan.recommended_route_type === 'baseline' && routePlan.spill_avoiding_route && (
                 <div className="route-recommendation-banner route-recommendation-banner--detour">
-                  <span>⚠️</span>
                   <div>
                     <strong>No Detour Possible:</strong> The route does not keep the {planRequest.spill_buffer_nm} NM buffer. {routePlan.slick_around_endpoint
                       ? 'No detour can avoid a slick around the start or destination.'
@@ -612,7 +609,6 @@ export default function RoutePlannerTab({ investigation }) {
               )}
               {routePlan.recommended_route_type === 'baseline' && !routePlan.spill_avoiding_route && (
                 <div className="route-recommendation-banner route-recommendation-banner--neutral">
-                  <span>🧭</span>
                   <div>
                     <strong>Standard Direct Navigation:</strong> Baseline sea path calculated without active spill avoidance constraints.
                   </div>
