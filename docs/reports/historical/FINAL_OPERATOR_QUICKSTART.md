@@ -27,7 +27,7 @@ Arrange four clean browser tabs in Google Chrome (set zoom to 100% or 90% for st
 |---|---|---|---|
 | **Tab 1 (Main Stage)** | `https://marine-pollution-intelligence-sih.vercel.app` | Tactical Dashboard / Satellite Intelligence Tab | Speaker 2 operates live SAR analysis |
 | **Tab 2 (Route Engine)**| `https://marine-pollution-intelligence-sih.vercel.app/routeplanner` | Spill-Aware Route Planner & Fuel Meter | Speaker 2 operates routing & speed slider |
-| **Tab 3 (Scientific ML)**| `https://marine-pollution-intelligence-sih.vercel.app` (ML Training Tab) | Calibration & Benchmark Confusion Matrix | Ready for judge Q&A on model metrics |
+| **Tab 3 (Scientific ML)**| `https://marine-pollution-intelligence-sih.vercel.app` (ML Training Tab) | Calibration & Benchmark Confusion Matrix | Ready for reviewer Q&A on model metrics |
 | **Tab 4 (Offline Mirror)**| `http://localhost:5173` | Local Air-Gapped Standalone Mirror | Zero-network fallback if Wi-Fi fails |
 
 ---

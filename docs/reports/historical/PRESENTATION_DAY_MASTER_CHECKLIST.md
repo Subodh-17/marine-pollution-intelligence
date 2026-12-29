@@ -1,7 +1,7 @@
 # Presentation Day Master Checklist
 ## Marine Pollution Intelligence & Spill-Aware Maritime Navigation
 
-**Document Purpose:** Unified, single-document operational preflight, runbook, failure-recovery guide, and judge defense cheatsheet for live the project review evaluation.  
+**Document Purpose:** Unified, single-document operational preflight, runbook, failure-recovery guide, and question cheatsheet for the live project review.  
 **Production URLs:**
 - **Frontend:** `https://marine-pollution-intelligence-sih.vercel.app`
 - **Backend API:** `https://marine-pollution-intelligence-api.onrender.com`
