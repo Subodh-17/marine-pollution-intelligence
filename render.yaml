@@ -21,8 +21,9 @@ services:
         value: "true"
       - key: AUTH_SECRET_KEY
         sync: false
+      # Visitors create their own accounts; each account sees only its own results.
       - key: AUTH_ALLOW_REGISTRATION
-        value: "false"
+        value: "true"
       - key: DATABASE_ENABLED
         value: "true"
       - key: DATABASE_MANDATORY

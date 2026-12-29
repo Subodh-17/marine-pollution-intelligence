@@ -485,6 +485,10 @@ In `APP_ENV=production`, `AUTH_ENABLED` **defaults to `true`**, `AUTH_ALLOW_REGI
 Startup fails fast (`RuntimeError`) if `AUTH_SECRET_KEY` is missing, blank, shorter than
 16 characters, or equal to the development placeholder.
 
+The live demo sets `AUTH_ALLOW_REGISTRATION=true`: visitors create their own account in the sign-in window, always with
+the role `user`. At most 10 sign-ups a minute are accepted from one address. Step 3 below is for installations that keep
+it off.
+
 ### 6.1 Enable authentication securely
 
 1. Generate a real random secret - do not use the `.env.example`

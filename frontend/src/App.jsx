@@ -398,6 +398,16 @@ export default function App() {
     }
   }, [])
 
+  const clearSignInError = () => { setError(null); setCanRetry(false) }
+
+  // Offer sign-in from the start, not only after the first refused request.
+  const offerSignIn = useCallback(() => {
+    Promise.resolve(api.getConfig?.())
+      .then(cfg => { if (cfg?.auth_enabled && !getAuthToken()) setAuthRequiredState(true) })
+      .catch(() => { /* a refused request still asks for sign-in */ })
+  }, [])
+  useEffect(() => { offerSignIn() }, [offerSignIn])
+
   const handleSignOut = useCallback(() => {
     api.logout?.()
     clearAuthSession({ requireAuth: true })
@@ -693,7 +703,7 @@ export default function App() {
         onOpenSignIn={() => setShowAuthModal(true)}
       />
       <main id="main-content" tabIndex={-1} className="app-main">
-        <ServerStatusNotice recheckOn={`${activeTab}:${error || ''}`} />
+        <ServerStatusNotice recheckOn={`${activeTab}:${error || ''}`} onReady={offerSignIn} />
         <PersistenceBanner
           persistenceState={activePersistenceBanner}
           onRetrySync={handleRefreshFromDb}
@@ -837,11 +847,8 @@ export default function App() {
       {showAuthModal && (
         <AuthLoginModal
           onClose={() => setShowAuthModal(false)}
-          onLogin={async (username, password) => {
-            await api.login(username, password)
-            setError(null)
-            setCanRetry(false)
-          }}
+          onLogin={(username, password) => api.login(username, password).then(clearSignInError)}
+          onRegister={(username, password) => api.register(username, password).then(clearSignInError)}
         />
       )}
     </div>
