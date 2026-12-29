@@ -145,7 +145,7 @@ function serverRootUrl(path) {
 export const api = {
   generateIdempotencyKey,
 
-  // A sleeping server needs up to a minute to start.
+  // A sleeping server usually needs about a minute to start.
   health: () => client.get('/health', { timeout: 75000 }).then(r => r.data),
 
   ready: () => axios.get(serverRootUrl('/ready'), { timeout: 25000 }).then(r => r.data),

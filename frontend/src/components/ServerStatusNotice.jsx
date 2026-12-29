@@ -157,13 +157,13 @@ export default function ServerStatusNotice({ recheckOn, onReady }) {
     >
       {state === 'starting' && (
         <span>
-          The analysis server is starting. Free-tier hosting sleeps when idle, so this can take up to a minute. This page will continue automatically when ready.
+          The analysis server is starting. Free-tier hosting sleeps when idle, so this usually takes about a minute, sometimes up to three. This page will continue automatically when ready.
         </span>
       )}
       {state === 'waking' && (
         <>
           <span>
-            The analysis server is waking up (attempt {attempt}/{maxAttempts}). Free-tier hosting sleeps when idle and usually takes 30–60 seconds to start. {detail ? `${detail}.` : ''} This page will continue automatically once ready.
+            The analysis server is waking up (attempt {attempt}/{maxAttempts}). Free-tier hosting sleeps when idle; starting usually takes about a minute, sometimes up to three. {detail ? `${detail}.` : ''} This page will continue automatically once ready.
           </span>
           <a className="btn-secondary" href={api.healthUrl} target="_blank" rel="noopener noreferrer">Open health page</a>
         </>
