@@ -1,5 +1,5 @@
 """
-PyTorch Neural Network Architectures for SIH26143
+PyTorch Neural Network Architectures
 1. SceneClassifier: 2-channel (VH, VV) input -> 3 classes (Oil, No-Oil, Lookalike)
 2. SpillUNet: 2-channel (VH, VV) input -> 1 channel binary segmentation (Oil / Background)
 """

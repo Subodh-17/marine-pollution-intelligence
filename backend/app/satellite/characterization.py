@@ -66,7 +66,7 @@ def characterize_slick(
     """
     Converts a binary detection mask into physical geometric properties.
 
-    SIH-26143 AUDIT REVISION (§2 & §3):
+    AUDIT REVISION (§2 & §3):
     1. Rejection of tiny sub-threshold noise masks (min_area_px=10 by default)
        to prevent Lookalike false-alarm leakage from triggering AIS attribution.
     2. Multi-component aggregation: rather than discarding everything except

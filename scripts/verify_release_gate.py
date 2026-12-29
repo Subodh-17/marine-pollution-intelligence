@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Release-Gate Verification Script for Marine Pollution Intelligence (SIH-26143).
+Release-Gate Verification Script for Marine Pollution Intelligence.
 
 Verifies the frozen experimental candidate, checkpoint hashes, dataset manifests,
 production default configuration, and independent validation status.
@@ -189,7 +189,7 @@ def audit_independent_dataset(independent_dir: Optional[str]) -> Dict[str, Any]:
 
 def run_release_gate(skip_eval: bool = False, independent_dir: Optional[str] = None) -> int:
     print("=" * 70)
-    print("MARINE POLLUTION INTELLIGENCE (SIH-26143) -- RELEASE GATE AUDIT")
+    print("MARINE POLLUTION INTELLIGENCE -- RELEASE GATE AUDIT")
     print("=" * 70)
 
     ckpt_dir = os.path.join(BACKEND_DIR, "data", "ml_checkpoints")
@@ -290,7 +290,7 @@ def run_release_gate(skip_eval: bool = False, independent_dir: Optional[str] = N
     # Save human-readable Markdown
     out_md = os.path.join(ckpt_dir, "release_gate_audit.md")
     with open(out_md, "w", encoding="utf-8") as f:
-        f.write(f"""# Marine Pollution Intelligence — SIH-26143: Release-Gate Audit
+        f.write(f"""# Marine Pollution Intelligence: Release-Gate Audit
 
 **Generated:** {audit_report['timestamp']}  
 **Release Verdict:** `{verdict}`  
@@ -362,7 +362,7 @@ To promote `size_gated_closure` to production default:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Release-Gate Verification for SIH-26143")
+    parser = argparse.ArgumentParser(description="Release-Gate Verification")
     parser.add_argument("--skip-eval", action="store_true", help="Skip re-running model forward loops")
     parser.add_argument("--independent-dataset-dir", type=str, default=None, help="Path to independent dataset")
     args = parser.parse_args()

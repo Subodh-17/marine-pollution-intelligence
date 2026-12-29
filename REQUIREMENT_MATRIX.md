@@ -1,10 +1,10 @@
-# SIH26143 — Requirement Traceability Matrix
+# Requirement Traceability Matrix
 
 Compiled during the release-candidate audit by re-running the actual pipeline end-to-end
 (`pytest`, live `uvicorn`, direct API calls) rather than by re-reading prior summaries. Every
 "verification method" line below was actually executed during this audit pass.
 
-| # | SIH requirement | Implemented component | Actual verification method (this audit) | Current limitation |
+| # | Requirement | Implemented component | Actual verification method (this audit) | Current limitation |
 |---|---|---|---|---|
 | A | Oil-spill detection | `app/satellite/detection.py` (classical dark-spot + morphology), optional `app/ml/detector.py` (CNN, opt-in) | Ran `POST /api/satellite/upload` against 3 bundled sample GeoTIFFs; classical detector returned a real, plausible 18.7 km² elongated region on the oil scene. `pytest tests/test_ml_and_real_satellite.py` passing. | Classical method is a heuristic, not a trained model, by design (see Requirement C limitation below). ML path exists but is not a validated detector (see row under ML status). |
 | B | Spill characterisation (geometry) | `app/satellite/characterization.py` (area, length, width, orientation, perimeter, solidity via NumPy/SciPy — no scikit-image) | Verified computed geometry (area_km2, aspect_ratio, orientation) on both synthetic demo and real-upload paths; values are internally consistent between the JSON API, PDF report, and GeoJSON export for the same investigation. | Geometry is 2D planform only; no sub-slick thickness/volume estimate (not physically derivable from single-pol amplitude SAR alone). |
@@ -66,7 +66,7 @@ TIFFs, empty files, and an unknown investigation id all returned the correct 4xx
 **Explainable-attribution completeness pass (this session):** independently re-inspected the
 codebase and ran the full test suites *before* changing anything (baseline: 175 passed/1
 skipped backend, 12 passed frontend, clean build/lint — matching the numbers already recorded
-above). Compared the SIH requirement text ("distance from spill detection location", "speed
+above). Compared the Requirement text ("distance from spill detection location", "speed
 consistency", "data completeness", "confidence level", "missing-data warnings" as explainable
 ranking factors) against the actual code and found two genuine gaps: (1) the scorer only
 measured distance/time against the hindcast-estimated *origin*, never against the raw
@@ -82,7 +82,7 @@ coordinates through `investigation/orchestrator.py` and both `/api/ais/analyze` 
 `/api/attribution/analyze` endpoints. Verified end-to-end against a live demo investigation that
 `distance_from_detection_km` (22.5 km) is genuinely different from `min_distance_km` (0.52 km)
 for the top candidate — confirming origin and detection location are treated as the distinct
-points the SIH text calls for, not silently aliased. Added 9 new backend tests (7 in
+points the specification calls for, not silently aliased. Added 9 new backend tests (7 in
 `test_attribution.py`, 2 in `test_ais.py`) plus one new end-to-end API test covering both
 re-scoring endpoints, and one new report-content test; updated one pre-existing test
 (`test_attribution_analyze_actually_uses_custom_weights`) whose "100% on one component"

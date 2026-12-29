@@ -6,7 +6,7 @@ STATUS (read this before trusting any output from this module)
 This module wraps two small PyTorch models (a CNN scene classifier and a
 U-Net segmenter, `app/ml/architectures.py`) whose checkpoints were
 originally shipped with an earlier version of this project
-(SIH26143_Marine_Spill_Intelligence_Platform). A prior audit of that
+(Marine_Spill_Intelligence_Platform). A prior audit of that
 project (see `ML_AUDIT_NOTES.md` in this repo) established, by direct
 inspection of the training scripts, that:
 

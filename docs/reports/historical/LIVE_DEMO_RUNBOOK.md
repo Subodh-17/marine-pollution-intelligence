@@ -1,6 +1,6 @@
-# Smart India Hackathon (SIH) — Live Demonstration Runbook
+# Live Demonstration Runbook
 
-**Document Purpose:** Complete, reproducible, click-by-click operational runbook for delivering a flawless, end-to-end Smart India Hackathon demonstration of the Marine Pollution Intelligence & Maritime Route Planning Platform.
+**Document Purpose:** Complete, reproducible, click-by-click operational runbook for delivering a flawless, end-to-end demonstration of the Marine Pollution Intelligence & Maritime Route Planning Platform.
 
 ---
 
@@ -13,7 +13,7 @@
 | **Local Backup** | `http://localhost:5173` | `http://localhost:8000` | Zero-network fallback |
 
 ### 1.2 Pre-Flight Cloud Warm-Up Script
-Run this single command 10 minutes prior to judging to ensure the Render free-tier container is warm and prevent cold-start latency:
+Run this single command 10 minutes prior to the demonstration to ensure the Render free-tier container is warm and prevent cold-start latency:
 ```bash
 python -c "
 import urllib.request
@@ -117,7 +117,7 @@ Arrange four clean browser tabs in order:
 ### Step 16: Open the Maritime Route Planner
 - **Action:** Click the **Route Planner Tab** (or switch to Tab 2: `/routeplanner`).
 - **Visual:** Navigational chart interface opens with Indian EEZ shipping corridors, major ports, and active avoidance zones.
-- **Narrative:** *"In response to SIH judges' feedback, we now demonstrate our newest operational module: Spill-Aware Maritime Route Optimization and Fuel Intelligence."*
+- **Narrative:** *"In response to reviewer feedback, we now demonstrate our newest operational module: Spill-Aware Maritime Route Optimization and Fuel Intelligence."*
 
 ### Step 17: Select Origin and Destination
 - **Action:** In the planning panel:

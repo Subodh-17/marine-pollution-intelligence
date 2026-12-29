@@ -1,6 +1,6 @@
 # Audit pass log
 
-## Full-project audit pass against the SIH brief (this pass, most recent)
+## Full-project audit pass against the project specification (this pass, most recent)
 
 Scope: the standing project brief asks for a full audit across backend, frontend, theming,
 auth, ML honesty, security, docs, and tests. Given how many prior passes already exist in this
@@ -175,7 +175,7 @@ passthrough stub that spreads every prop, including `eventHandlers`/`pathOptions
 `scrollWheelZoom`, onto a raw DOM element. The real `react-leaflet` library consumes these props
 internally and never forwards them to the DOM (confirmed by inspecting `InteractiveMap.jsx`'s
 actual usage), so this was test-mock noise, not a production defect — but it's exactly the kind
-of noise a judge running the test suite live could reasonably mistake for a real bug. Fixed both
+of noise a reviewer running the test suite live could reasonably mistake for a real bug. Fixed both
 mocks to filter non-DOM props before spreading. Re-ran: **12 passed, 0 failed, 0 console
 warnings.** `npm run build` clean, `npm run lint` (oxlint) → 0 warnings/errors.
 
@@ -278,12 +278,12 @@ warnings, 0 errors**. Additionally smoke-checked the actual production build (no
 server) by serving it with `vite preview` and confirming `index.html` loads with HTTP 200 and
 correct asset references.
 
-**Documentation discrepancies found and fixed:** `SIH_REQUIREMENT_MATRIX.md` row L still cited
+**Documentation discrepancies found and fixed:** `REQUIREMENT_MATRIX.md` row L still cited
 a stale `7/7 passed` frontend count (the file's own summary paragraph elsewhere already said 12);
 corrected to 12/12. `MODEL_CARD.md`'s "Not re-exercised this pass" paragraph, stating torch could
 not be imported, was accurate for every prior pass but stale for this one now that torch
 genuinely works here; rewritten to describe the real inference run and its results instead of
-removing the historical context of why every earlier attempt failed. `SIH_REQUIREMENT_MATRIX.md`
+removing the historical context of why every earlier attempt failed. `REQUIREMENT_MATRIX.md`
 also gained a new closing paragraph recording this pass's torch/export/restart/edge-case
 verification so the "current state" isn't only described in this file.
 
@@ -662,7 +662,7 @@ unrelated refactor.
    torch-not-installed sandbox — consistent with the existing project convention for this exact
    situation.
 
-5. **Documentation staleness.** `SIH_REQUIREMENT_MATRIX.md` and `FINAL_HANDOFF.md` both quoted
+5. **Documentation staleness.** `REQUIREMENT_MATRIX.md` and `FINAL_HANDOFF.md` both quoted
    test-pass counts from earlier sessions (87 passed / 69 passed respectively) that no longer
    matched the suite after the 8 new tests above were added. Updated both to the actual count
    reproduced in this pass (93 passed, 1 skipped) rather than leaving a stale number standing;
@@ -704,8 +704,8 @@ into the required single-root-folder ZIP structure. No architecture change, no f
   93-passed figure recorded in this log's "Final submission-hardening pass" section above,
   because `tests/test_production_readiness.py` (19 tests: config defaults/overrides, `/health`,
   `/ready`, structured errors, upload limits, reproducibility metadata) was present in the code
-  but that entry's count was never propagated to `SIH_REQUIREMENT_MATRIX.md`, even though
-  `FINAL_HANDOFF.md` already had the correct 112 figure. `SIH_REQUIREMENT_MATRIX.md` has been
+  but that entry's count was never propagated to `REQUIREMENT_MATRIX.md`, even though
+  `FINAL_HANDOFF.md` already had the correct 112 figure. `REQUIREMENT_MATRIX.md` has been
   corrected to match.
 - Attempted `pip install torch` fresh in this pass to genuinely re-verify the real-inference ML
   path rather than assume the prior session's result still holds: failed with `OSError: [Errno 28]
@@ -743,12 +743,12 @@ into the required single-root-folder ZIP structure. No architecture change, no f
 
 **Genuine issues found and fixed this pass:**
 
-1. `SIH_REQUIREMENT_MATRIX.md` cited a stale `93 passed, 1 skipped` figure, inconsistent with
+1. `REQUIREMENT_MATRIX.md` cited a stale `93 passed, 1 skipped` figure, inconsistent with
    `FINAL_HANDOFF.md`'s own `112 passed, 1 skipped` for the same build. Updated to the
    independently-reproduced 112 figure with an explanation of the discrepancy's source.
 2. `FINAL_HANDOFF.md` still referenced the old ZIP filename
-   (`Marine_Pollution_Intelligence_SIH_PRODUCTION_ML_FINAL.zip`). Updated to reference
-   `Marine_Pollution_Intelligence_SIH_FINAL.zip` and note the rename explicitly.
+   (`Marine_Pollution_Intelligence_PRODUCTION_ML.zip`). Updated to reference
+   `Marine_Pollution_Intelligence.zip` and note the rename explicitly.
 3. `backend/conftest.py` carried a comment claiming scikit-image was in use and being warned
    about, which is no longer true (this codebase has no `skimage` import anywhere — see
    `app/satellite/geometry_utils.py`'s own docstring). Reworded the comment to reflect reality;
@@ -770,14 +770,14 @@ handling of missing torch and missing/invalid ML output.
 
 **Packaging:**
 
-Repackaged the project root as `Marine_Pollution_Intelligence_SIH_FINAL/` (renamed from
-`Marine_Pollution_Intelligence_SIH_PRODUCTION_ML_FINAL/`), excluding `__pycache__`,
+Repackaged the project root as `Marine_Pollution_Intelligence/` (renamed from
+`Marine_Pollution_Intelligence_PRODUCTION_ML/`), excluding `__pycache__`,
 `.pytest_cache`, `node_modules`, `dist`, any virtual environment, `*.pyc`, `*.log`, and
-`.DS_Store`. Zipped as `Marine_Pollution_Intelligence_SIH_FINAL.zip`, then extracted into a
+`.DS_Store`. Zipped as `Marine_Pollution_Intelligence.zip`, then extracted into a
 clean temporary directory and confirmed exactly one top-level folder with the exact required
 file/directory set (`backend/`, `frontend/`, `docs/`, `.env.example`, `.gitignore`, `README.md`,
 `ARCHITECTURE.md`, `AUDIT_LOG.md`, `DATA_PIPELINE.md`, `DEMO_GUIDE.md`, `FINAL_HANDOFF.md`,
-`MERGE_MATRIX.md`, `MODEL_CARD.md`, `SIH_REQUIREMENT_MATRIX.md`, `requirements.txt`,
+`MERGE_MATRIX.md`, `MODEL_CARD.md`, `REQUIREMENT_MATRIX.md`, `requirements.txt`,
 `requirements-ml.txt`) and no cache/build/dependency artifacts.
 
 **Final verification (this pass):** Backend `pytest tests -q` → **112 passed, 1 skipped, 0

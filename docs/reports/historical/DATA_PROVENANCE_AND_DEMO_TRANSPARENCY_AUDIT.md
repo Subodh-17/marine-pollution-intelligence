@@ -6,7 +6,7 @@
 
 ## 1. Executive Summary
 
-In compliance with the Smart India Hackathon integrity standards and international scientific transparency mandates, this report details the exact origin, collection methodology, and synthetic/historical status of all data utilized across the **Marine Pollution Intelligence** system.
+In compliance with the good scientific practice and international scientific transparency mandates, this report details the exact origin, collection methodology, and synthetic/historical status of all data utilized across the **Marine Pollution Intelligence** system.
 
 The platform strictly differentiates between:
 1. **Genuine Scientific Data:** Published, peer-reviewed satellite SAR imagery and held-out test splits.

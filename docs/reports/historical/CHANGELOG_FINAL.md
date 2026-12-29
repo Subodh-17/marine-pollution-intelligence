@@ -311,7 +311,7 @@ present), or `backend/app/ml/train.py`'s actual training logic.
   actual forward pass through the real checkpoint files has not been
   exercised here.
 - **Rate limiting was deliberately not implemented** — judged out of
-  scope for a judged hackathon demo with a small, known audience (see
+  scope for a supervised demo with a small, known audience (see
   `docs/DEPLOYMENT.md` §7); recommended mitigation for a genuinely public
   deployment is an edge/CDN layer (Vercel/Cloudflare) rather than an
   in-app dependency.
@@ -331,7 +331,7 @@ present), or `backend/app/ml/train.py`'s actual training logic.
 
 ## E. Exact commands to run the final application
 
-### Local SIH demo (no cloud, no Postgres, no ML checkpoints required)
+### Local project demo (no cloud, no Postgres, no ML checkpoints required)
 
 ```bash
 # Backend

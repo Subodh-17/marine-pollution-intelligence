@@ -7,7 +7,7 @@ all downstream processing (filtering, trajectory reconstruction, behaviour
 analysis, scoring) is source-agnostic.
 
 Field reference (aligned to the MarineCadastre AIS field set named in the
-SIH problem statement: MMSI, Timestamp, Latitude, Longitude, SOG, COG,
+project specification: MMSI, Timestamp, Latitude, Longitude, SOG, COG,
 Heading, Vessel Name, Vessel Type, IMO).
 """
 from __future__ import annotations

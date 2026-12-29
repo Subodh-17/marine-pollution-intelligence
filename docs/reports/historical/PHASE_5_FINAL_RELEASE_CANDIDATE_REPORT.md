@@ -1,8 +1,8 @@
-# Phase 5 — Final SIH Release Candidate Report & System Freeze
-## Smart India Hackathon (SIH-26143) — Marine Pollution Intelligence & Route Optimization
+# Phase 5 — Final Release Candidate Report & System Freeze
+## Marine Pollution Intelligence & Route Optimization
 
 **Date & Time:** 2026-10-30  
-**Repository:** `E:\Projects\Marine_Pollution_Intelligence_SIH_FINAL`  
+**Repository:** `E:\Projects\Marine_Pollution_Intelligence`  
 **Git Baseline Commit:** `9774ca0` (HEAD: `d9df2bc`)  
 **Production Frontend:** `https://marine-pollution-intelligence-sih.vercel.app`  
 **Production Backend:** `https://marine-pollution-intelligence-api.onrender.com`  
@@ -13,11 +13,11 @@
 
 ## 1. Executive Summary & Release Recommendation
 
-The Marine Pollution Intelligence platform has completed all verification, scientific audit reconciliation, UI/UX refinement, live cloud smoke testing, presentation scripting, and rehearsal phases under **Phase 5 (Final SIH Release Candidate Freeze & Demonstration Readiness)**.
+The Marine Pollution Intelligence platform has completed all verification, scientific audit reconciliation, UI/UX refinement, live cloud smoke testing, presentation scripting, and rehearsal phases under **Phase 5 (Final Release Candidate Freeze & Demonstration Readiness)**.
 
-The platform provides a complete, operational end-to-end maritime intelligence solution for Smart India Hackathon problem statement **SIH-26143**:
+The platform provides a complete, operational end-to-end maritime intelligence solution for the project specification:
 1. **Marine Oil Spill Detection & Attribution:** Sentinel-1 SAR ingestion, despeckling, SpillUNet segmentation, temperature-calibrated CNN classification, hydrodynamic drift hindcasting/forecasting, and Bayesian AIS vessel correlation.
-2. **Spill-Aware Maritime Route Optimization & Fuel Intelligence (Judge Feature):** Automated slick polygon ingestion, visibility-tangent avoidance routing (+1.5 NM safety buffer), Admiralty cubic fuel physics, interactive fuel indication meter, speed sensitivity elasticity, and SOLAS Chapter V regulatory advisories.
+2. **Spill-Aware Maritime Route Optimization & Fuel Intelligence (Key Feature):** Automated slick polygon ingestion, visibility-tangent avoidance routing (+1.5 NM safety buffer), Admiralty cubic fuel physics, interactive fuel indication meter, speed sensitivity elasticity, and SOLAS Chapter V regulatory advisories.
 
 **Release Verdict:** The system is officially certified as **READY FOR RELEASE — READY WITH DOCUMENTED LIMITATIONS**. All scientific claims are defensible and reproduced on genuine Sentinel-1 SAR test scenes; all UI/UX components meet WCAG 2.1 AA standards; live cloud and offline local environments are 100% operational; and all 24 presentation steps have been rehearsed under strict time constraints.
 
@@ -44,9 +44,9 @@ The platform provides a complete, operational end-to-end maritime intelligence s
 - `PHASE_5_RELEASE_BASELINE_INVENTORY.md`
 - `PHASE_5_PRODUCTION_SMOKE_TEST_REPORT.md`
 - `PHASE_5_LIVE_DEMO_REHEARSAL_REPORT.md`
-- `PHASE_5_FINAL_JUDGE_PRESENTATION_REVIEW.md`
+- `PHASE_5_FINAL_PRESENTATION_REVIEW.md`
 - `PHASE_5_VISUAL_QUALITY_AND_ACCESSIBILITY_REPORT.md`
-- `PHASE_5_FINAL_SIH_RELEASE_CANDIDATE_REPORT.md`
+- `PHASE_5_FINAL_RELEASE_CANDIDATE_REPORT.md`
 - `FINAL_INDEPENDENT_RELEASE_VERIFICATION.md`
 - `FULL_APPLICATION_AUDIT_REPORT.md`
 - `FINAL_MODEL_PERFORMANCE_AND_CLASSICAL_DETECTOR_BENCHMARK.md`
@@ -130,37 +130,37 @@ The platform provides a complete, operational end-to-end maritime intelligence s
 | **Frontend Vitest** | **86 passed, 0 failed** (86 total) | StrictMode re-entrancy, job polling, scorecard, route planner, fuel meter, deep links, error boundaries | 16 test files, 100% pass rate |
 | **Frontend Oxlint** | **0 warnings, 0 errors** | 48 source files, 104 rules checked | Completely clean static analysis |
 | **Frontend Vite Build**| **Clean Production Build** | ES module chunks, gzip minification, vendor splitting | Built cleanly in 260ms |
-| **Live Rehearsal** | **24 / 24 Steps Passed** | Full end-to-end rehearsal of `SIH_LIVE_DEMO_RUNBOOK.md` | Completed in 4m 35s (within 5m presentation window) |
+| **Live Rehearsal** | **24 / 24 Steps Passed** | Full end-to-end rehearsal of `LIVE_DEMO_RUNBOOK.md` | Completed in 4m 35s (within 5m presentation window) |
 | **Visual & a11y Audit**| **WCAG 2.1 AA Compliant** | Color contrast $\ge 5.6:1$, responsive 375px–1920px, keyboard focus indicators | Zero layout overflow, zero z-index conflicts |
 
 ---
 
 ## 7. Operational Contingency & Failure Runbooks
 
-1. **Render Free-Tier Cold Start Delay (>15s):** Pre-flight warm-up script (`urllib.request`) awakens the container 10 minutes prior to jury evaluation.
+1. **Render Free-Tier Cold Start Delay (>15s):** Pre-flight warm-up script (`urllib.request`) awakens the container 10 minutes prior to reviewer evaluation.
 2. **Metocean External API Outage:** Hydrodynamic engine automatically falls back to Indian Ocean seasonal climatological current vectors without UI interruption.
 3. **Venue Wi-Fi Complete Blackout:** Presenter switches immediately to Tab 4 (`http://localhost:5173` + `http://localhost:8000`), executing the full 24-step demo locally from SQLite and local Zenodo GeoTIFFs.
 4. **Invalid Coordinates / Corrupted Input:** Strict polygon coordinate validation rejects malformed inputs and provides safe fallbacks with descriptive notices.
 
 ---
 
-## 8. Final SIH Deliverables Directory Index
+## 8. Final Deliverables Directory Index
 
 All Phase 5 reports and presentation collateral are compiled and preserved in the repository root:
 
 1. `PHASE_5_RELEASE_BASELINE_INVENTORY.md` — Comprehensive inventory of Git baseline, modified files, and untracked artifacts.
 2. `PHASE_5_PRODUCTION_SMOKE_TEST_REPORT.md` — Read-only verification of all live Vercel and Render production endpoints.
 3. [PHASE_5_LIVE_DEMO_REHEARSAL_REPORT.md](./PHASE_5_LIVE_DEMO_REHEARSAL_REPORT.md) — Step-by-step rehearsal report covering all 24 demonstration runbook actions.
-4. [PHASE_5_FINAL_JUDGE_PRESENTATION_REVIEW.md](./PHASE_5_FINAL_JUDGE_PRESENTATION_REVIEW.md) — Verification of presentation script, jury defense answers, and legal boundaries.
+4. [PHASE_5_FINAL_PRESENTATION_REVIEW.md](./PHASE_5_FINAL_PRESENTATION_REVIEW.md) — Verification of presentation script, reviewer defense answers, and legal boundaries.
 5. `PHASE_5_VISUAL_QUALITY_AND_ACCESSIBILITY_REPORT.md` — Visual hierarchy, WCAG 2.1 AA compliance, and responsive layout audit.
-6. [PHASE_5_FINAL_SIH_RELEASE_CANDIDATE_REPORT.md](./PHASE_5_FINAL_SIH_RELEASE_CANDIDATE_REPORT.md) — This master release candidate report and freeze decision.
-7. [SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md](./SIH_FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md) — Minute-by-minute speaking cues and screen actions.
-8. [SIH_LIVE_DEMO_RUNBOOK.md](./SIH_LIVE_DEMO_RUNBOOK.md) — Operational click-by-click live demonstration runbook.
-9. [SIH_JUDGE_QUESTIONS_AND_TECHNICAL_ANSWERS.md](./SIH_JUDGE_QUESTIONS_AND_TECHNICAL_ANSWERS.md) — 10 rigorous, scientifically defensible answers for jury questions.
-10. [SIH_DEMO_DATA_MANIFEST.md](./SIH_DEMO_DATA_MANIFEST.md) — Provenance manifest of SAR scenes, vessel profiles, ports, and data boundaries.
+6. [PHASE_5_FINAL_RELEASE_CANDIDATE_REPORT.md](./PHASE_5_FINAL_RELEASE_CANDIDATE_REPORT.md) — This master release candidate report and freeze decision.
+7. [FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md](./FINAL_FIVE_MINUTE_PRESENTATION_SCRIPT.md) — Minute-by-minute speaking cues and screen actions.
+8. [LIVE_DEMO_RUNBOOK.md](./LIVE_DEMO_RUNBOOK.md) — Operational click-by-click live demonstration runbook.
+9. [TECHNICAL_QUESTIONS_AND_ANSWERS.md](./TECHNICAL_QUESTIONS_AND_ANSWERS.md) — 10 rigorous, scientifically defensible answers for reviewer questions.
+10. [DEMO_DATA_MANIFEST.md](./DEMO_DATA_MANIFEST.md) — Provenance manifest of SAR scenes, vessel profiles, ports, and data boundaries.
 
 ---
 
 ## 9. Conclusion & Release Decision
 
-The Marine Pollution Intelligence platform is **FROZEN AND CERTIFIED FOR RELEASE**. All deliverables have been verified with complete scientific rigor, zero exaggerated claims, rock-solid stability across cloud and local environments, and total adherence to hackathon judging criteria.
+The Marine Pollution Intelligence platform is **FROZEN AND CERTIFIED FOR RELEASE**. All deliverables have been verified with complete scientific rigor, zero exaggerated claims, rock-solid stability across cloud and local environments, and total adherence to project review criteria.

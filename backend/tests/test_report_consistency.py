@@ -23,7 +23,7 @@ def test_markdown_report_contains_exact_disclaimer():
 
 
 def test_markdown_report_includes_new_explainable_evidence_fields():
-    """SIH requirement G: report exports must include factor-level evidence -
+    """Requirement G: report exports must include factor-level evidence -
     this covers the new distance-from-detection-location, data-completeness,
     and confidence-level fields (requirement D/E) actually reaching the
     report, not just the API response."""

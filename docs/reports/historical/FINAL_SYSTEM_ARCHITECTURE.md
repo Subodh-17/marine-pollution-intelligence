@@ -1,7 +1,7 @@
-# Smart India Hackathon (SIH) — Final System Architecture
-## Marine Pollution Intelligence & Spill-Aware Maritime Navigation (SIH-26143)
+# Final System Architecture
+## Marine Pollution Intelligence & Spill-Aware Maritime Navigation
 
-**Architecture Version:** 2.0.0 (SIH Final Handover Release)  
+**Architecture Version:** 2.0.0 (Final Handover Release)  
 **Core Technologies:** Sentinel-1 C-Band SAR, PyTorch / ONNX Runtime CPU, FastAPI, React 19, Leaflet GIS, Shapely, ReportLab  
 **Deployment Infrastructure:** Vercel Global Edge CDN (Frontend) | Render Containerized Microservices (Backend) | Local Offline Air-Gapped Mirror
 

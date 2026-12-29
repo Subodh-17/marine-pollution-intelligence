@@ -38,7 +38,7 @@ def test_clean_records_drops_invalid_coordinates_and_dupes():
 def test_reconstruct_trajectories_omits_detection_distance_by_default():
     """Backward-compatibility: existing 2-positional-arg callers keep
     getting min_distance_to_detection_km=None, unchanged from before this
-    field was added (SIH requirement D, 'distance from detection location')."""
+    field was added (Requirement D, 'distance from detection location')."""
     t = datetime(2026, 8, 28, 0, 0)
     recs = [_rec("v1", 19.05, 71.20, t)]
     traj = reconstruct_trajectories(recs, SlickPath.point(19.05, 71.20, t))[0]

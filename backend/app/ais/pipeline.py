@@ -1,6 +1,6 @@
 """
 AIS processing pipeline: cleaning -> spatial filtering -> temporal filtering
--> trajectory reconstruction, as specified in Sections 13-16 of the SIH
+-> trajectory reconstruction, as specified in Sections 13-16 of the project
 brief.
 """
 from __future__ import annotations

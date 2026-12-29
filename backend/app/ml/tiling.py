@@ -110,7 +110,7 @@ def stitch_tiled_segmentation(
     i.e. MLDetectorEngine._forward_segmenter) over tiles of `stacked`
     (2, H, W) and stitches them into one (H, W) probability map.
 
-    SIH-26143 AUDIT REVISION (§2):
+    AUDIT REVISION (§2):
     Applies cosine distance-to-edge feathering across overlapping tile seams
     while preserving true exterior image borders, eliminating visible seam
     artifacts without attenuating valid boundary signals.
@@ -147,7 +147,7 @@ def downsample_mean(arr: np.ndarray, max_dim: int) -> np.ndarray:
     `max_dim`. Used ONLY for the classifier's whole-scene view of a scene too
     large to classify directly in one pass.
 
-    SIH-26143 AUDIT REVISION (§2):
+    AUDIT REVISION (§2):
     Uses edge-padded block averaging so no boundary pixels are cropped or discarded
     when dimensions are not exact multiples of the downsampling factor.
     """
@@ -197,7 +197,7 @@ def stitch_multiscale_segmentation(
 ) -> Tuple[np.ndarray, bool]:
     """Runs multiscale segmentation to recover large-slick receptive-field loss.
 
-    WHY MULTISCALE IS NEEDED (SIH-26143 AUDIT REVISION §2):
+    WHY MULTISCALE IS NEEDED (AUDIT REVISION §2):
     SpillUNet has two downsampling stages with an effective receptive field of
     ~35-45 pixels. In the interior of large oil slicks (Q4 slicks >11% frame
     coverage), every pixel within the receptive field is uniform dark water with
@@ -208,7 +208,7 @@ def stitch_multiscale_segmentation(
     receptive field doubles to ~70-90 pixels of original image context. The coarse pass
     sees slick boundaries from deep within the interior.
 
-    FUSION STRATEGIES (SIH-26143 AUDIT REVISION §4):
+    FUSION STRATEGIES (AUDIT REVISION §4):
     1. 'boundary_preserved' (default & promoted):
        Applies morphological minimum filter (erosion, size=3) in coarse probability
        space prior to upsampling. This retracts coarse support away from the exterior
@@ -296,7 +296,7 @@ def stitch_multiscale_segmentation(
 
     # 6. Strategy-specific fusion
     if fusion_strategy == "size_gated_closure":
-        # SIH-26143 AUDIT REVISION (Phase 4.3B):
+        # AUDIT REVISION (Phase 4.3B):
         # Size-Gated Morphological Infill: Coarse-scale infill is applied ONLY within the
         # morphological closure of confirmed base slick components having area >= 100 px.
         # This prevents coarse false positives in isolated lookalikes and clean sea,
