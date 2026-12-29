@@ -47,6 +47,12 @@ it('automatically retries a sleeping server with bounded backoff and calls onRea
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
+it('keeps trying longer than the slowest measured start (105 s), but not for ever', () => {
+  const total = WAKE_BACKOFF_SCHEDULE_MS.reduce((a, b) => a + b, 0)
+  expect(total).toBeGreaterThanOrEqual(150000)
+  expect(total).toBeLessThanOrEqual(240000)
+})
+
 it('stops retrying after bounded attempts and provides manual retry and wake link', async () => {
   const health = vi.spyOn(api, 'health').mockImplementation(asleep)
   vi.spyOn(api, 'ready').mockResolvedValue({ status: 'ready' })
