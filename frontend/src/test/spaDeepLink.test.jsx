@@ -90,8 +90,8 @@ describe('Workstream B: SPA Deep Link Routing & Tab Resolution', () => {
       </ThemeProvider>
     )
 
-    // ML Training navigation item is active and its section header is rendered
-    expect(await screen.findByRole('heading', { name: /ML Training/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /ML TRAINING/i })).toHaveClass('active')
+    // Model status navigation item is active and its section header is rendered
+    expect(await screen.findByRole('heading', { name: /Model status/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Model status/i })).toHaveClass('active')
   })
 })

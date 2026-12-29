@@ -3,7 +3,7 @@ Synthetic Sentinel-1 SAR scene generator.
 
 WHY THIS EXISTS
 ----------------
-The SIH problem statement references the Zenodo "Sentinel-1 SAR Oil Spill
+The project specification references the Zenodo "Sentinel-1 SAR Oil Spill
 Dataset". This environment has no network access to zenodo.org or Copernicus,
 so real SAR scenes cannot be downloaded at runtime. To keep the detection
 pipeline scientifically meaningful and fully offline-capable, this module

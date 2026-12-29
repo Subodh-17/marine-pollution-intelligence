@@ -1,4 +1,4 @@
-# Demonstration SAR Scene ML Diagnostic Report (SIH-26143)
+# Demonstration SAR Scene ML Diagnostic Report
 **Evaluation Date:** 2026-10-20  
 **Evaluated Models:** `SceneClassifierV2` (SHA-256: `sha256:0f587cb...`) + `SpillUNet` (SHA-256: `sha256:bb15a51...`)  
 **Inference Engine:** ONNX Runtime CPU (`onnxruntime_cpu`) & PyTorch (`torch 2.14.0+cu130`)  

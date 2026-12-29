@@ -1,7 +1,7 @@
 """
 Oil slick detection & segmentation - hybrid SAR image-processing approach.
 
-APPROACH (documented per SIH requirement: "clearly document what is
+APPROACH (documented per Requirement: "clearly document what is
 actually being used" and "never claim an accuracy value unless measured")
 ------------------------------------------------------------------------
 This is a *classical dark-spot detection + morphology + texture-based

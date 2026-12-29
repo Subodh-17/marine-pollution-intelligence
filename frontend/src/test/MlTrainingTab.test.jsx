@@ -188,7 +188,7 @@ describe('MlTrainingTab', () => {
     getMlMetrics.mockResolvedValue(NO_METRICS)
     render(<MlTrainingTab />)
 
-    expect(await screen.findByText(/Genuine evaluation metrics are not available yet/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Evaluation metrics are not available yet/i)).toBeInTheDocument()
     expect(screen.getByText(/QA-FIXTURE-REASON/)).toBeInTheDocument()
     // No placeholder 0% / 100% metric cards should be rendered.
     expect(screen.queryByText('Precision')).not.toBeInTheDocument()
@@ -284,13 +284,13 @@ describe('MlTrainingTab', () => {
     // Check classifier controls and 40 epochs
     expect(await screen.findByText('SceneClassifierV2 (40 Epochs)')).toBeInTheDocument()
     expect(screen.getByText('SpillUNet (20 Epochs)')).toBeInTheDocument()
-    expect(screen.getByText('40 of 40 epochs')).toBeInTheDocument()
+    expect(screen.getByText('Recorded in training')).toBeInTheDocument()
     expect(screen.getByText('Epoch 32')).toBeInTheDocument()
     expect(screen.getByText('79.33%')).toBeInTheDocument()
 
     // Switch to segmenter
     fireEvent.click(screen.getByText('SpillUNet (20 Epochs)'))
-    expect(screen.getByText('20 of 20 epochs')).toBeInTheDocument()
+    expect(screen.getByText('Recorded in training')).toBeInTheDocument()
     expect(screen.getByText('Epoch 18')).toBeInTheDocument()
     expect(screen.getByText('62.94%')).toBeInTheDocument()
 

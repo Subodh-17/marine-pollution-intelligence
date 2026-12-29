@@ -44,18 +44,17 @@ export default function AuthLoginModal({ onClose, onLogin }) {
         }}
       >
         <h3 id="auth-login-title" style={{ marginTop: 0, fontFamily: 'var(--font-display)' }}>
-          Authentication Required
+          Sign in
         </h3>
-        <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-          This deployment enforces authenticated access (`AUTH_ENABLED=true`). Sign in to view protected
-          investigations and SAR imagery.
+        <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+          You need an account to run an analysis and to see saved investigations and images.
         </p>
         {error && (
-          <div style={{ color: 'var(--signal-coral)', fontSize: 12.5, marginBottom: 10 }}>
+          <div role="alert" style={{ color: 'var(--signal-coral)', fontSize: 13, marginBottom: 10 }}>
             {error}
           </div>
         )}
-        <label style={{ display: 'block', marginBottom: 10, fontSize: 12, color: 'var(--text-secondary)' }}>
+        <label style={{ display: 'block', marginBottom: 10, fontSize: 13, color: 'var(--text-secondary)' }}>
           Username
           <input
             type="text"
@@ -66,7 +65,7 @@ export default function AuthLoginModal({ onClose, onLogin }) {
             style={{ width: '100%', marginTop: 4, padding: '8px 10px' }}
           />
         </label>
-        <label style={{ display: 'block', marginBottom: 14, fontSize: 12, color: 'var(--text-secondary)' }}>
+        <label style={{ display: 'block', marginBottom: 14, fontSize: 13, color: 'var(--text-secondary)' }}>
           Password
           <input
             type="password"

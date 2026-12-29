@@ -9,7 +9,7 @@ way, since none of this depends on a Render-specific feature).
 Render's free plan with an external PostgreSQL database; automatic deploys are off, so it is deployed
 by hand after CI has passed. This differs from `render.yaml`, which describes a paid service with a disk.
 
-If you don't need any of this - the SIH demo runs entirely on localhost
+If you don't need any of this - the demo runs entirely on localhost
 with zero cloud dependency - see the root `README.md`'s "Run it on your computer"
 instead. Nothing here is required for the local demo to work.
 
@@ -576,7 +576,7 @@ and `AUTH_ENABLED=false` (never in public production deployments).
   and every log line for that request is tagged with it - useful for
   correlating a user-reported error with your platform's log viewer.
 - **Rate limiting**: **not implemented** as a dedicated middleware/library
-  in this codebase. For a judged hackathon demo with a known, small
+  in this codebase. For a supervised demo with a known, small
   audience this was judged out of scope (see "not over-engineering" in
   the upgrade brief this document was written against); if you deploy
   this somewhere genuinely public, put it behind a reverse proxy or CDN

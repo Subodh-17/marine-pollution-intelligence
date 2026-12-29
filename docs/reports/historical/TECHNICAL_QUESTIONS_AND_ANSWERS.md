@@ -1,6 +1,6 @@
-# Smart India Hackathon (SIH) — Judge Questions & Technical Defense Answers
+# Reviewer Questions & Technical Defense Answers
 
-This document provides rigorous, mathematically and scientifically defensible responses to the most challenging questions likely to be asked by SIH jurors, maritime domain experts, and AI evaluators.
+This document provides rigorous, mathematically and scientifically defensible responses to the most challenging questions likely to be asked by project jurors, maritime domain experts, and AI evaluators.
 
 ---
 
@@ -173,7 +173,7 @@ This document provides rigorous, mathematically and scientifically defensible re
 ## 10. Scalability & Production Architecture
 
 ### **Question:**
-> *"How does your technical architecture scale from hackathon demonstration to a 24/7 national monitoring system processing hundreds of SAR scenes daily?"*
+> *"How does your technical architecture scale from project demonstration to a 24/7 national monitoring system processing hundreds of SAR scenes daily?"*
 
 ### **Defensible Technical Answer:**
 1. **Lightweight ONNX Runtime CPU Inference:**

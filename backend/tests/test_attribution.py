@@ -84,12 +84,12 @@ def test_breakdown_components_sum_to_final_score():
 
 
 # ---------------------------------------------------------------------------
-# SIH requirement D: "speed consistency where available", "data
+# Requirement D: "speed consistency where available", "data
 # completeness"; requirement E: "missing-data warnings", "confidence level".
 # ---------------------------------------------------------------------------
 
 def test_all_required_explainable_factors_present_in_breakdown():
-    """SIH requirement D lists trajectory intersection, heading consistency
+    """Requirement D lists trajectory intersection, heading consistency
     and speed consistency as explainable factors alongside spatial/temporal;
     confirms every one of them is actually a named, weighted component - not
     just present in prose evidence text."""

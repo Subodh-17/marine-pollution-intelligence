@@ -1,24 +1,24 @@
-# Smart India Hackathon (SIH) — Final Release & Handover Document
-## Marine Pollution Intelligence & Spill-Aware Maritime Navigation (SIH-26143)
+# Final Release & Handover Document
+## Marine Pollution Intelligence & Spill-Aware Maritime Navigation
 
 **Handover Date:** October 30, 2026  
-**Repository Path:** `E:\Projects\Marine_Pollution_Intelligence_SIH_FINAL`  
+**Repository Path:** `E:\Projects\Marine_Pollution_Intelligence`  
 **Git Baseline Commit:** `9774ca0` (HEAD: `d9df2bc`, branch `main`)  
 **Production Frontend:** [marine-pollution-intelligence-sih.vercel.app](https://marine-pollution-intelligence-sih.vercel.app)  
 **Production Backend:** [marine-pollution-intelligence-api.onrender.com](https://marine-pollution-intelligence-api.onrender.com)  
-**Handover Status:** **CERTIFIED AND FROZEN FOR SIH JURY EVALUATION**
+**Handover Status:** **CERTIFIED AND FROZEN FOR DEMONSTRATION**
 
 ---
 
 ## 1. Executive Handover Statement
 
-The Marine Pollution Intelligence platform is formally handed over for live jury evaluation at the **Smart India Hackathon (SIH-26143) Grand Finale**.
+The Marine Pollution Intelligence platform is formally handed over for live reviewer evaluation at the final demonstration.
 
 All engineering, scientific, and presentation milestones have been completed:
 1. **Marine Oil Spill Intelligence:** Complete automated pipeline from Sentinel-1 SAR ingestion, Lee despeckling, SpillUNet segmentation, Platt-calibrated CNN classification ($T=1.0879$, ECE $7.57\%$), hydrodynamic drift hindcast/forecast, and Bayesian AIS vessel attribution.
-2. **Spill-Aware Route Optimization & Fuel Intelligence (Judge Feature):** Automated slick hazard boundary injection, IMO-buffered convex hull avoidance routing (+1.5 NM buffer), Admiralty cubic fuel consumption physics ($P \propto V^3$), interactive fuel indication meter, speed sensitivity elasticity, and SOLAS Chapter V / IMO Resolution A.893(21) regulatory compliance.
+2. **Spill-Aware Route Optimization & Fuel Intelligence (Key Feature):** Automated slick hazard boundary injection, IMO-buffered convex hull avoidance routing (+1.5 NM buffer), Admiralty cubic fuel consumption physics ($P \propto V^3$), interactive fuel indication meter, speed sensitivity elasticity, and SOLAS Chapter V / IMO Resolution A.893(21) regulatory compliance.
 3. **Reproducibility & Evidence Verification:** All 3 verification discrepancies from Phase 5 (demo script attribute error, PowerShell quote escaping in smoke tests, and WCAG accessibility scope) have been forensically documented, reconciled, and proven in `PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md`.
-4. **Air-Gapped Standalone Contingency:** Complete zero-network local fallback verified in [SIH_OFFLINE_DEMO_CONTINGENCY.md](./SIH_OFFLINE_DEMO_CONTINGENCY.md) for execution if venue connectivity drops.
+4. **Air-Gapped Standalone Contingency:** Complete zero-network local fallback verified in [OFFLINE_DEMO_CONTINGENCY.md](./OFFLINE_DEMO_CONTINGENCY.md) for execution if venue connectivity drops.
 
 ---
 
@@ -42,14 +42,14 @@ In accordance with strict change-control rules:
 | `frontend/src/test/RoutePlannerTab.test.jsx` | Unit test suite verifying `baseline_safe` banner display | All tests pass |
 
 ### 2.3 Untracked Release Artifacts Inventory
-- `PHASE_6_FINAL_COMPETITION_HANDOVER_REPORT.md` (Master handover report)
+- `PHASE_6_FINAL_HANDOVER_REPORT.md` (Master handover report)
 - `PHASE_6_EVIDENCE_DISCREPANCY_RESOLUTION.md` (Forensic log resolution)
-- `SIH_OFFLINE_DEMO_CONTINGENCY.md` (Air-gapped startup & pre-caching guide)
-- `SIH_FINAL_OPERATOR_QUICKSTART.md` (High-tempo cue card for speakers)
-- `SIH_FINAL_SYSTEM_ARCHITECTURE.md` (End-to-end technical blueprint)
-- `SIH_FINAL_MODEL_METRICS_CHEATSHEET.md` (Exhaustive metrics cheat sheet)
-- `SIH_FINAL_JUDGE_DEFENSE_CHEATSHEET.md` (Rapid-fire 30s Q&A answers)
-- `SIH_FINAL_RELEASE_HANDOVER.md` (This official handover document)
+- `OFFLINE_DEMO_CONTINGENCY.md` (Air-gapped startup & pre-caching guide)
+- `FINAL_OPERATOR_QUICKSTART.md` (High-tempo cue card for speakers)
+- `FINAL_SYSTEM_ARCHITECTURE.md` (End-to-end technical blueprint)
+- `FINAL_MODEL_METRICS_CHEATSHEET.md` (Exhaustive metrics cheat sheet)
+- `FINAL_TECHNICAL_ANSWERS_CHEATSHEET.md` (Rapid-fire 30s Q&A answers)
+- `FINAL_RELEASE_HANDOVER.md` (This official handover document)
 - `backend/app/ml/fit_classifier_calibration.py` (L-BFGS temperature scaling script)
 - `backend/data/ml_checkpoints/classifier_logits_cache.npz` (Cached validation logits)
 - `backend/tests/test_multiscale_segmentation_safety.py` (Multiscale safety gate suite)
@@ -85,4 +85,4 @@ Before entering the evaluation hall:
   python -c "import urllib.request; [urllib.request.urlopen(f'https://marine-pollution-intelligence-api.onrender.com{ep}', timeout=25) for ep in ['/health', '/ready', '/api/routes/ports', '/api/routes/spills']]; print('Render Cloud Container is Warm!')"
   ```
 - [ ] Open second terminal in `backend/` and run `uvicorn app.main:app --host 127.0.0.1 --port 8000` as a silent standby mirror.
-- [ ] Have printed or secondary screen copies of [SIH_FINAL_OPERATOR_QUICKSTART.md](./SIH_FINAL_OPERATOR_QUICKSTART.md) and [SIH_FINAL_JUDGE_DEFENSE_CHEATSHEET.md](./SIH_FINAL_JUDGE_DEFENSE_CHEATSHEET.md).
+- [ ] Have printed or secondary screen copies of [FINAL_OPERATOR_QUICKSTART.md](./FINAL_OPERATOR_QUICKSTART.md) and [FINAL_TECHNICAL_ANSWERS_CHEATSHEET.md](./FINAL_TECHNICAL_ANSWERS_CHEATSHEET.md).

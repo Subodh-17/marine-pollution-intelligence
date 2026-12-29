@@ -5,7 +5,7 @@ Enforces fail-closed safeguards across all investigation pipelines and API endpo
 - Sub-analysis endpoints (/api/ais/analyze, /api/attribution/analyze)
 - Custom upload & manual mask evaluation
 
-SCIENTIFIC CONTRACT (SIH-26143 ML Audit §3 & Phase 2 Priority 5):
+SCIENTIFIC CONTRACT (ML Audit §3 & Phase 2 Priority 5):
 Ungated attribution falsely flagged 34% of Lookalike/No-Oil scenes with accused vessels.
 This policy guarantees fail-closed abstention when:
 1. Scene classifier indicates Lookalike or No-Oil (on the test scenes the whole app still called 4.2% [12 of 285] of the scenes without oil "Oil")

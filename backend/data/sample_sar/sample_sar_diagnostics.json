@@ -1,5 +1,5 @@
 {
-  "diagnostic_title": "SIH-26143 Demonstration SAR Scene ML Diagnosis",
+  "diagnostic_title": "Demonstration SAR Scene ML Diagnosis",
   "timestamp": "2026-10-20T00:48:00Z",
   "model_hashes": {
     "classifier_onnx": "sha256:dc68400ca1b54116e75dc900afb63ac5f0cb48db452892c0ac8e401c44fdf6b7",

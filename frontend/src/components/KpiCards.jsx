@@ -6,7 +6,7 @@ function Card({ label, value, unit, sub, accent }) {
   return (
     <div className="kpi-card" style={{ '--kpi-accent': accent }}>
       <div className="kpi-card__label">{label}</div>
-      <div className="kpi-card__value">{value}{unit && <small>{unit}</small>}</div>
+      <div className={`kpi-card__value${String(value).length > 8 ? ' kpi-card__value--text' : ''}`}>{value}{unit && <small>{unit}</small>}</div>
       {sub && <div className="kpi-card__sub">{sub}</div>}
     </div>
   )
@@ -27,12 +27,12 @@ export default function KpiCards({ investigation }) {
   const ageUnit = age && age.confidence !== 'unavailable' ? 'h' : ''
   const ageSub = age
     ? (age.confidence === 'unavailable' ? 'Unavailable / low confidence' : `Confidence: ${age.confidence}`)
-    : unknown || (geo ? 'Metocean data unavailable' : 'No slick detected')
+    : unknown || (geo ? 'Weather data unavailable' : 'No slick detected')
 
   const isDriftUnavailable = investigation.drift?.drift_status === 'UNAVAILABLE' || investigation.drift?.environment_source === 'UNAVAILABLE'
   const originSub = origin
-    ? `Latitude; longitude ${origin.lon.toFixed(3)}° · ${investigation.drift.origin_confidence} confidence`
-    : unknown || (isDriftUnavailable ? 'Drift unavailable (metocean unreachable)' : (geo ? 'Drift unavailable' : 'No slick detected'))
+    ? `Latitude, longitude. ${investigation.drift.origin_confidence} confidence`
+    : unknown || (isDriftUnavailable ? 'Drift unavailable (no weather data)' : (geo ? 'Drift unavailable' : 'No slick detected'))
 
   return (
     <div className="kpi-grid">
@@ -59,14 +59,14 @@ export default function KpiCards({ investigation }) {
       />
       <Card
         label="Oldest traced point"
-        value={origin ? `${origin.lat.toFixed(3)}°` : 'N/A'}
+        value={origin ? `${origin.lat.toFixed(3)}°, ${origin.lon.toFixed(3)}°` : 'N/A'}
         sub={originSub}
         accent="var(--signal-violet)"
       />
       <Card
-        label="AIS candidates"
+        label="Candidate ships"
         value={investigation.candidates.length}
-        sub={`of ${investigation.ais_summary.total_raw_records} raw pings in AOI`}
+        sub={`from ${investigation.ais_summary.total_raw_records} AIS position reports`}
         accent="var(--signal-cyan)"
       />
       <Card

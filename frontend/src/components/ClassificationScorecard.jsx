@@ -107,7 +107,7 @@ export default function ClassificationScorecard({
 
       {reasoning && reasoning !== copy.note && (
         <div className="scene-classification-banner__reasoning">
-          <span className="scene-classification-banner__reasoning-label">Diagnostic Basis: </span>
+          <span className="scene-classification-banner__reasoning-label">Why: </span>
           {reasoning}
         </div>
       )}

@@ -26,7 +26,7 @@ const cardValue = (label) => screen.getByText(label).parentElement.textContent.r
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 describe('CP-00.5 DashboardTab health-contract and payload integrity', () => {
-  it('rejects JSON-parsed 1e400 (Infinity) as INVALID RESPONSE without showing REAL-TIME (kills Y3)', async () => {
+  it('rejects JSON-parsed 1e400 (Infinity) as INVALID RESPONSE without showing Up to date (kills Y3)', async () => {
     const raw = JSON.parse(
       '{"incidents":{"total_investigations":1e400,"confirmed_oil":0,"lookalike_count":0,"no_oil_count":0,"review_required":0},"data_sources":{"persistence":{"status":"OPERATIONAL","durable":true,"complete":true,"is_fallback":false}},"recent_acquisitions":[]}',
     )
@@ -36,9 +36,9 @@ describe('CP-00.5 DashboardTab health-contract and payload integrity', () => {
     render(<DashboardTab investigation={inv} />)
     const alert = await screen.findByTestId('command-center-error')
     expect(alert.textContent).toContain('incomplete')
-    expect(screen.queryByText('REAL-TIME')).toBeNull()
-    expect(screen.getByTestId('persistence-row').textContent).toContain('INVALID RESPONSE')
-    expect(cardValue('TOTAL SCENES')).toBe('—')
+    expect(screen.queryByText('Up to date')).toBeNull()
+    expect(screen.getByTestId('persistence-row').textContent).toContain('Invalid response')
+    expect(cardValue('Scenes analyzed')).toBe('—')
   })
 
   it.each([
@@ -62,9 +62,9 @@ describe('CP-00.5 DashboardTab health-contract and payload integrity', () => {
     render(<DashboardTab investigation={inv} />)
     const alert = await screen.findByTestId('command-center-error')
     expect(alert.textContent).toContain('incomplete')
-    expect(screen.queryByText('REAL-TIME')).toBeNull()
-    expect(cardValue('TOTAL SCENES')).toBe('—')
-    expect(screen.getByTestId('persistence-row').textContent).toContain('INVALID RESPONSE')
+    expect(screen.queryByText('Up to date')).toBeNull()
+    expect(cardValue('Scenes analyzed')).toBe('—')
+    expect(screen.getByTestId('persistence-row').textContent).toContain('Invalid response')
   })
 
   it('rejects malformed nested recent_acquisitions or data_sources structures cleanly', async () => {
@@ -75,22 +75,22 @@ describe('CP-00.5 DashboardTab health-contract and payload integrity', () => {
     })
     render(<DashboardTab investigation={inv} />)
     await screen.findByTestId('command-center-error')
-    expect(screen.getByTestId('persistence-row').textContent).toContain('INVALID RESPONSE')
+    expect(screen.getByTestId('persistence-row').textContent).toContain('Invalid response')
   })
 
-  it('never shows REAL-TIME when complete is false and warns MAY BE INCOMPLETE', async () => {
+  it('never shows Up to date when complete is false and warns MAY BE INCOMPLETE', async () => {
     vi.spyOn(api, 'getCommandCenter').mockResolvedValue({
       incidents: VALID_INCIDENTS,
       data_sources: { persistence: { ...VALID_PERSISTENCE, complete: false } },
       recent_acquisitions: [],
     })
     render(<DashboardTab investigation={inv} />)
-    await waitFor(() => expect(cardValue('TOTAL SCENES')).toBe('5'))
-    expect(screen.queryByText('REAL-TIME')).toBeNull()
+    await waitFor(() => expect(cardValue('Scenes analyzed')).toBe('5'))
+    expect(screen.queryByText('Up to date')).toBeNull()
     const notice = screen.getByTestId('persistence-notice')
-    expect(notice.textContent).toContain('MAY BE INCOMPLETE')
-    expect(notice.textContent).not.toContain('NOT DURABLE')
-    expect(screen.getByTestId('persistence-row').textContent).toContain('DEGRADED')
+    expect(notice.textContent).toContain('May be incomplete')
+    expect(notice.textContent).not.toContain('Lost on restart')
+    expect(screen.getByTestId('persistence-row').textContent).toContain('Degraded')
   })
 
   it.each([
@@ -105,14 +105,14 @@ describe('CP-00.5 DashboardTab health-contract and payload integrity', () => {
       recent_acquisitions: [],
     })
     render(<DashboardTab investigation={inv} />)
-    await waitFor(() => expect(cardValue('TOTAL SCENES')).toBe('5'))
-    expect(screen.queryByText('REAL-TIME')).toBeNull()
-    expect(screen.getByTestId('persistence-row').textContent).toContain('UNKNOWN')
+    await waitFor(() => expect(cardValue('Scenes analyzed')).toBe('5'))
+    expect(screen.queryByText('Up to date')).toBeNull()
+    expect(screen.getByTestId('persistence-row').textContent).toContain('Unknown')
     expect(screen.getByTestId('persistence-row').textContent).not.toContain('NON-DURABLE')
     expect(screen.getByTestId('persistence-notice')).toBeInTheDocument()
   })
 
-  it('preserves valid zero counts and empty recent_acquisitions with REAL-TIME when OPERATIONAL, durable=true, complete=true', async () => {
+  it('preserves valid zero counts and empty recent_acquisitions with Up to date when OPERATIONAL, durable=true, complete=true', async () => {
     vi.spyOn(api, 'getCommandCenter').mockResolvedValue({
       incidents: { total_investigations: 0, confirmed_oil: 0, lookalike_count: 0, no_oil_count: 0, review_required: 0 },
       model_readiness: { honest_metrics: {} },
@@ -120,12 +120,12 @@ describe('CP-00.5 DashboardTab health-contract and payload integrity', () => {
       recent_acquisitions: [],
     })
     render(<DashboardTab investigation={inv} />)
-    await waitFor(() => expect(cardValue('TOTAL SCENES')).toBe('0'))
-    for (const label of ['TOTAL SCENES', 'MODEL SAYS OIL (NOT REVIEWED)', 'LOOKALIKES', 'REVIEW QUEUE']) {
+    await waitFor(() => expect(cardValue('Scenes analyzed')).toBe('0'))
+    for (const label of ['Scenes analyzed', 'Model says oil, not reviewed', 'Look-alikes', 'Need review']) {
       expect(cardValue(label)).toBe('0')
     }
-    expect(screen.getByText('REAL-TIME')).toBeInTheDocument()
+    expect(screen.getByText('Up to date')).toBeInTheDocument()
     expect(screen.queryByTestId('persistence-notice')).toBeNull()
-    expect(screen.getByTestId('persistence-row').textContent).toContain('OPERATIONAL')
+    expect(screen.getByTestId('persistence-row').textContent).toContain('Operational')
   })
 })

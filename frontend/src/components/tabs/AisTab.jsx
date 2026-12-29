@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import InteractiveMap from '../InteractiveMap'
 import api from '../../api'
+import { formatSourceLabel, plainStatus } from '../../lib/formatters'
 import './AisTab.css'
 
 const RANK_COLORS = ['var(--signal-coral)', 'var(--signal-amber)', 'var(--signal-cyan)', 'var(--layer-neutral)']
@@ -68,10 +69,9 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel, on
     <div>
       <div className="section-head">
         <div>
-          <span className="eyebrow">Stage 9–11 · AIS reconstruction</span>
-          <h1 className="page-title">AIS traffic & candidate filtering</h1>
+          <h1 className="page-title">Ship traffic (AIS)</h1>
         </div>
-        <p>Source: {ais.ais_source}</p>
+        <p>Source: {plainStatus(formatSourceLabel(ais.ais_source))}</p>
       </div>
 
       <div className="panel" style={{ marginBottom: 'var(--sp-5)' }}>
@@ -105,9 +105,9 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel, on
         )}
 
         <div className="ais-funnel">
-          <div className="ais-funnel__step"><div className="n">{live ? live.total_raw_records : ais.total_raw_records}</div><div className="l">Raw pings</div></div>
+          <div className="ais-funnel__step"><div className="n">{live ? live.total_raw_records : ais.total_raw_records}</div><div className="l">Position reports</div></div>
           <div className="ais-funnel__arrow">→</div>
-          <div className="ais-funnel__step"><div className="n">{live ? live.cleaned_records : ais.cleaned_records}</div><div className="l">Cleaned</div></div>
+          <div className="ais-funnel__step"><div className="n">{live ? live.cleaned_records : ais.cleaned_records}</div><div className="l">After cleaning</div></div>
           <div className="ais-funnel__arrow">→</div>
           <div className="ais-funnel__step"><div className="n">{live ? live.within_spatial_filter : ais.within_spatial_filter}</div><div className="l">Near the slick</div></div>
           <div className="ais-funnel__arrow">→</div>
@@ -125,7 +125,7 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel, on
           onSelectVessel={onSelectVessel}
         />
         <div className="panel">
-          <h2 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 15 }}>Candidate vessels</h2>
+          <h2 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 16 }}>Candidate vessels</h2>
           {data.candidates.map((c, i) => (
             <div
               className="vessel-mini-row"
@@ -139,7 +139,7 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel, on
               }}
               tabIndex={0}
               role="button"
-              aria-label={`View evidence breakdown for ${c.vessel_name || `vessel ${c.mmsi}`}, score ${c.final_score}`}
+              title="Show evidence"
             >
               <span>
                 <span className="rank-dot" style={{ background: RANK_COLORS[Math.min(i, 3)] }} />
@@ -148,18 +148,16 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel, on
               <span className="score">{c.final_score}</span>
             </div>
           ))}
-          {data.candidates.length === 0 && <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>{ais.ais_source === 'NOT_RUN' ? 'No AIS traffic was evaluated for this scene.' : 'No vessels within the current filters.'}</p>}
+          {data.candidates.length === 0 && <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>{ais.ais_source === 'NOT_RUN' ? 'No AIS traffic was evaluated for this scene.' : 'No vessels within the current filters.'}</p>}
         </div>
       </div>
 
       <div className="panel" style={{ marginTop: 'var(--sp-5)' }}>
-        <h2 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 15 }}>
+        <h2 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 16 }}>
           Nearby vessels ruled out
         </h2>
         <p className="caveat-note" style={{ marginTop: 0 }}>
-          Not every vessel in the raw AIS traffic becomes a candidate. These are the closest
-          vessels the spatial/temporal filters actually excluded, and why — not just an aggregate
-          count.
+          The closest ships that were not kept as candidates, and why.
         </p>
         {excludedVessels.length > 0 ? (
           <ul className="excluded-vessel-list">
@@ -173,7 +171,7 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel, on
             ))}
           </ul>
         ) : (
-          <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+          <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>
             {ais.ais_source === 'NOT_RUN'
               ? 'No AIS traffic was evaluated for this scene.'
               : fixedFilters

@@ -1,3 +1,4 @@
+import { plainStatus } from '../../lib/formatters'
 import { useMemo, useState } from 'react'
 import './RankingTab.css'
 
@@ -47,15 +48,11 @@ export default function RankingTab({ investigation, onSelectVessel }) {
     <div className="ranking-tab-workspace">
       <div className="section-head">
         <div>
-          <span className="eyebrow">Stage 13–15 · Explainable Spatio-Temporal Attribution</span>
-          <h1 className="page-title">Candidate Vessel Ranking & Safety Attribution</h1>
+          <h1 className="page-title">Candidate vessel ranking</h1>
         </div>
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
           <span className={`bento-badge ${gating.gated ? 'bento-badge--coral' : (!gating.status || gating.status === 'UNREVIEWED') ? 'bento-badge--amber' : 'bento-badge--green'}`}>
-            POLICY: {gating.status || (candidates.length > 0 ? 'UNREVIEWED' : 'NO_CANDIDATES')}
-          </span>
-          <span className="bento-badge bento-badge--cyan">
-            RADIUS: {aisSummary.search_radius_km ?? 50} KM
+            {plainStatus(gating.status || (candidates.length > 0 ? 'UNREVIEWED' : 'NO_CANDIDATES'))}
           </span>
         </div>
       </div>
@@ -71,13 +68,13 @@ export default function RankingTab({ investigation, onSelectVessel }) {
             </svg>
           </div>
           <div>
-            <strong style={{ color: 'var(--signal-coral)', fontSize: '14px', display: 'block', marginBottom: '4px' }}>
-              ATTRIBUTION ABSTAINED: {gating.status}
+            <strong style={{ color: 'var(--signal-coral)', fontSize: '15px', display: 'block', marginBottom: '4px' }}>
+              {plainStatus(gating.status)}
             </strong>
-            <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)', margin: '0 0 6px 0', lineHeight: 1.5 }}>
-              {gating.reason || 'Vessel attribution has failed closed to prevent unverified accusations.'}
+            <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '0 0 6px 0', lineHeight: 1.5 }}>
+              {gating.reason || 'Ships are not ranked for this scene.'}
             </p>
-            <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+            <div style={{ fontSize: '13px', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
               Ships are ranked only when oil is confirmed and the slick covers at least 250 pixels, so that innocent ships are not accused.
             </div>
           </div>
@@ -110,26 +107,26 @@ export default function RankingTab({ investigation, onSelectVessel }) {
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value)}
                   >
-                    <option value="score_desc">Highest Index</option>
+                    <option value="score_desc">Highest score</option>
                     <option value="distance_asc">Closest to the slick (km)</option>
-                    <option value="time_asc">Closest Time Delta (h)</option>
+                    <option value="time_asc">Closest in time (h)</option>
                   </select>
                 </div>
               </div>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                 {origin && (
                   <span className="caveat-inline">
-                    Origin anchor: {Number(origin.lat).toFixed(3)}°, {Number(origin.lon).toFixed(3)}° · Radius {aisSummary.search_radius_km ?? 50} km
+                    Oldest traced point: {Number(origin.lat).toFixed(3)}°, {Number(origin.lon).toFixed(3)}° · search radius {aisSummary.search_radius_km ?? 50} km
                   </span>
                 )}
                 {filteredCandidates.length >= 2 && (
                   <button
                     type="button"
                     className="btn-secondary"
-                    style={{ fontSize: 11.5, padding: '6px 10px' }}
+                    style={{ fontSize: 13, padding: '6px 10px' }}
                     onClick={() => setShowCompare(s => !s)}
                   >
-                    {showCompare ? 'Hide top-2 compare' : 'Compare top 2'}
+                    {showCompare ? 'Hide comparison' : 'Compare top 2'}
                   </button>
                 )}
               </div>
@@ -151,17 +148,17 @@ export default function RankingTab({ investigation, onSelectVessel }) {
               </div>
             )}
 
-            <div className="table-scroll-wrap">
+            <div className="table-scroll-wrap" tabIndex={0} role="region" aria-label="Ranked ships (scrolls sideways)">
               <table className="rank-table">
                 <thead>
                   <tr>
                     <th>Rank</th>
-                    <th>Candidate Vessel</th>
+                    <th>Ship</th>
                     <th>MMSI</th>
-                    <th>Distance to Origin</th>
-                    <th>Time Δ</th>
-                    <th>Behaviour Anomaly</th>
-                    <th>Attribution Index</th>
+                    <th>Distance to slick</th>
+                    <th>Time outside drift period</th>
+                    <th>Unusual behaviour</th>
+                    <th>Score</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -182,7 +179,7 @@ export default function RankingTab({ investigation, onSelectVessel }) {
                         }}
                         tabIndex={0}
                         role="button"
-                        aria-label={`View evidence breakdown for ${c.vessel_name || `vessel ${c.mmsi}`}, rank ${c.originalRank}, score ${c.final_score}`}
+                        title="Show evidence"
                       >
                         <td>
                           <span className="rank-badge" style={{ background: badgeColor }}>
@@ -191,7 +188,7 @@ export default function RankingTab({ investigation, onSelectVessel }) {
                         </td>
                         <td>
                           {c.vessel_name || '—'}
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{c.vessel_type || 'Type not given'}</div>
+                          <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>{c.vessel_type || 'Type not given'}</div>
                         </td>
                         <td className="mmsi-cell">{c.mmsi}</td>
                         <td>{c.min_distance_km} km</td>
@@ -247,12 +244,12 @@ export default function RankingTab({ investigation, onSelectVessel }) {
               <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
             </svg>
             <h3 style={{ margin: '0 0 8px 0', fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
-              {gating.gated ? 'Attribution Withheld by Safety Gate' : 'No Candidate Vessels Found'}
+              {gating.gated ? 'Ranking withheld' : 'No candidate ships found'}
             </h3>
-            <p style={{ margin: '0 auto', maxWidth: '500px', fontSize: '13px', color: 'var(--text-secondary)' }}>
+            <p style={{ margin: '0 auto', maxWidth: '500px', fontSize: '14px', color: 'var(--text-secondary)' }}>
               {gating.gated
                 ? gating.reason || 'Candidate vessel scoring is withheld for this scene.'
-                : 'No commercial or fishing vessels with active AIS transmissions were detected within the spatial search radius and hindcast time window.'}
+                : 'No ship in the AIS data was inside the search radius during the traced drift period.'}
             </p>
           </div>
         )}
@@ -261,21 +258,21 @@ export default function RankingTab({ investigation, onSelectVessel }) {
       {/* AIS Excluded Traffic Summary */}
       {aisSummary.excluded_vessels && aisSummary.excluded_vessels.length > 0 && (
         <div className="panel" style={{ marginTop: 'var(--sp-4)' }}>
-          <h2 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 14 }}>
-            Excluded Nearby Traffic Summary ({aisSummary.excluded_vessels.length} vessels evaluated)
+          <h2 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 15 }}>
+            Ships ruled out ({aisSummary.excluded_vessels.length})
           </h2>
-          <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
-            Vessels in the AIS data that did not meet spatial or temporal correlation criteria with the estimated spill origin:
+          <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
+            These ships were too far from the slick, or not there at the right time.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '8px' }}>
             {aisSummary.excluded_vessels.slice(0, 6).map((ex, idx) => (
-              <div key={idx} style={{ background: 'var(--bg-inset)', padding: '8px 10px', borderRadius: '4px', fontSize: '11.5px', border: '1px solid var(--border-hairline)' }}>
+              <div key={idx} style={{ background: 'var(--bg-inset)', padding: '8px 10px', borderRadius: '4px', fontSize: '13px', border: '1px solid var(--border-hairline)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: '600', color: 'var(--text-primary)' }}>
-                  <span>{ex.vessel_name ? `${ex.vessel_name} (MMSI ${ex.mmsi})` : `MMSI ${ex.mmsi}`}</span>
-                  <span style={{ color: 'var(--text-muted)' }}>{ex.min_distance_km != null ? `${ex.min_distance_km} km` : (ex.vessel_type || 'Excluded')}</span>
+                  <span>{ex.vessel_name || `MMSI ${ex.mmsi}`}</span>
+                  <span style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{ex.min_distance_km != null ? `${ex.min_distance_km} km` : (ex.vessel_type || 'Excluded')}</span>
                 </div>
-                <div style={{ color: 'var(--text-muted)', fontSize: '11px', marginTop: '2px' }}>
-                  Reason: {ex.reason || ex.exclusion_reason || 'Outside temporal/spatial filter'}
+                <div style={{ color: 'var(--text-muted)', fontSize: '13px', marginTop: '2px' }}>
+                  {ex.vessel_name && `MMSI ${ex.mmsi}. `}Reason: {ex.reason || ex.exclusion_reason || 'Outside temporal/spatial filter'}
                 </div>
               </div>
             ))}
@@ -284,8 +281,7 @@ export default function RankingTab({ investigation, onSelectVessel }) {
       )}
 
       <p className="caveat-note" style={{ marginTop: 'var(--sp-4)' }}>
-        Select a row to see the full explainable evidence breakdown for that vessel. Scores are a
-        transparent spatio-temporal correlation index — not proof of responsibility. Candidate vessels are withheld when scenes fail the oil-confirmation safety gate.
+        Select a ship to see why it got its score. A score shows how well the ship fits the place and time of the slick. It is not proof of responsibility.
       </p>
     </div>
   )

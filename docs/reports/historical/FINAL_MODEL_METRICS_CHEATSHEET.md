@@ -1,5 +1,5 @@
-# Smart India Hackathon (SIH) — Final Model Metrics Cheatsheet
-## Marine Pollution Intelligence & Spill-Aware Navigation Platform (SIH-26143)
+# Final Model Metrics Cheatsheet
+## Marine Pollution Intelligence & Spill-Aware Navigation Platform
 
 **Benchmark Dataset:** Zenodo Sentinel-1 SAR Marine Oil Spill Benchmark (Part III Held-Out Test Split, $N = 450$ scenes)  
 **Hardware Profile:** Standard x86-64 CPU (Inference via ONNX Runtime CPU)  

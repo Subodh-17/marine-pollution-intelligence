@@ -1,9 +1,13 @@
 .header {
   grid-area: header;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  padding: 0 var(--sp-5);
+  gap: 8px var(--sp-4);
+  min-width: 0;
+  min-height: var(--header-h);
+  padding: 10px var(--sp-5);
   border-bottom: 1px solid var(--border-hairline);
   background: var(--bg-deep);
 }
@@ -12,138 +16,24 @@
   display: flex;
   align-items: center;
   gap: var(--sp-3);
+  min-width: 0;
 }
-
-.header__mark {
-  width: 26px;
-  height: 26px;
-  position: relative;
-  flex-shrink: 0;
-}
+.header__mark { width: 30px; height: 30px; flex-shrink: 0; }
 
 .header__title {
+  min-width: 0;
   font-family: var(--font-display);
-  font-size: 14.5px;
+  font-size: 17px;
   font-weight: 600;
-  letter-spacing: 0.03em;
+  line-height: 1.25;
   color: var(--text-primary);
-  white-space: nowrap;
 }
 .header__title small {
   display: block;
-  font-family: var(--font-mono);
-  font-weight: 400;
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-  margin-top: 1px;
-}
-
-.header__inv-id {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-secondary);
-  border-left: 1px solid var(--border-hairline);
-  padding-left: var(--sp-4);
-  margin-left: var(--sp-2);
-  display: none;
-}
-@media (min-width: 700px) {
-  .header__inv-id { display: block; }
-}
-
-.header__actions {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-}
-
-.btn-run-demo {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  background: var(--signal-amber);
-  color: var(--on-signal-amber);
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 12.5px;
-  letter-spacing: 0.03em;
-  border: none;
-  border-radius: var(--radius-sm);
-  padding: 9px 16px;
-  transition: transform 0.12s ease, box-shadow 0.12s ease;
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--signal-amber) 0%, transparent);
-}
-.btn-run-demo:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--signal-amber) 25%, transparent);
-}
-.btn-run-demo:disabled {
-  opacity: 0.55;
-  cursor: progress;
-}
-.btn-run-demo:focus-visible {
-  outline: 2px solid var(--signal-cyan);
-  outline-offset: 2px;
-}
-
-.btn-secondary {
-  background: transparent;
-  border: 1px solid var(--border-strong);
-  color: var(--text-secondary);
   font-family: var(--font-body);
-  font-size: 12.5px;
-  font-weight: 500;
-  border-radius: var(--radius-sm);
-  padding: 8px 14px;
-  /* This class is used on both <button> and <a> elements (e.g. the report
-     toolbar's download links sit next to download buttons) - without this,
-     only the <a> ones would pick up the browser's default link underline,
-     making otherwise-identical-looking controls inconsistent. */
-  text-decoration: none;
-  display: inline-block;
-}
-.btn-secondary:hover { border-color: var(--signal-cyan-dim); color: var(--text-primary); }
-.btn-secondary:focus-visible { outline: 2px solid var(--signal-cyan); outline-offset: 2px; }
-
-.spinner {
-  width: 13px; height: 13px;
-  border: 2px solid color-mix(in srgb, var(--on-signal-amber) 35%, transparent);
-  border-top-color: var(--on-signal-amber);
-  border-radius: 50%;
-  animation: spin 0.7s linear infinite;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
-
-
-/* --- Phase 4 Responsive Header Overrides --- */
-.header {
-  height: auto;
-  min-height: var(--header-h);
-  max-width: 100%;
-  min-width: 0;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  padding-top: 8px;
-  padding-bottom: 8px;
-}
-
-.header__brand {
-  min-width: 0;
-  flex: 1 1 240px;
-}
-
-.header__title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.header__title small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--text-muted);
 }
 
 .header__actions {
@@ -151,33 +41,65 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  max-width: 100%;
   min-width: 0;
 }
 
-@media (max-width: 1180px) {
-  .header__title small {
-    display: none;
-  }
+.btn-run-demo,
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: 38px;
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.25;
+  /* .btn-secondary is also used on links */
+  text-decoration: none;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
+.btn-run-demo {
+  background: var(--signal-amber);
+  color: var(--on-signal-amber);
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+.btn-run-demo:hover:not(:disabled) { background: color-mix(in srgb, var(--signal-amber) 88%, var(--text-primary)); }
+.btn-run-demo:disabled { opacity: 0.65; cursor: not-allowed; }
 
+.btn-secondary {
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+.btn-secondary:hover:not(:disabled) { border-color: var(--signal-cyan); color: var(--signal-cyan); }
+.btn-secondary:disabled { opacity: 0.65; cursor: not-allowed; }
+
+.btn-run-demo:focus-visible,
+.btn-secondary:focus-visible { outline: 2px solid var(--signal-cyan); outline-offset: 2px; }
+
+.spinner {
+  width: 14px; height: 14px;
+  border: 2px solid color-mix(in srgb, var(--on-signal-amber) 35%, transparent);
+  border-top-color: var(--on-signal-amber);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 960px) {
+  .header__user { display: none; }
+}
 @media (max-width: 767px) {
-  .header {
-    padding: 8px 12px;
-    gap: 8px;
-  }
-  .header__brand {
-    flex: 1 1 100%;
-  }
-  .header__actions {
-    width: 100%;
-    gap: 6px;
-  }
+  .header { padding: 10px 12px; }
+  .header__title { font-size: 16px; }
+  /* brand and theme switch share the first line, the buttons wrap below */
+  .header__actions { display: contents; }
+  .header__brand { flex: 1 1 calc(100% - 130px); }
+  .header__actions > button { flex: 1 1 auto; }
   .header__actions .btn-secondary,
-  .header__actions .btn-run-demo {
-    font-size: 11px;
-    padding: 6px 9px;
-    white-space: normal;
-    line-height: 1.25;
-  }
+  .header__actions .btn-run-demo { padding: 6px 10px; font-size: 13px; }
 }

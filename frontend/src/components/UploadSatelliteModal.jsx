@@ -42,7 +42,7 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
           zIndex: 902, width: 460, maxWidth: '92vw',
         }}>
         <h3 id="upload-satellite-title" style={{ marginTop: 0, fontFamily: 'var(--font-display)' }}>Use a real satellite image</h3>
-        <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+        <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
           Upload a Sentinel-1 radar (SAR) image. A single-band image never gets more than “needs human review”: only a
           two-band (VV and VH) image can get an oil verdict. This runs the same detection → geometry → drift
           pipeline as the demo, on your actual image instead of the synthetic scene. Vessels are
@@ -62,15 +62,15 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
             setIsSentinel1(false)
             orderRef.current.value = '' // the order belongs to one file
           }}
-          style={{ margin: '10px 0', fontSize: 12.5, color: 'var(--text-secondary)' }}
+          style={{ margin: '10px 0', fontSize: 13, color: 'var(--text-secondary)' }}
         />
 
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 28, fontSize: 12.5, margin: '0 0 10px', cursor: 'pointer' }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 28, fontSize: 13, margin: '0 0 10px', cursor: 'pointer' }}>
           <input type="checkbox" style={{ width: 16, height: 16, flexShrink: 0 }} checked={isSentinel1} disabled={busy || !fileName} onChange={e => setIsSentinel1(e.target.checked)} />
           This is a Sentinel-1 radar image, not a photo, map or other picture
         </label>
 
-        <label htmlFor="image-taken-at" style={{ display: 'block', fontSize: 12.5, fontWeight: 600 }}>Image taken at (UTC)</label>
+        <label htmlFor="image-taken-at" style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>Image taken at (UTC)</label>
         <input
           ref={timeRef}
           id="image-taken-at"
@@ -79,31 +79,31 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
           min="1978-01-01T00:00"
           max={new Date().toISOString().slice(0, 16)}
           disabled={busy}
-          style={{ margin: '4px 0', fontSize: 12.5 }}
+          style={{ margin: '4px 0', fontSize: 13 }}
         />
-        <p id="image-taken-at-help" style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 10px' }}>
+        <p id="image-taken-at-help" style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 10px' }}>
           Leave this empty if the file still has its original Sentinel-1 name, which holds the time. If the time
           is unknown, you get no weather, drift or age.
         </p>
 
-        <label htmlFor="channel-order" style={{ display: 'block', fontSize: 12.5, fontWeight: 600 }}>Channel order (two-channel files)</label>
+        <label htmlFor="channel-order" style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>Channel order (two-channel files)</label>
         <select
           ref={orderRef}
           id="channel-order"
           aria-describedby="channel-order-help"
           disabled={busy}
-          style={{ margin: '4px 0', fontSize: 12.5 }}
+          style={{ margin: '4px 0', fontSize: 13 }}
         >
           <option value="">Read it from the file</option>
           <option value="VV,VH">VV first, then VH</option>
           <option value="VH,VV">VH first, then VV</option>
         </select>
-        <p id="channel-order-help" style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 10px' }}>
+        <p id="channel-order-help" style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 10px' }}>
           If the file does not name its channels, choose the order here. Only choose it if you know it: with the wrong
           order, a real spill can be missed.
         </p>
 
-        <label htmlFor="ship-file" style={{ display: 'block', fontSize: 12.5, fontWeight: 600 }}>Ship positions (AIS), optional</label>
+        <label htmlFor="ship-file" style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>Ship positions (AIS), optional</label>
         <input
           ref={shipsRef}
           id="ship-file"
@@ -111,9 +111,9 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
           accept=".csv"
           aria-describedby="ship-file-help"
           disabled={busy}
-          style={{ margin: '4px 0', fontSize: 12.5, color: 'var(--text-secondary)' }}
+          style={{ margin: '4px 0', fontSize: 13, color: 'var(--text-secondary)' }}
         />
-        <p id="ship-file-help" style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 10px' }}>
+        <p id="ship-file-help" style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 10px' }}>
           A CSV with MMSI, date and time (UTC), latitude and longitude, such as a MarineCadastre export. Write dates
           as 2019-01-31 05:12:00. Ships are compared only if the image has a position and a time, shows oil, and your
           file covers that place and time. A match is a lead, not proof. The file is deleted after the check; only
@@ -121,14 +121,14 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
         </p>
 
         <div style={{ margin: '10px 0 14px', padding: '10px 12px', background: 'var(--bg-inset)', borderRadius: 6, border: '1px solid var(--border-hairline)' }}>
-          <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8 }}>
             Or analyze a bundled sample SAR scene:
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
             <button
               type="button"
               className="btn-secondary"
-              style={{ fontSize: 11, padding: '6px 8px', textAlign: 'left', cursor: 'pointer' }}
+              style={{ fontSize: 13, padding: '6px 8px', textAlign: 'left', cursor: 'pointer' }}
               disabled={busy}
               onClick={() => {
                 if (submittingRef.current) return
@@ -150,7 +150,7 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
             <button
               type="button"
               className="btn-secondary"
-              style={{ fontSize: 11, padding: '6px 8px', textAlign: 'left', cursor: 'pointer' }}
+              style={{ fontSize: 13, padding: '6px 8px', textAlign: 'left', cursor: 'pointer' }}
               disabled={busy}
               onClick={() => {
                 if (submittingRef.current) return
@@ -172,7 +172,7 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
             <button
               type="button"
               className="btn-secondary"
-              style={{ fontSize: 11, padding: '6px 8px', textAlign: 'left', cursor: 'pointer' }}
+              style={{ fontSize: 13, padding: '6px 8px', textAlign: 'left', cursor: 'pointer' }}
               disabled={busy}
               onClick={() => {
                 if (submittingRef.current) return
@@ -194,7 +194,7 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
             <button
               type="button"
               className="btn-secondary"
-              style={{ fontSize: 11, padding: '6px 8px', textAlign: 'left', cursor: 'pointer' }}
+              style={{ fontSize: 13, padding: '6px 8px', textAlign: 'left', cursor: 'pointer' }}
               disabled={busy}
               onClick={() => {
                 if (submittingRef.current) return
@@ -216,7 +216,7 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 14, margin: '10px 0', fontSize: 12 }}>
+        <div style={{ display: 'flex', gap: 14, margin: '10px 0', fontSize: 13 }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
             <input type="radio" name="detector" checked={detector === 'auto'} onChange={() => setDetector('auto')} />
             Auto (Recommended)
@@ -231,17 +231,17 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
           </label>
         </div>
         {detector === 'auto' && (
-          <p style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '4px 0 10px' }}>
+          <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '4px 0 10px' }}>
             Auto Mode: Inspects input and executes deep learning ML on dual-polarization (VV+VH) images, or Classical SAR detection for single-band images.
           </p>
         )}
         {detector === 'ml' && (
-          <p style={{ fontSize: 11.5, color: 'var(--signal-amber)', lineHeight: 1.5, margin: '4px 0 10px' }}>
+          <p style={{ fontSize: 13, color: 'var(--signal-amber)', lineHeight: 1.5, margin: '4px 0 10px' }}>
             Strict ML Mode: Runs trained deep learning models (SpillUNet + SceneClassifierV2; provenance: ML_REAL_ZENODO_TRAINED). Requires dual-polarization (VV+VH) SAR input.
           </p>
         )}
         {detector === 'classical' && (
-          <p style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '4px 0 10px' }}>
+          <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '4px 0 10px' }}>
             Classical SAR Mode: Literature-standard dark-spot adaptive thresholding, morphological filtering, and texture analysis (heuristic scores).
           </p>
         )}

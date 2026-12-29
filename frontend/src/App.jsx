@@ -33,6 +33,8 @@ import MlTrainingTab from './components/tabs/MlTrainingTab'
 import RoutePlannerTab from './components/tabs/RoutePlannerTab'
 import { getInitialTabFromLocation } from './lib/routing'
 import api from './api'
+import { plainStatus, shortId } from './lib/formatters'
+import demoScene from './assets/demo-scene.webp'
 
 // Surfaces the backend's structured `{"detail": "..."}` error message when
 // available (see backend/app/main.py's global exception handlers), falling
@@ -49,6 +51,7 @@ function extractErrorDetail(e, fallback) {
       : 'Server inference capacity is currently busy (HTTP 429).'
     return `${base}${waitHint}`
   }
+  if (e?.response?.status === 401) return 'Sign in to continue.'
   if (typeof detail === 'string' && detail.trim()) return detail
   const message = e?.response?.data?.message
   if (typeof message === 'string' && message.trim()) return message
@@ -78,7 +81,7 @@ function derivePersistenceState(inv, activeJob, running) {
       title: activeJob.status === 'committing'
         ? 'Finalizing saved investigation'
         : 'Background analysis in progress',
-      message: `Stage: ${activeJob.progress_stage || activeJob.status || 'running'}`,
+      message: `Step: ${plainStatus(activeJob.progress_stage || activeJob.status || 'running')}`,
       investigationId: activeJob.result_investigation_id || null,
       canRefreshFromDb: false,
     }
@@ -88,8 +91,8 @@ function derivePersistenceState(inv, activeJob, running) {
   if (inv.cache_reconciliation_incomplete) {
     return {
       kind: 'warning',
-      title: 'Saved in database — refresh recommended',
-      message: inv.persistence_warning || 'Investigation changes were saved to SQLite, but in-memory cache synchronization did not complete.',
+      title: 'Saved in database, refresh recommended',
+      message: inv.persistence_warning || 'Your changes were saved, but this page may show older values until you refresh.',
       investigationId: inv.id,
       canRefreshFromDb: true,
     }
@@ -97,7 +100,7 @@ function derivePersistenceState(inv, activeJob, running) {
   if (inv.persisted === false) {
     return {
       kind: 'warning',
-      title: 'Session-only result (not persisted)',
+      title: 'Session-only result (not saved)',
       message: inv.persistence_warning || 'Database storage is disabled or read-only; this investigation exists in server memory only.',
       investigationId: inv.id,
       canRefreshFromDb: false,
@@ -106,7 +109,7 @@ function derivePersistenceState(inv, activeJob, running) {
   if (inv.persistence_warning) {
     return {
       kind: 'warning',
-      title: 'Persistence notice',
+      title: 'Storage notice',
       message: inv.persistence_warning,
       investigationId: inv.id,
       canRefreshFromDb: Boolean(inv.id),
@@ -115,8 +118,8 @@ function derivePersistenceState(inv, activeJob, running) {
   if (inv.persisted === true) {
     return {
       kind: 'saved',
-      title: 'Saved cleanly',
-      message: `Investigation #${inv.id} is committed to durable storage.`,
+      title: 'Saved',
+      message: `Investigation #${shortId(inv.id)} is stored in the database.`,
       investigationId: inv.id,
       canRefreshFromDb: false,
     }
@@ -265,7 +268,7 @@ export default function App() {
       forecast_completed: 'Forward drift forecast calculated',
       ais_fleet_filtered: 'AIS vessel fleet spatiotemporal filtering',
       candidates_ranked: 'Attribution scoring & candidate ranking',
-      committing: 'Committing investigation to durable storage',
+      committing: 'Saving the investigation',
     }
 
     let consecutiveNetworkErrors = 0
@@ -672,6 +675,7 @@ export default function App() {
   const activePersistenceBanner = activeJob
     ? derivePersistenceState(null, activeJob, true)
     : (scopedOverride || (isDismissed ? null : derivePersistenceState(investigation, null, running)))
+  const onStartPage = !running && !restoring && !investigation && activeTab !== 'mltraining' && activeTab !== 'routeplanner'
 
   return (
     <div className="app-shell">
@@ -679,18 +683,16 @@ export default function App() {
       <Sidebar active={activeTab} onSelect={setActiveTab} enabled={!!investigation} />
       <Header
         investigationId={investigation?.id}
-        onRunDemo={runDemo}
+        onRunDemo={onStartPage ? undefined : runDemo}
         running={running}
         onUploadClick={() => setShowUpload(true)}
         onUploadSatelliteClick={() => setShowSatelliteUpload(true)}
-        onOpenReport={() => setActiveTab('report')}
-        hasInvestigation={!!investigation}
         authUsername={authUsername}
         authRequired={authRequired}
         onSignOut={handleSignOut}
         onOpenSignIn={() => setShowAuthModal(true)}
       />
-      <main id="main-content" tabIndex={-1} className="app-main chart-grid-bg">
+      <main id="main-content" tabIndex={-1} className="app-main">
         <ServerStatusNotice recheckOn={`${activeTab}:${error || ''}`} />
         <PersistenceBanner
           persistenceState={activePersistenceBanner}
@@ -704,10 +706,10 @@ export default function App() {
             {canRetry && (
               <button
                 className="btn-secondary"
-                style={{ padding: '4px 12px', fontSize: '12px', whiteSpace: 'nowrap' }}
+                style={{ padding: '4px 12px', fontSize: '13px', whiteSpace: 'nowrap' }}
                 onClick={handleRetry}
               >
-                ↻ Retry
+                Retry
               </button>
             )}
           </div>
@@ -732,26 +734,37 @@ export default function App() {
               step-by-step progress checklist (which implies a pipeline is
               actively running, not just being re-fetched). */}
           {!running && restoring && activeTab !== 'mltraining' && activeTab !== 'routeplanner' && !investigation && (
-            <div className="empty-state">
-              <span className="empty-state__eyebrow">Restoring your last investigation…</span>
+            <div className="empty-state empty-state--wait" role="status">
+              <p>Restoring your last investigation…</p>
             </div>
           )}
 
-          {!running && !restoring && activeTab !== 'mltraining' && activeTab !== 'routeplanner' && !investigation && (
+          {onStartPage && (
             <div className="empty-state">
-              <span className="empty-state__eyebrow">No active investigation</span>
-              <h1>Detect the slick.<br />Model the drift.<br />Review the evidence.</h1>
-              <p>
-                This console runs Sentinel-1 SAR oil-slick detection, geometric characterisation,
-                and oceanographic/meteorological drift hindcasting when geolocation and capture time
-                are available. Vessels are ranked in the simulated demo, and for your own satellite image
-                only when you add a ship (AIS) file that covers the same place and time.
-              </p>
-              <div className="empty-state__chain">
-                <span>SAR Detection</span><span>Spill Characterization</span><span>Drift Reconstruction</span>
-                <span>AIS Correlation (demo or your file)</span><span>Human Review</span><span>Investigation Report</span>
+              <div className="empty-state__intro">
+                <h1>Find oil slicks in radar images and trace where they came from</h1>
+                <p>
+                  Upload a Sentinel-1 satellite image, or start with the demo. The demo uses a simulated
+                  scene and simulated ships.
+                </p>
+                <div className="empty-state__actions">
+                  <button type="button" className="btn-run-demo" onClick={runDemo}>Run demo</button>
+                  <button type="button" className="btn-secondary" onClick={() => setShowSatelliteUpload(true)}>Upload an image</button>
+                </div>
               </div>
-              <button className="btn-run-demo" onClick={runDemo}>▶ RUN ANALYSIS</button>
+              <figure className="empty-state__figure">
+                <img src={demoScene} width="960" height="691" alt="Grey radar image of the sea with one narrow oil slick coloured red" />
+                <figcaption>The simulated demo scene. Red is what the detector marked as oil.</figcaption>
+              </figure>
+              <section className="empty-state__results" aria-labelledby="results-title">
+                <h2 id="results-title">What you get</h2>
+                <dl>
+                  <div><dt>Slick outline</dt><dd>Size, shape and a score for oil, look-alike or clean sea.</dd></div>
+                  <div><dt>Drift</dt><dd>Where wind and current could have moved the oil from. Needs the image&apos;s place and time.</dd></div>
+                  <div><dt>Candidate ships</dt><dd>Ships ranked by place and time. For your own image, add an AIS file that covers both.</dd></div>
+                  <div><dt>Report</dt><dd>The evidence and its limits, with space for a person&apos;s decision.</dd></div>
+                </dl>
+              </section>
             </div>
           )}
 
@@ -764,8 +777,6 @@ export default function App() {
                   selectedMmsi={selectedMmsi}
                   onSelectVessel={setSelectedMmsi}
                   onRunDemo={runDemo}
-                  onUploadAis={() => setShowUpload(true)}
-                  onUploadSatellite={() => setShowSatelliteUpload(true)}
                   onSelectInvestigation={(id) => {
                     const startGen = getAuthGeneration()
                     setPersistenceOverride(null)

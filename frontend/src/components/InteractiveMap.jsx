@@ -77,6 +77,9 @@ function UncertaintyArea({ point, pathOptions }) {
   return <Circle center={[point.lat, point.lon]} radius={(Number.isFinite(point.uncertainty_km) && point.uncertainty_km > 0 ? point.uncertainty_km : 1) * 1000} pathOptions={pathOptions} />
 }
 
+// On phones the opened list would cover most of the map.
+const LEGEND_OPEN = !window.matchMedia?.('(max-width: 700px)').matches
+
 export default function InteractiveMap({ investigation, height = 460, defaultLayers = {}, legendHeadingTag = 'h3', selectedMmsi, onSelectVessel }) {
   const LegendHeading = legendHeadingTag
   const [layers, setLayers] = useState({
@@ -173,7 +176,7 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
   if (!observed) {
     return (
       <div className="map-wrap" style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <p style={{ color: 'var(--text-muted)', fontSize: 13, textAlign: 'center', maxWidth: 340, padding: 'var(--sp-4)' }}>
+        <p style={{ color: 'var(--text-muted)', fontSize: 14, textAlign: 'center', maxWidth: 340, padding: 'var(--sp-4)' }}>
           {isLocationUnknown(investigation)
             ? LOCATION_UNKNOWN_TEXT
             : `No slick was detected in this scene, so there is no estimated origin to map.${sceneBounds && geo === null ? ' See the Satellite tab for detector notes.' : ''}`}
@@ -343,15 +346,15 @@ export default function InteractiveMap({ investigation, height = 460, defaultLay
         </div>
       )}
 
-      <div className="map-legend">
-        <LegendHeading>Layers</LegendHeading>
+      <details className="map-legend" open={LEGEND_OPEN}>
+        <summary><LegendHeading>Layers</LegendHeading></summary>
         <label><input type="checkbox" checked={layers.satellite} onChange={() => toggle('satellite')} /><span className="map-legend__swatch" style={{ background: 'var(--layer-neutral)' }} />SAR scene</label>
         <label><input type="checkbox" checked={layers.spill} onChange={() => toggle('spill')} /><span className="map-legend__swatch" style={{ background: 'var(--signal-coral)' }} />Slick + centroid</label>
         <label><input type="checkbox" checked={layers.hindcast} onChange={() => toggle('hindcast')} /><span className="map-legend__swatch" style={{ background: 'var(--signal-amber)' }} />Hindcast + origin</label>
         <label><input type="checkbox" checked={layers.forecast} onChange={() => toggle('forecast')} /><span className="map-legend__swatch" style={{ background: 'var(--signal-violet)' }} />Forecast</label>
         <label><input type="checkbox" checked={layers.ais} onChange={() => toggle('ais')} /><span className="map-legend__swatch" style={{ background: 'var(--signal-cyan)' }} />AIS candidates</label>
         <label><input type="checkbox" checked={layers.radius} onChange={() => toggle('radius')} /><span className="map-legend__swatch" style={{ background: 'var(--text-muted)' }} />Search radius circle</label>
-      </div>
+      </details>
     </div>
   )
 }

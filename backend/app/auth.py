@@ -40,7 +40,7 @@ WHAT THIS IS NOT
     app/config.py) - set a real random secret via env var for any
     deployment where this is more than a local demo.
   - Not multi-tenant-hardened: `AUTH_ALLOW_REGISTRATION=true` (the default)
-    lets anyone create an account, appropriate for a local SIH prototype,
+    lets anyone create an account, appropriate for a local prototype,
     not for an internet-facing deployment.
 """
 from __future__ import annotations

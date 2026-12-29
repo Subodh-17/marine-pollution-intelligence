@@ -13,14 +13,13 @@ export default function TimelineTab({ investigation, onSelectVessel }) {
       <div>
         <div className="section-head">
           <div>
-            <span className="eyebrow">Investigation timeline</span>
-            <h1 className="page-title">Drift reconstruction & vessel correlation</h1>
+            <h1 className="page-title">Drift reconstruction and ship timing</h1>
           </div>
         </div>
         <div className="panel">
-          <p style={{ color: 'var(--text-secondary)', fontSize: 13.5 }}>
+          <p style={{ color: 'var(--text-secondary)', fontSize: 14 }}>
             {isLocationUnknown(investigation) ? LOCATION_UNKNOWN_TEXT : isTimeUnknown(investigation) ? TIME_UNKNOWN_TEXT : isMetoceanUnavailable
-              ? 'Drift reconstruction unavailable: real metocean data (wind and ocean currents) could not be retrieved. To maintain scientific validity, synthetic trajectories are refused for satellite observations.'
+              ? 'Drift reconstruction unavailable: real wind and ocean current data could not be retrieved. Simulated drift is never used for a real satellite image.'
               : 'No slick was detected in this scene, so there is no drift trajectory or oldest traced point to build a timeline from.'}
           </p>
         </div>
@@ -30,8 +29,8 @@ export default function TimelineTab({ investigation, onSelectVessel }) {
 
   const nodes = [
     ...drift.backward_track.map(p => ({ ...p, kind: 'past' })),
-    { ...drift.probable_origin, kind: 'origin', label: 'OLDEST TRACED POINT' },
-    { ...drift.observed, kind: 'observed', label: 'SATELLITE DETECTION' },
+    { ...drift.probable_origin, kind: 'origin', label: 'Oldest traced point' },
+    { ...drift.observed, kind: 'observed', label: 'Satellite image' },
     ...drift.forward_track.map(p => ({ ...p, kind: 'future' })),
   ]
 
@@ -58,22 +57,19 @@ export default function TimelineTab({ investigation, onSelectVessel }) {
   // that timestamp, not by insertion order.
   cleanNodes.sort((a, b) => a.t_offset_hours - b.t_offset_hours)
 
-  const minH = Math.min(...cleanNodes.map(n => n.t_offset_hours))
-  const maxH = Math.max(...cleanNodes.map(n => n.t_offset_hours))
-  const span = maxH - minH || 1
+  const maxDelta = Math.max(1, ...investigation.candidates.map(c => Math.abs(c.time_delta_hours) || 0))
 
   return (
     <div>
       <div className="section-head">
         <div>
-          <span className="eyebrow">Investigation timeline</span>
-          <h1 className="page-title">Drift reconstruction & vessel correlation</h1>
+          <h1 className="page-title">Drift reconstruction and ship timing</h1>
         </div>
       </div>
 
       <div className="panel">
-        <h2 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 14 }}>Slick drift stages</h2>
-        <div className="timeline-track">
+        <h2 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 15 }}>Slick drift stages</h2>
+        <div className="timeline-track" tabIndex={0} role="group" aria-label="Slick drift stages">
           {cleanNodes.map((n, i) => (
             <div className="timeline-node" key={i}>
               <div className={`timeline-node__dot ${n.kind}`} />
@@ -86,42 +82,22 @@ export default function TimelineTab({ investigation, onSelectVessel }) {
       </div>
 
       <div className="panel" style={{ marginTop: 'var(--sp-4)' }}>
-        <h2 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 14 }}>
+        <h2 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 15 }}>
           How far each ship's closest position is outside the traced drift period
         </h2>
-        <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 0 }}>
-          Ships on the dashed line (0h) were closest to the slick while its drift could be traced. The
-          further right, the more hours before that period.
+        <p className="card-note" style={{ marginTop: 0 }}>
+          0 h means the ship was closest to the slick while its drift could be traced. Select a ship to see its evidence.
         </p>
-        <div className="time-axis">
-          <div className="time-axis__origin-line" style={{ left: `${((0 - minH) / span) * 100}%` }} />
-          {investigation.candidates.map((c, i) => {
-            // API reports an absolute time delta from the origin (sign is not
-            // preserved), so candidates are plotted as an offset to the right
-            // of the origin line at a distance proportional to |Δt|.
-            const pos = ((c.time_delta_hours - minH) / span) * 100
-            const clamped = Math.max(2, Math.min(98, pos))
-            return (
-              <div
-                key={c.mmsi}
-                className="time-axis__vessel"
-                style={{ left: `${clamped}%` }}
-                onClick={() => onSelectVessel(c.mmsi)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    onSelectVessel(c.mmsi)
-                  }
-                }}
-                tabIndex={0}
-                role="button"
-                aria-label={`View evidence breakdown for ${c.vessel_name || `vessel ${c.mmsi}`}`}
-              >
-                <span className="lbl">{c.vessel_name || c.mmsi}</span>
-                <span className="dot" style={{ background: RANK_COLORS[Math.min(i, 4)] }} />
-              </div>
-            )
-          })}
+        <div className="time-rows">
+          {investigation.candidates.map((c, i) => (
+            <button type="button" key={c.mmsi} className="time-row" onClick={() => onSelectVessel(c.mmsi)}>
+              <span>{c.vessel_name || `Vessel ${c.mmsi}`}</span>
+              <span className="time-row__track" aria-hidden="true">
+                <span style={{ width: `${(Math.abs(c.time_delta_hours) / maxDelta) * 100}%`, background: RANK_COLORS[Math.min(i, 4)] }} />
+              </span>
+              <span>{c.time_delta_hours} h</span>
+            </button>
+          ))}
         </div>
       </div>
     </div>
