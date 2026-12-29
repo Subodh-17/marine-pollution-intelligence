@@ -7,7 +7,7 @@ export default function FuelIndicationMeter({ fuel, comparison }) {
   if (!fuel) {
     return (
       <div className="fuel-meter-empty">
-        <p>Awaiting voyage calculation to evaluate vessel fuel endurance.</p>
+        <p>Calculate a route to see fuel use.</p>
       </div>
     )
   }
@@ -27,17 +27,17 @@ export default function FuelIndicationMeter({ fuel, comparison }) {
 
   // Determine visual color theme
   let statusTheme = 'sufficient'
-  let statusTitle = 'SUFFICIENT FUEL ON BOARD'
-  let statusSubtitle = 'Voyage completed with healthy reserve margin above mandatory threshold.'
+  let statusTitle = 'Enough fuel on board'
+  let statusSubtitle = 'The ship arrives with more than the 15% reserve.'
 
   if (fuel.fuel_status === 'LOW_RESERVE') {
     statusTheme = 'warning'
-    statusTitle = 'LOW RESERVE ADVISORY'
-    statusSubtitle = 'Arrival fuel drops below mandatory 15% reserve limit. Bunkering recommended.'
+    statusTitle = 'Low reserve'
+    statusSubtitle = 'The ship arrives with less than the 15% reserve. Refuel on the way.'
   } else if (fuel.fuel_status === 'INSUFFICIENT') {
     statusTheme = 'critical'
-    statusTitle = 'CRITICAL: INSUFFICIENT FUEL'
-    statusSubtitle = 'Estimated consumption exceeds available onboard fuel. Refueling mandatory.'
+    statusTitle = 'Not enough fuel'
+    statusSubtitle = 'The voyage needs more fuel than the ship carries. Refuel before leaving.'
   }
 
   return (
@@ -48,8 +48,8 @@ export default function FuelIndicationMeter({ fuel, comparison }) {
             <path d="M4 22V4c0-.6.4-1 1-1h6c.6 0 1 .4 1 1v18M4 11h8M12 8h3a3 3 0 013 3v7a2 2 0 002 2 2 2 0 002-2v-6l-3-3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
           </svg>
           <div>
-            <h3>Vessel Fuel Intelligence & Endurance</h3>
-            <span className="fuel-meter-subtitle">Hydrodynamic SFOC power calculation</span>
+            <h3>Fuel</h3>
+            <span className="fuel-meter-subtitle">Estimated from engine power and speed</span>
           </div>
         </div>
 
@@ -91,7 +91,7 @@ export default function FuelIndicationMeter({ fuel, comparison }) {
       {/* Visual Level Gauge Bar */}
       <div className="fuel-gauge-card">
         <div className="fuel-gauge-header">
-          <span>Tank Capacity Fill Level</span>
+          <span>Fuel left on arrival</span>
           <span className="mono">{remaining.toLocaleString(undefined, { maximumFractionDigits: 1 })} / {capacity.toLocaleString(undefined, { maximumFractionDigits: 1 })} {unitLabel} ({remainingPct.toFixed(1)}%)</span>
         </div>
 
@@ -100,9 +100,9 @@ export default function FuelIndicationMeter({ fuel, comparison }) {
           <div
             className="fuel-gauge-reserve-marker"
             style={{ left: `${reservePct}%` }}
-            title={`Mandatory 15% Reserve Buffer (${reserveThreshold.toFixed(1)} ${unitLabel})`}
+            title={`15% reserve (${reserveThreshold.toFixed(1)} ${unitLabel})`}
           >
-            <span className="reserve-tag">15% Reserve</span>
+            <span className="reserve-tag">15% reserve</span>
           </div>
 
           {/* Fill Level */}
@@ -115,15 +115,15 @@ export default function FuelIndicationMeter({ fuel, comparison }) {
         <div className="fuel-gauge-legend">
           <div className="legend-item">
             <span className="legend-color legend-color--consumed" />
-            <span>Voyage Burn: <strong>{consumed.toLocaleString(undefined, { maximumFractionDigits: 1 })} {unitLabel}</strong> ({consumedPct.toFixed(1)}%)</span>
+            <span>Used on the voyage: <strong>{consumed.toLocaleString(undefined, { maximumFractionDigits: 1 })} {unitLabel}</strong> ({consumedPct.toFixed(1)}%)</span>
           </div>
           <div className="legend-item">
             <span className="legend-color legend-color--reserve" />
-            <span>Safety Reserve: <strong>{reserveThreshold.toLocaleString(undefined, { maximumFractionDigits: 1 })} {unitLabel}</strong></span>
+            <span>Reserve: <strong>{reserveThreshold.toLocaleString(undefined, { maximumFractionDigits: 1 })} {unitLabel}</strong></span>
           </div>
           <div className="legend-item">
             <span className={`legend-color legend-color--${statusTheme}`} />
-            <span>End-of-Voyage Fuel: <strong>{remaining.toLocaleString(undefined, { maximumFractionDigits: 1 })} {unitLabel}</strong></span>
+            <span>Left on arrival: <strong>{remaining.toLocaleString(undefined, { maximumFractionDigits: 1 })} {unitLabel}</strong></span>
           </div>
         </div>
       </div>
@@ -131,25 +131,25 @@ export default function FuelIndicationMeter({ fuel, comparison }) {
       {/* Grid of Key Hydrodynamic & Economic Readouts */}
       <div className="fuel-readouts-grid">
         <div className="readout-card">
-          <span className="readout-label">Estimated Range</span>
+          <span className="readout-label">Range left</span>
           <span className="readout-val mono">{fuel.remaining_range_nm.toLocaleString()} <small>NM</small></span>
           <span className="readout-note">At current {fuel.speed_knots} kt speed</span>
         </div>
 
         <div className="readout-card">
-          <span className="readout-label">Trip Duration</span>
+          <span className="readout-label">Duration</span>
           <span className="readout-val mono">{fuel.duration_hours} <small>hrs</small></span>
           <span className="readout-note">Propulsion: {fuel.power_kw.toLocaleString()} kW</span>
         </div>
 
         <div className="readout-card">
-          <span className="readout-label">Fuel Bunker Cost</span>
+          <span className="readout-label">Fuel cost</span>
           <span className="readout-val mono">${fuel.fuel_cost_usd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
           <span className="readout-note">@ $650 / MT VLSFO</span>
         </div>
 
         <div className="readout-card">
-          <span className="readout-label">CO2 Footprint</span>
+          <span className="readout-label">CO₂ emitted</span>
           <span className="readout-val mono">{fuel.co2_emissions_mt.toFixed(2)} <small>MT</small></span>
           <span className="readout-note">IMO GHG factor 3.1144</span>
         </div>
@@ -160,7 +160,7 @@ export default function FuelIndicationMeter({ fuel, comparison }) {
         <div className="avoidance-delta-panel">
           <div className="delta-title">
             <svg viewBox="0 0 24 24" fill="none"><path d="M13 17h8m0 0l-4-4m4 4l-4 4M3 7h18" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
-            <span>Environmental Spill-Avoidance Overhead:</span>
+            <span>Extra cost of the detour</span>
           </div>
           <div className="delta-chips">
             <span className="delta-chip mono">+{comparison.extra_distance_nm} NM ({comparison.extra_distance_pct}%)</span>
@@ -169,7 +169,7 @@ export default function FuelIndicationMeter({ fuel, comparison }) {
               +{isLitres ? (comparison.extra_fuel_consumed_litres.toLocaleString() + ' L') : (comparison.extra_fuel_consumed_mt + ' MT')}
             </span>
             <span className="delta-chip mono">+${comparison.extra_cost_usd.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-            <span className="delta-chip delta-chip--safe mono">Safety Margin: {comparison.safety_buffer_maintained_nm} NM</span>
+            <span className="delta-chip delta-chip--safe mono">Distance from slicks: {comparison.safety_buffer_maintained_nm} NM</span>
           </div>
         </div>
       )}

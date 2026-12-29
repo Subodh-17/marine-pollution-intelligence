@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import './SatelliteTab.css'
 import { getProvenanceInfo, getConfidencePresentation, DETECTOR_PROVENANCE } from '../../lib/detectorProvenance'
-import { formatSourceLabel, formatMethodLabel } from '../../lib/formatters'
+import { formatSourceLabel, formatMethodLabel, plainStatus } from '../../lib/formatters'
 import { useAuthenticatedMedia } from '../../lib/useAuthenticatedMedia'
 import { requestSignIn } from '../../lib/auth'
 import { formatImageTime, isTimeUnknown, TIME_UNKNOWN_TEXT } from '../../lib/imageTime'
@@ -92,8 +92,7 @@ export default function SatelliteTab({ investigation }) {
       {/* Header */}
       <div className="section-head">
         <div>
-          <span className="eyebrow">Stage 1–4 · SAR Geospatial Intelligence</span>
-          <h1 className="page-title">Satellite Detection & Segmentation Workspace</h1>
+          <h1 className="page-title">Satellite detection</h1>
         </div>
         <p>Source: {formatSourceLabel(sat.source)} &middot; Method: {formatMethodLabel(sat.method)}</p>
       </div>
@@ -109,10 +108,10 @@ export default function SatelliteTab({ investigation }) {
             </svg>
           </div>
           <div>
-            <strong style={{ color: 'var(--signal-amber)', fontSize: '13px', display: 'block', marginBottom: '2px' }}>
+            <strong style={{ color: 'var(--signal-amber)', fontSize: '14px', display: 'block', marginBottom: '2px' }}>
               ATTRIBUTION SAFETY GATE ACTIVE: {gating.status}
             </strong>
-            <span style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+            <span style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
               {gating.reason}
             </span>
           </div>
@@ -121,7 +120,7 @@ export default function SatelliteTab({ investigation }) {
         <span className="provenance-banner__badge">{provenanceInfo.badge}</span>
         {isClassical && (
           <>
-            <span className="provenance-banner__type-tag">HEURISTIC SCORE</span>
+            <span className="provenance-banner__type-tag">Heuristic score</span>
             <span className="provenance-banner__note">
               Classical SAR morphological and backscatter heuristics produced this candidate evaluation. Values are heuristic plausibility scores (0–100%), not the chance that it is right.
             </span>
@@ -129,9 +128,9 @@ export default function SatelliteTab({ investigation }) {
         )}
         {isFallback && (
           <>
-            <span className="provenance-banner__type-tag">HEURISTIC SCORE</span>
+            <span className="provenance-banner__type-tag">Heuristic score</span>
             <span className="provenance-banner__note">
-              ML detection was requested but fell back to classical SAR heuristics{sat.fallback_reason ? ` (${sat.fallback_reason})` : ''} — this is the classical detector's output, shown in its place (HEURISTIC SCORE). It is not, and must not be read as, an ML result.
+              ML detection was requested but fell back to classical SAR heuristics{sat.fallback_reason ? ` (${sat.fallback_reason})` : ''} — this is the classical detector's output, shown in its place (heuristic score). It is not, and must not be read as, an ML result.
             </span>
           </>
         )}
@@ -166,20 +165,20 @@ export default function SatelliteTab({ investigation }) {
                 <circle cx="8.5" cy="8.5" r="1.5"/>
                 <polyline points="21 15 16 10 5 21"/>
               </svg>
-              Dual-Polarization SAR Imagery & Segmentation
+              Radar images
             </h2>
             <div className="view-mode-toggle" style={{ display: 'flex', gap: '4px' }}>
               <button
                 className={`sat-toggle-btn ${viewMode === 'gallery' ? 'sat-toggle-btn--active' : ''}`}
                 onClick={() => setViewMode('gallery')}
               >
-                Gallery (3-Step)
+                Side by side
               </button>
               <button
                 className={`sat-toggle-btn ${viewMode === 'overlay' ? 'sat-toggle-btn--active' : ''}`}
                 onClick={() => setViewMode('overlay')}
               >
-                Adjustable Opacity Overlay
+                Overlay with adjustable opacity
               </button>
             </div>
           </div>
@@ -188,7 +187,7 @@ export default function SatelliteTab({ investigation }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <label
                 htmlFor="overlay-opacity-slider"
-                style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}
+                style={{ fontSize: '13px', fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}
               >
                 MASK OPACITY: {Math.round(overlayOpacity * 100)}%
               </label>
@@ -210,7 +209,7 @@ export default function SatelliteTab({ investigation }) {
           <div className="sat-image-row" style={{ margin: 0 }}>
             <div className="sat-image-card">
               {isImageFailed('original') ? (
-                <div data-testid="sar-image-fallback-original" style={{ padding: '24px 12px', textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)', background: 'var(--bg-inset)' }}>
+                <div data-testid="sar-image-fallback-original" style={{ padding: '24px 12px', textAlign: 'center', fontSize: '13px', color: 'var(--text-muted)', background: 'var(--bg-inset)' }}>
                   {origMedia.authError ? (
                     <>
                       <span>SAR preview requires authentication (sign in to view).</span>
@@ -221,7 +220,7 @@ export default function SatelliteTab({ investigation }) {
                   ) : 'SAR preview unavailable (artifact missing or evicted).'}
                 </div>
               ) : isImageLoading('original') ? (
-                <div data-testid="sar-image-loading-original" style={{ padding: '24px 12px', textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)', background: 'var(--bg-inset)' }}>
+                <div data-testid="sar-image-loading-original" style={{ padding: '24px 12px', textAlign: 'center', fontSize: '13px', color: 'var(--text-muted)', background: 'var(--bg-inset)' }}>
                   Loading authenticated SAR scene…
                 </div>
               ) : (
@@ -236,7 +235,7 @@ export default function SatelliteTab({ investigation }) {
             </div>
             <div className="sat-image-card">
               {isImageFailed('processed') ? (
-                <div data-testid="sar-image-fallback-processed" style={{ padding: '24px 12px', textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)', background: 'var(--bg-inset)' }}>
+                <div data-testid="sar-image-fallback-processed" style={{ padding: '24px 12px', textAlign: 'center', fontSize: '13px', color: 'var(--text-muted)', background: 'var(--bg-inset)' }}>
                   {procMedia.authError ? (
                     <>
                       <span>Processed SAR preview requires authentication.</span>
@@ -247,7 +246,7 @@ export default function SatelliteTab({ investigation }) {
                   ) : 'Processed SAR preview unavailable (artifact missing or evicted).'}
                 </div>
               ) : isImageLoading('processed') ? (
-                <div data-testid="sar-image-loading-processed" style={{ padding: '24px 12px', textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)', background: 'var(--bg-inset)' }}>
+                <div data-testid="sar-image-loading-processed" style={{ padding: '24px 12px', textAlign: 'center', fontSize: '13px', color: 'var(--text-muted)', background: 'var(--bg-inset)' }}>
                   Loading authenticated SAR scene…
                 </div>
               ) : (
@@ -262,7 +261,7 @@ export default function SatelliteTab({ investigation }) {
             </div>
             <div className="sat-image-card">
               {isImageFailed('overlay') ? (
-                <div data-testid="sar-image-fallback-overlay" style={{ padding: '24px 12px', textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)', background: 'var(--bg-inset)' }}>
+                <div data-testid="sar-image-fallback-overlay" style={{ padding: '24px 12px', textAlign: 'center', fontSize: '13px', color: 'var(--text-muted)', background: 'var(--bg-inset)' }}>
                   {ovlMedia.authError ? (
                     <>
                       <span>Detection overlay requires authentication.</span>
@@ -273,7 +272,7 @@ export default function SatelliteTab({ investigation }) {
                   ) : 'Detection overlay preview unavailable (artifact missing or evicted).'}
                 </div>
               ) : isImageLoading('overlay') ? (
-                <div data-testid="sar-image-loading-overlay" style={{ padding: '24px 12px', textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)', background: 'var(--bg-inset)' }}>
+                <div data-testid="sar-image-loading-overlay" style={{ padding: '24px 12px', textAlign: 'center', fontSize: '13px', color: 'var(--text-muted)', background: 'var(--bg-inset)' }}>
                   Loading authenticated overlay…
                 </div>
               ) : (
@@ -284,13 +283,13 @@ export default function SatelliteTab({ investigation }) {
                   onError={() => markImageFailed('overlay')}
                 />
               )}
-              <div className="sat-image-card__label"><span className="step-num">3</span> Oil Slick Overlay</div>
+              <div className="sat-image-card__label"><span className="step-num">3</span> Detected slick</div>
             </div>
           </div>
         ) : (
           <div style={{ position: 'relative', width: '100%', maxHeight: '520px', overflow: 'hidden', borderRadius: '4px', background: '#000' }}>
             {isImageFailed('processed') ? (
-              <div data-testid="sar-image-fallback-overlay-compare" style={{ padding: '36px 16px', textAlign: 'center', fontSize: '13px', color: 'var(--text-muted)', background: 'var(--bg-inset)' }}>
+              <div data-testid="sar-image-fallback-overlay-compare" style={{ padding: '36px 16px', textAlign: 'center', fontSize: '14px', color: 'var(--text-muted)', background: 'var(--bg-inset)' }}>
                 {procMedia.authError ? (
                   <>
                     <span>SAR comparison raster requires authentication.</span>
@@ -301,7 +300,7 @@ export default function SatelliteTab({ investigation }) {
                 ) : 'SAR comparison raster unavailable (artifact missing or evicted).'}
               </div>
             ) : isImageLoading('processed') ? (
-              <div data-testid="sar-image-loading-overlay-compare" style={{ padding: '36px 16px', textAlign: 'center', fontSize: '13px', color: 'var(--text-muted)', background: 'var(--bg-inset)' }}>
+              <div data-testid="sar-image-loading-overlay-compare" style={{ padding: '36px 16px', textAlign: 'center', fontSize: '14px', color: 'var(--text-muted)', background: 'var(--bg-inset)' }}>
                 Loading authenticated comparison raster…
               </div>
             ) : (
@@ -342,12 +341,12 @@ export default function SatelliteTab({ investigation }) {
         {/* Slick Characterisation Panel */}
         <div className="panel">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-2)' }}>
-            <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: 15 }}>
-              Slick Characterisation & Multi-Component Diagnostics
+            <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: 16 }}>
+              Slick measurements
             </h2>
             {geo?.slick_quartile && (
               <span className={`bento-badge ${String(geo.slick_quartile).toUpperCase().startsWith('Q4') ? 'bento-badge--coral' : 'bento-badge--amber'}`}>
-                {geo.slick_quartile.toUpperCase()} QUARTILE
+                Size group {geo.slick_quartile}
               </span>
             )}
           </div>
@@ -363,20 +362,20 @@ export default function SatelliteTab({ investigation }) {
                   borderRadius: '4px',
                 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                    <strong style={{ color: 'var(--signal-coral)', fontSize: '12px' }}>
-                      Large-Slick Q4 Diagnostic
+                    <strong style={{ color: 'var(--signal-coral)', fontSize: '13px' }}>
+                      Large slick: area is probably underestimated
                     </strong>
                     {sat.detection_notes?.some(n => n.includes('Multiscale')) ? (
-                      <span className="bento-badge bento-badge--cyan" style={{ fontSize: '10px', padding: '2px 6px' }}>
+                      <span className="bento-badge bento-badge--cyan" style={{ fontSize: '12.5px', padding: '2px 6px' }}>
                         EXPERIMENTAL CANDIDATE: MULTISCALE (size_gated_closure)
                       </span>
                     ) : (
-                      <span className="bento-badge bento-badge--green" style={{ fontSize: '10px', padding: '2px 6px' }}>
+                      <span className="bento-badge bento-badge--green" style={{ fontSize: '12.5px', padding: '2px 6px' }}>
                         PRODUCTION DEFAULT: SINGLE-SCALE BASELINE
                       </span>
                     )}
                   </div>
-                  <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)', lineHeight: 1.5, display: 'block' }}>
+                  <span style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5, display: 'block' }}>
                     {sat.detection_notes?.some(n => n.includes('Multiscale'))
                       ? "Slick spans >11% of image frame (Q4 category). Experimental candidate size_gated_closure active: coarse-scale infill supplements receptive field for components >= 100 px. Not a production guarantee."
                       : "Slick spans >11% of image frame (Q4 category). Running production single-scale segmenter (ML_MULTISCALE_SEGMENTATION=false). Multiscale recovery remains an opt-in experimental candidate pending independent validation."}
@@ -387,14 +386,14 @@ export default function SatelliteTab({ investigation }) {
               <table className="geometry-table">
                 <tbody>
                   <tr><td>{confidencePresentation.tableLabel} <span className="caveat-inline">{confidenceInlineLabel}</span></td><td>{(sat.confidence * 100).toFixed(1)}%</td></tr>
-                  <tr><td>Slick Area {isMlReal && <span className="caveat-inline">(usually an underestimate)</span>}</td><td>{locationUnknown ? `${geo.area_px} pixels (location unknown)` : `${geo.area_km2} km² (${geo.area_px} pixels)`}</td></tr>
-                  <tr><td>Size Quartile</td><td>{geo.slick_quartile ? geo.slick_quartile.toUpperCase() : 'CALCULATED'}</td></tr>
+                  <tr><td>Slick area {isMlReal && <span className="caveat-inline">(usually an underestimate)</span>}</td><td>{locationUnknown ? `${geo.area_px} pixels (location unknown)` : `${geo.area_km2} km² (${geo.area_px} pixels)`}</td></tr>
+                  <tr><td>Size group</td><td>{geo.slick_quartile ? geo.slick_quartile.toUpperCase() : 'Not graded'}</td></tr>
                   {!locationUnknown && <tr><td>Perimeter</td><td>{geo.perimeter_km} km</td></tr>}
                   {!locationUnknown && <tr><td>Length / Width</td><td>{geo.length_km} km / {geo.width_km} km</td></tr>}
                   <tr><td>Aspect ratio</td><td>{geo.aspect_ratio} : 1</td></tr>
                   {!locationUnknown && <tr><td>Orientation</td><td>{geo.orientation_deg}°</td></tr>}
-                  <tr><td>Connected Components</td><td>{geo.component_count ?? 1} parts</td></tr>
-                  <tr><td>Fragmentation Index</td><td>{geo.fragmentation_index != null ? `${(geo.fragmentation_index * 100).toFixed(1)}%` : '0%'}</td></tr>
+                  <tr><td>Separate parts</td><td>{geo.component_count ?? 1} parts</td></tr>
+                  <tr><td>Fragmentation</td><td>{geo.fragmentation_index != null ? `${(geo.fragmentation_index * 100).toFixed(1)}%` : '0%'}</td></tr>
                   {!locationUnknown && <tr><td>Centroid (Area-Weighted)</td><td>{geo.centroid_lat}°, {geo.centroid_lon}°</td></tr>}
                 </tbody>
               </table>
@@ -409,9 +408,9 @@ export default function SatelliteTab({ investigation }) {
 
         {/* Acquisition Metadata & Estimated Spill Age */}
         <div className="panel">
-          <h2 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 15 }}>Estimated Spill Age</h2>
+          <h2 style={{ marginTop: 0, fontFamily: 'var(--font-display)', fontSize: 16 }}>Estimated spill age</h2>
           {!age || age.confidence === 'unavailable' ? (
-            <p style={{ color: 'var(--text-secondary)', fontSize: 13.5 }}>
+            <p style={{ color: 'var(--text-secondary)', fontSize: 14 }}>
               {age?.caveat || (locationUnknown ? LOCATION_UNKNOWN_TEXT : isTimeUnknown(investigation) ? TIME_UNKNOWN_TEXT : geo
                 ? 'Age estimate unavailable: metocean wind data could not be retrieved. Spreading-rate heuristics require verified 10m wind speed vectors.'
                 : 'Age estimate unavailable: no slick was detected in this scene.')}
@@ -419,31 +418,31 @@ export default function SatelliteTab({ investigation }) {
           ) : (
             <>
               <div style={{ fontFamily: 'var(--font-display)', fontSize: 28, fontWeight: 600 }}>
-                ~{age.hours}<small style={{ fontSize: 14, marginLeft: 4, color: 'var(--text-secondary)' }}>hours</small>
+                ~{age.hours}<small style={{ fontSize: 15, marginLeft: 4, color: 'var(--text-secondary)' }}>hours</small>
               </div>
-              <p style={{ fontSize: 12.5, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+              <p style={{ fontSize: 13, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
                 Range: {age.hours_low}–{age.hours_high} h &middot; Confidence: {age.confidence}
               </p>
               <p className="caveat-note">{age.caveat}</p>
             </>
           )}
 
-          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 15, marginTop: 'var(--sp-5)' }}>
-            Sensor & Geolocation Metadata
+          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 16, marginTop: 'var(--sp-5)' }}>
+            Image details
           </h2>
-          <table className="geometry-table" style={{ fontSize: '12px' }}>
+          <table className="geometry-table" style={{ fontSize: '13px' }}>
             <tbody>
-              <tr><td>Sensor Source</td><td>{formatSourceLabel(sat.source)}</td></tr>
-              <tr><td>Image Taken</td><td>{formatImageTime(sat)}</td></tr>
-              <tr><td>Geolocation Tag</td><td>{sat.geolocation_source} {sat.geolocation_is_assumed ? '(Assumed Anchor)' : '(Embedded GeoTIFF Tags)'}</td></tr>
-              <tr><td>Detector Active / Score Type</td><td>{sat.detector_used || sat.method || 'auto'} &middot; {isClassical || isFallback ? 'Heuristic score' : 'Model score'}</td></tr>
-              <tr><td>Detector Version</td><td>{sat.detector_version}</td></tr>
-              <tr><td>Attribution Safety Status</td><td style={{ color: gating.gated ? 'var(--signal-amber)' : 'var(--signal-green)' }}>{gating.status || 'UNCHECKED'}</td></tr>
+              <tr><td>Source</td><td>{formatSourceLabel(sat.source)}</td></tr>
+              <tr><td>Image taken</td><td>{formatImageTime(sat)}</td></tr>
+              <tr><td>Location from</td><td>{sat.geolocation_source} {sat.geolocation_is_assumed ? '(assumed)' : '(from the file)'}</td></tr>
+              <tr><td>Detector and score type</td><td>{sat.detector_used || sat.method || 'auto'} &middot; {isClassical || isFallback ? 'Heuristic score' : 'Model score'}</td></tr>
+              <tr><td>Detector version</td><td>{sat.detector_version}</td></tr>
+              <tr><td>Ship ranking</td><td style={{ color: gating.gated ? 'var(--signal-amber)' : 'var(--signal-green)' }}>{plainStatus(gating.status || 'NOT_CHECKED')}</td></tr>
             </tbody>
           </table>
 
-          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 15, marginTop: 'var(--sp-5)' }}>Detection Notes</h2>
-          <ul style={{ fontSize: 12.5, color: 'var(--text-secondary)', paddingLeft: 18, lineHeight: 1.6 }}>
+          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 16, marginTop: 'var(--sp-5)' }}>Detection notes</h2>
+          <ul style={{ fontSize: 13, color: 'var(--text-secondary)', paddingLeft: 18, lineHeight: 1.6 }}>
             {sat.detection_notes.map((n, i) => <li key={i}>{n}</li>)}
           </ul>
         </div>

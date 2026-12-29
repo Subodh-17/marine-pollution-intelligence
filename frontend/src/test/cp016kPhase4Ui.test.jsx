@@ -175,12 +175,12 @@ describe('CP-01.6K Phase 4 UI, Persistence, ML Strictness & Accessibility', () =
     })
 
     renderWithTheme(<App />)
-    fireEvent.click(screen.getAllByRole('button', { name: /RUN ANALYSIS/i })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: /^Run demo$/i })[0])
 
     await waitFor(() => expect(screen.getByTestId('persistence-refresh-btn')).toBeInTheDocument(), { timeout: 8000 })
     fireEvent.click(screen.getByTestId('persistence-refresh-btn'))
 
-    await waitFor(() => expect(screen.getByTestId('persistence-banner')).toHaveTextContent('Saved cleanly'))
+    await waitFor(() => expect(screen.getByTestId('persistence-banner')).toHaveTextContent('Saved'))
   })
 
   it('App surfaces HTTP 429 retry hints and job timed_out status cleanly', async () => {
@@ -192,12 +192,12 @@ describe('CP-01.6K Phase 4 UI, Persistence, ML Strictness & Accessibility', () =
       },
     })
     renderWithTheme(<App />)
-    fireEvent.click(screen.getAllByRole('button', { name: /RUN ANALYSIS/i })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: /^Run demo$/i })[0])
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Retry after 5s'))
 
     mocks.runSampleSatellite.mockResolvedValue({ id: 'job_to', job_type: 'satellite', status: 'queued' })
     mocks.getJobStatus.mockResolvedValue({ id: 'job_to', status: 'timed_out', error: 'Stage budget exceeded' })
-    fireEvent.click(screen.getByText('ANALYZE SATELLITE IMAGE'))
+    fireEvent.click(screen.getByText('Analyze satellite image'))
     fireEvent.click(screen.getByRole('button', { name: /Oil Scene \(Synthetic\)/i }))
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Stage budget exceeded'), { timeout: 8000 })
   })
@@ -205,7 +205,7 @@ describe('CP-01.6K Phase 4 UI, Persistence, ML Strictness & Accessibility', () =
   it('UploadSatelliteModal passes allowFallback: false in strict ML mode and labels synthetic scenes honestly', async () => {
     mocks.runSampleSatellite.mockResolvedValue(investigationFixture)
     renderWithTheme(<App />)
-    fireEvent.click(screen.getByText('ANALYZE SATELLITE IMAGE'))
+    fireEvent.click(screen.getByText('Analyze satellite image'))
 
     expect(screen.queryByText(/Oil Benchmark Scene/i)).not.toBeInTheDocument()
     fireEvent.click(screen.getByLabelText(/Real ML/i))
@@ -244,7 +244,7 @@ describe('CP-01.6K Phase 4 UI, Persistence, ML Strictness & Accessibility', () =
 
     // SatelliteTab overlay slider label
     render(<SatelliteTab investigation={investigationFixture} />)
-    fireEvent.click(screen.getByRole('button', { name: /Adjustable Opacity Overlay/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Overlay with adjustable opacity/i }))
     expect(screen.getByLabelText(/MASK OPACITY/i)).toBeInTheDocument()
     cleanup()
 
@@ -260,12 +260,12 @@ describe('CP-01.6K Phase 4 UI, Persistence, ML Strictness & Accessibility', () =
 
     // RoutePlannerTab labeled form inputs and Marker alt/title
     render(<RoutePlannerTab investigation={investigationFixture} />)
-    await waitFor(() => expect(screen.getByLabelText('Origin Port / Waypoint')).toBeInTheDocument())
-    expect(screen.getByLabelText('Destination Port / Waypoint')).toBeInTheDocument()
-    expect(screen.getByLabelText('Vessel Category')).toBeInTheDocument()
-    expect(screen.getByLabelText('Speed (Knots)')).toBeInTheDocument()
-    expect(screen.getByLabelText('Fuel on Board (MT)')).toBeInTheDocument()
-    expect(screen.getByLabelText('Environmental Safety Buffer')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByLabelText('Start')).toBeInTheDocument())
+    expect(screen.getByLabelText('Destination')).toBeInTheDocument()
+    expect(screen.getByLabelText('Ship type')).toBeInTheDocument()
+    expect(screen.getByLabelText('Speed (knots)')).toBeInTheDocument()
+    expect(screen.getByLabelText('Fuel on board (MT)')).toBeInTheDocument()
+    expect(screen.getByLabelText('Distance to keep from slicks')).toBeInTheDocument()
     expect(markerPropsLog.some(m => typeof m.alt === 'string' && m.alt.includes('Departure port'))).toBe(true)
   })
 

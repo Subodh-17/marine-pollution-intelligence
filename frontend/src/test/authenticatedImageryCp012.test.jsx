@@ -91,7 +91,7 @@ describe('CP-01.2 Phase C — Authenticated SAR Imagery Delivery', () => {
     }
 
     // Adjustable opacity overlay mode also renders authenticated blob URLs
-    fireEvent.click(screen.getByText('Adjustable Opacity Overlay'))
+    fireEvent.click(screen.getByText('Overlay with adjustable opacity'))
     expect(screen.getByAltText('Base SAR scene').getAttribute('src')).toMatch(/^blob:sar-/)
     expect(screen.getByAltText('Overlay mask').getAttribute('src')).toMatch(/^blob:sar-/)
 

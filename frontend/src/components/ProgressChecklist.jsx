@@ -14,7 +14,7 @@ export default function ProgressChecklist({ steps = [], revealedCount = 0 }) {
   return (
     <div className="progress-panel" role="status" aria-live="polite">
       <div className="progress-panel-head">
-        <h3>Running investigation pipeline…</h3>
+        <h3>Running the analysis…</h3>
         <span className="progress-elapsed" aria-label={`Elapsed time: ${elapsedSeconds.toFixed(1)} seconds`}>
           {elapsedSeconds.toFixed(1)}s
         </span>
@@ -23,7 +23,7 @@ export default function ProgressChecklist({ steps = [], revealedCount = 0 }) {
       {steps.length === 0 ? (
         <div className="progress-loading-state">
           <span className="progress-spinner" aria-hidden="true" />
-          <span>Executing SAR detection, metocean advection & vessel attribution…</span>
+          <span>Finding the slick, tracing its drift and comparing ships…</span>
         </div>
       ) : (
         steps.map((step, i) => {

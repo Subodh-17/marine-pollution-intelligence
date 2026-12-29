@@ -47,13 +47,13 @@ describe('the console always says where vessel data came from', () => {
   })
 
   it.each([
-    ['SYNTHETIC_DEMO', 'DEMO SCENARIO'],
-    ['USER_UPLOADED_REAL_IMAGE', 'INVESTIGATION'],
+    ['SYNTHETIC_DEMO', 'Simulated scene'],
+    ['USER_UPLOADED_REAL_IMAGE', 'Uploaded image'],
   ])('the dashboard map badge for a %s scene says %s, never a live incident', (source, label) => {
     const copy = inv('SYNTHETIC_DEMO')
     copy.satellite.source = source
     render(<DashboardTab investigation={copy} />)
-    expect(screen.getByText(`${label} #${copy.id}`)).toBeInTheDocument()
+    expect(screen.getByText(label)).toBeInTheDocument()
     expect(screen.queryByText(/live incident/i)).toBeNull()
   })
 
@@ -76,7 +76,7 @@ describe('the console always says where vessel data came from', () => {
       ais_summary: { ...inv('SYNTHETIC_DEMO').ais_summary, attribution_status: undefined },
     }
     render(<RankingTab investigation={missingGating} onSelectVessel={() => {}} />)
-    expect(screen.getByText('POLICY: UNREVIEWED')).toBeInTheDocument()
+    expect(screen.getByText('Unreviewed')).toBeInTheDocument()
     expect(screen.queryByText(/CONFIRMED/i)).toBeNull()
   })
 
@@ -87,11 +87,11 @@ describe('the console always says where vessel data came from', () => {
   })
 
   it.each([
-    [inv('SYNTHETIC_DEMO'), 'DEMO SIM', 'DEMO SIM'],
-    [realSceneWithoutAis(), 'UPLOADED', 'NO DATA'],
-    [inv('USER_UPLOADED_CSV'), 'DEMO SIM', 'UPLOADED'],
-    [inv('LIVE_AIS'), 'DEMO SIM', 'LIVE'],
-    [null, 'NO DATA', 'NO DATA'],
+    [inv('SYNTHETIC_DEMO'), 'Simulated', 'Simulated'],
+    [realSceneWithoutAis(), 'Uploaded', 'No data'],
+    [inv('USER_UPLOADED_CSV'), 'Simulated', 'Uploaded'],
+    [inv('LIVE_AIS'), 'Simulated', 'Live'],
+    [null, 'No data', 'No data'],
   ])('dashboard pipeline rows follow the open investigation (%#)', (investigation, sar, ais) => {
     render(<DashboardTab investigation={investigation} onSelectVessel={() => {}} />)
     expect(screen.getByTestId('sar-source-row')).toHaveTextContent(sar)

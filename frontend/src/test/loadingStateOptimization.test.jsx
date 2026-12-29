@@ -23,7 +23,7 @@ describe('Investigation Pipeline Latency & Loading State Optimization', () => {
       )
 
       // Active execution indicator should be visible
-      expect(screen.getByText(/Running investigation pipeline/i)).toBeInTheDocument()
+      expect(screen.getByText(/Running the analysis/i)).toBeInTheDocument()
 
       // Spinner should be present in the document
       const spinner = document.querySelector('.progress-spinner')
@@ -35,7 +35,7 @@ describe('Investigation Pipeline Latency & Loading State Optimization', () => {
       expect(elapsedEl.textContent).toMatch(/0\.0s/)
 
       // Placeholder status text
-      expect(screen.getByText(/Executing SAR detection, metocean advection & vessel attribution/i)).toBeInTheDocument()
+      expect(screen.getByText(/Finding the slick, tracing its drift and comparing ships/i)).toBeInTheDocument()
     })
 
     it('renders string steps as they arrive while preserving the live elapsed timer', () => {

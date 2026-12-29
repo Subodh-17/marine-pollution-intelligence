@@ -12,17 +12,17 @@ describe('Dashboard weather sources follow the open investigation', () => {
   const ENV = { source: 'REAL_OPEN_METEO', wind_provider: 'OPEN_METEO_NOAA_GFS_ECMWF' }
 
   it.each([
-    ['Open-Meteo', { ...ENV, current_provider: 'OPEN_METEO_COPERNICUS_CMEMS' }, 'ACTIVE', 'ACTIVE'],
-    ['MET Norway', { ...ENV, current_provider: 'COPERNICUS_CMEMS' }, 'ACTIVE', 'ACTIVE'],
-    ['wind only', { ...ENV, source: 'PARTIAL_REAL', current_provider: 'UNAVAILABLE', current_speed_ms: null }, 'UNAVAILABLE', 'ACTIVE'],
-    ['simulated', { source: 'SYNTHETIC_DEMO', wind_provider: 'SYNTHETIC_TRIGONOMETRIC_DEMO', current_provider: 'SYNTHETIC_TRIGONOMETRIC_DEMO' }, 'DEMO SIM', 'DEMO SIM'],
-    ['an older case', { source: 'REAL' }, 'NOT RECORDED', 'NOT RECORDED'],
-    ['no weather lookup', null, 'NOT CHECKED', 'NOT CHECKED'],
+    ['Open-Meteo', { ...ENV, current_provider: 'OPEN_METEO_COPERNICUS_CMEMS' }, 'Available', 'Available'],
+    ['MET Norway', { ...ENV, current_provider: 'COPERNICUS_CMEMS' }, 'Available', 'Available'],
+    ['wind only', { ...ENV, source: 'PARTIAL_REAL', current_provider: 'UNAVAILABLE', current_speed_ms: null }, 'Unavailable', 'Available'],
+    ['simulated', { source: 'SYNTHETIC_DEMO', wind_provider: 'SYNTHETIC_TRIGONOMETRIC_DEMO', current_provider: 'SYNTHETIC_TRIGONOMETRIC_DEMO' }, 'Simulated', 'Simulated'],
+    ['an older case', { source: 'REAL' }, 'Not recorded', 'Not recorded'],
+    ['no weather lookup', null, 'Not checked', 'Not checked'],
   ])('%s', (_, environment, current, wind) => {
     vi.spyOn(api, 'getCommandCenter').mockReturnValue(new Promise(() => {}))
     render(<DashboardTab investigation={{ ...fixture, environment }} />)
-    expect(screen.getByTestId('current-source-row').textContent).toMatch(new RegExp(`● ${current}$`))
-    expect(screen.getByTestId('wind-source-row').textContent).toMatch(new RegExp(`● ${wind}$`))
+    expect(screen.getByTestId('current-source-row').textContent).toMatch(new RegExp(`${current}$`))
+    expect(screen.getByTestId('wind-source-row').textContent).toMatch(new RegExp(`${wind}$`))
   })
 })
 
@@ -37,7 +37,7 @@ it('the case list shows when a case was analysed, in local time, and does not ca
   expect(within(row).getByText(new Date('2026-08-30T04:12:36.404Z').toLocaleString())).toBeInTheDocument()
   expect(screen.getByRole('columnheader', { name: 'Analysed' })).toBeInTheDocument()
   expect(screen.queryByText(/Acquisition Time/)).toBeNull()
-  expect(screen.getByText('MODEL SAYS OIL (NOT REVIEWED)')).toBeInTheDocument()
+  expect(screen.getByText('Model says oil, not reviewed')).toBeInTheDocument()
 })
 
 it.each([

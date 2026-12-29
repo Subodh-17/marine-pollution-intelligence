@@ -37,7 +37,7 @@ vi.mock('../api', () => ({
       vessel_count: investigationFixture.candidates.length,
       candidates: investigationFixture.candidates,
     })),
-    getReportMarkdown: vi.fn(() => Promise.resolve('# MARINE POLLUTION INTELLIGENCE INVESTIGATION REPORT\n\nTest report body.')),
+    getReportMarkdown: vi.fn(() => Promise.resolve('# Marine Pollution Intelligence INVESTIGATION REPORT\n\nTest report body.')),
     reportPdfUrl: (id) => `/api/report/${id}?fmt=pdf`,
     vesselsCsvUrl: (id) => `/api/export/${id}/vessels.csv`,
     getMlStatus: vi.fn(() => Promise.resolve({
@@ -111,8 +111,8 @@ describe('End-to-end UI smoke test (App)', () => {
     renderApp(<App />)
     // both the always-present header button and the empty-state's own CTA
     // button are expected here — that's intentional duplication, not a bug
-    expect(screen.getAllByText(/RUN ANALYSIS/i).length).toBe(2)
-    expect(screen.getByText(/No active investigation/i)).toBeInTheDocument()
+    expect(screen.getAllByText(/^Run demo$/i).length).toBe(2)
+    expect(screen.getByText(/Find oil slicks in radar images/i)).toBeInTheDocument()
   })
 
   it('restores the investigation from a stored id after a page reload, without re-running the pipeline', async () => {
@@ -140,7 +140,7 @@ describe('End-to-end UI smoke test (App)', () => {
     renderApp(<App />)
 
     await waitFor(() => {
-      expect(screen.getByText(/No active investigation/i)).toBeInTheDocument()
+      expect(screen.getByText(/Find oil slicks in radar images/i)).toBeInTheDocument()
     })
     // A gone/expired local pointer is not a user-facing error - no banner.
     expect(screen.queryByText(/failed to run/i)).not.toBeInTheDocument()
@@ -149,11 +149,11 @@ describe('End-to-end UI smoke test (App)', () => {
 
   it('running the demo investigation populates the dashboard with real data', async () => {
     renderApp(<App />)
-    const runButtons = screen.getAllByText(/RUN ANALYSIS/i)
+    const runButtons = screen.getAllByText(/^Run demo$/i)
     fireEvent.click(runButtons[0])
 
     // progress checklist should appear while "running"
-    expect(await screen.findByText(/Running investigation pipeline/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Running the analysis/i)).toBeInTheDocument()
 
     // wait for the staged progress animation to finish and the dashboard to mount
     await waitFor(() => {
@@ -177,17 +177,17 @@ describe('End-to-end UI smoke test (App)', () => {
 
   it('navigating tabs shows satellite, AIS, ranking, timeline and report content', async () => {
     renderApp(<App />)
-    fireEvent.click(screen.getAllByText(/RUN ANALYSIS/i)[0])
+    fireEvent.click(screen.getAllByText(/^Run demo$/i)[0])
     await waitFor(() => expect(screen.getByText(/Spill detected/i)).toBeInTheDocument(), { timeout: 8000 })
 
     // Satellite tab
     fireEvent.click(screen.getByText('Satellite'))
-    expect(await screen.findByText(/Satellite detection & segmentation/i)).toBeInTheDocument()
-    expect(screen.getByText(/Slick characterisation/i)).toBeInTheDocument()
+    expect(await screen.findByText(/^Satellite detection$/i)).toBeInTheDocument()
+    expect(screen.getByText(/Slick measurements/i)).toBeInTheDocument()
 
     // AIS tab
     fireEvent.click(screen.getByText('AIS'))
-    expect(await screen.findByText(/AIS traffic & candidate filtering/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Ship traffic \(AIS\)/i)).toBeInTheDocument()
     // the slider control and the map's radius-circle toggle both mention
     // "search radius" (disambiguated wording) — assert the filter slider specifically
     expect(screen.getByText((_, el) => el?.tagName === 'LABEL' && /search radius\s+\d/i.test(el.textContent))).toBeInTheDocument()
@@ -206,17 +206,17 @@ describe('End-to-end UI smoke test (App)', () => {
 
     // Report tab
     fireEvent.click(screen.getByText('Report'))
-    expect(await screen.findByText(/MARINE POLLUTION INTELLIGENCE INVESTIGATION REPORT/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Marine Pollution Intelligence INVESTIGATION REPORT/i)).toBeInTheDocument()
   }, 15000)
 
   it('the AIS filter controls call the backend re-analysis endpoint, not a hardcoded value', async () => {
     const api = (await import('../api')).default
     renderApp(<App />)
-    fireEvent.click(screen.getAllByText(/RUN ANALYSIS/i)[0])
+    fireEvent.click(screen.getAllByText(/^Run demo$/i)[0])
     await waitFor(() => expect(screen.getByText(/Spill detected/i)).toBeInTheDocument(), { timeout: 8000 })
 
     fireEvent.click(screen.getByText('AIS'))
-    await screen.findByText(/AIS traffic & candidate filtering/i)
+    await screen.findByText(/Ship traffic \(AIS\)/i)
 
     const applyBtn = screen.getByText(/Apply filters/i)
     fireEvent.click(applyBtn)
@@ -226,7 +226,7 @@ describe('End-to-end UI smoke test (App)', () => {
 
   it('clicking a ranked vessel opens the evidence-breakdown drawer with real scoring data', async () => {
     renderApp(<App />)
-    fireEvent.click(screen.getAllByText(/RUN ANALYSIS/i)[0])
+    fireEvent.click(screen.getAllByText(/^Run demo$/i)[0])
     await waitFor(() => expect(screen.getByText(/Spill detected/i)).toBeInTheDocument(), { timeout: 8000 })
 
     fireEvent.click(screen.getByText('Ranking'))
@@ -244,7 +244,7 @@ describe('End-to-end UI smoke test (App)', () => {
 
   it('evidence drawer exposes distance-from-detection, data completeness and confidence level', async () => {
     renderApp(<App />)
-    fireEvent.click(screen.getAllByText(/RUN ANALYSIS/i)[0])
+    fireEvent.click(screen.getAllByText(/^Run demo$/i)[0])
     await waitFor(() => expect(screen.getByText(/Spill detected/i)).toBeInTheDocument(), { timeout: 8000 })
 
     fireEvent.click(screen.getByText('Ranking'))
@@ -268,7 +268,7 @@ describe('End-to-end UI smoke test (App)', () => {
 
   it('never claims proven guilt anywhere in the rendered UI (Section 19 language check)', async () => {
     renderApp(<App />)
-    fireEvent.click(screen.getAllByText(/RUN ANALYSIS/i)[0])
+    fireEvent.click(screen.getAllByText(/^Run demo$/i)[0])
     await waitFor(() => expect(screen.getByText(/Spill detected/i)).toBeInTheDocument(), { timeout: 8000 })
 
     const bodyText = document.body.textContent.toLowerCase()
@@ -279,7 +279,7 @@ describe('End-to-end UI smoke test (App)', () => {
 
   it('derives the confidence label from detector_provenance, not a hardcoded string', async () => {
     renderApp(<App />)
-    fireEvent.click(screen.getAllByText(/RUN ANALYSIS/i)[0])
+    fireEvent.click(screen.getAllByText(/^Run demo$/i)[0])
     await waitFor(() => expect(screen.getByText(/Spill detected/i)).toBeInTheDocument(), { timeout: 8000 })
 
     // Fixture uses detector_provenance: "CLASSICAL_DARK_SPOT" - the KPI card's
@@ -288,22 +288,22 @@ describe('End-to-end UI smoke test (App)', () => {
     expect(screen.getAllByText(/Heuristic detection confidence/i).length).toBeGreaterThan(0)
 
     fireEvent.click(screen.getByText('Satellite'))
-    await screen.findByText(/Satellite detection & segmentation/i)
+    await screen.findByText(/^Satellite detection$/i)
     // The three-way provenance banner should show the classical badge for
     // this fixture, distinct from both the ML and ML-fallback wording.
     expect(screen.getByText(/SAR Detection$/i)).toBeInTheDocument()
   }, 10000)
 
-  it('the ML TRAINING nav item is reachable without running an investigation, unlike the other tabs', async () => {
+  it('the Model status nav item is reachable without running an investigation, unlike the other tabs', async () => {
     renderApp(<App />)
     // Before any investigation has run, every investigation-scoped tab is
-    // disabled - but ML Training reports the model's own status, which
+    // disabled - but Model status reports the model's own status, which
     // exists independently of any investigation.
     expect(screen.getByText('Satellite').closest('button')).toBeDisabled()
-    expect(screen.getByText('ML TRAINING').closest('button')).not.toBeDisabled()
+    expect(screen.getByText('Model status').closest('button')).not.toBeDisabled()
 
-    fireEvent.click(screen.getByText('ML TRAINING'))
-    expect(await screen.findByRole('heading', { name: 'ML Training' })).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Model status'))
+    expect(await screen.findByRole('heading', { name: 'Model status' })).toBeInTheDocument()
     expect(await screen.findByTestId('ml-status-badge')).toHaveTextContent('Synthetic-trained')
   })
 })

@@ -27,11 +27,10 @@
 }
 
 .sat-image-card__label {
+  font-weight: 500;
   padding: 6px 10px;
   font-family: var(--font-mono, monospace);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 12.5px;
   color: var(--text-secondary, #44606e);
   background: var(--bg-panel, #ffffff);
   border-top: 1px solid var(--border-hairline, #e2e8f0);
@@ -65,7 +64,7 @@
 
 .sat-gallery-title {
   font-family: var(--font-display, sans-serif);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--text-primary, #10222e);
   margin: 0;
@@ -78,7 +77,7 @@
   display: inline-flex;
   align-items: center;
   padding: 4px 10px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   font-family: var(--font-display, sans-serif);
   border-radius: 4px;
@@ -103,14 +102,14 @@
 .geometry-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14px;
 }
 .geometry-table tr { border-bottom: 1px solid var(--border-hairline); }
 .geometry-table tr:last-child { border-bottom: none; }
 .geometry-table td { padding: 9px 4px; }
 .geometry-table td:first-child { color: var(--text-secondary); }
 .caveat-inline {
-  font-size: 10.5px;
+  font-size: 12.5px;
   color: var(--text-muted);
   font-weight: 400;
 }
@@ -153,7 +152,7 @@
   margin-bottom: 12px;
   border-radius: var(--radius-md, 6px);
   border: 1px solid var(--border-hairline);
-  font-size: 12.5px;
+  font-size: 13px;
   background: #f0fdf4;
   border-color: #bbf7d0;
 }
@@ -193,9 +192,7 @@
 
 .provenance-banner__badge {
   font-family: var(--font-mono, monospace);
-  font-size: 10.5px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: 12.5px;
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 4px;
@@ -245,10 +242,7 @@
 }
 
 .provenance-banner__type-tag {
-  font-family: var(--font-mono, monospace);
-  font-size: 10px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: 12.5px;
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 4px;
@@ -276,7 +270,7 @@
   margin-bottom: var(--sp-4, 16px);
   border-radius: var(--radius-md, 6px);
   border: 1px solid var(--border-hairline, #d7e0e7);
-  font-size: 12.5px;
+  font-size: 13px;
   box-shadow: none;
 }
 .scene-classification-banner--oil {
@@ -322,9 +316,7 @@
 
 .scene-classification-banner__badge {
   font-family: var(--font-mono, monospace);
-  font-size: 11px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: 13px;
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 4px;
@@ -376,14 +368,14 @@
 
 .scene-classification-banner__confidence {
   font-family: var(--font-mono, monospace);
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--text-secondary, #44606e);
   white-space: nowrap;
 }
 
 .scene-classification-banner__note {
   color: var(--text-secondary, #44606e);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.5;
   flex: 1 1 280px;
 }
@@ -393,7 +385,7 @@
   flex-wrap: wrap;
   gap: 4px 14px;
   font-family: var(--font-mono, monospace);
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-muted, #6c8390);
   padding-top: 2px;
 }
@@ -418,7 +410,7 @@
 }
 
 .scene-classification-banner__reasoning {
-  font-size: 11.5px;
+  font-size: 13px;
   line-height: 1.45;
   color: var(--text-secondary, #44606e);
   border-top: 1px dashed var(--border-hairline, #d7e0e7);
@@ -433,21 +425,20 @@
 }
 
 .model-provenance-panel dt {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 500;
+  font-size: 13px;
   color: var(--text-muted);
   margin-top: 8px;
 }
 .model-provenance-panel dd {
   margin: 2px 0 0 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .model-provenance-panel ul {
   margin: 4px 0 0 0;
   padding-left: 18px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
   line-height: 1.5;
 }

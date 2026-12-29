@@ -164,7 +164,7 @@ describe('CP-01.4 Phase 5 — Stale Session 401 Protection & In-Flight Logout Gu
       </ThemeProvider>,
     )
 
-    fireEvent.click(screen.getAllByText(/RUN ANALYSIS/)[0])
+    fireEvent.click(screen.getAllByText(/^Run demo$/)[0])
     fireEvent.click(screen.getByTestId('logout-btn'))
     resolveDemo({ ...urlInvestigation, id: 'resurrected-id' })
 

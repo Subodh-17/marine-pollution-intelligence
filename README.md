@@ -9,7 +9,9 @@
 
 The server runs on a free plan and sleeps after 15 minutes without visitors. If the app says the server is not answering, click **Wake the server**, wait about a minute, and try again.
 
-![Result for a Sentinel-1 scene: the oil verdict with its measured reliability, and the outlined slick](docs/images/satellite.png)
+![Satellite page for the simulated demo scene: the radar image, the cleaned image and the outlined slick](docs/images/satellite.png)
+
+*The simulated demo scene.*
 
 ## The problem
 
@@ -33,7 +35,7 @@ A separate **route planner** finds a route around known slicks and land, and est
 | :--- | :--- |
 | ![Dashboard of the demo scenario with slick, drift track and simulated ships](docs/images/dashboard.png) | ![Route planner showing a voyage from Mumbai to Goa](docs/images/route-planner.png) |
 
-**Run Analysis** starts a demo whose scene and ships are simulated, and the app labels them so. Uploaded images are never combined with simulated ships.
+**Run demo** starts a demo whose scene and ships are simulated, and the app labels them so. Uploaded images are never combined with simulated ships.
 
 ## Architecture
 
@@ -85,7 +87,7 @@ npm ci
 npm run dev
 ```
 
-Open <http://localhost:5173>. Click **Run Analysis** for the demo, or **Analyze Satellite Image** and choose one of the bundled samples. No account, key or dataset is needed.
+Open <http://localhost:5173>. Click **Run demo**, or **Analyze satellite image** and choose one of the bundled samples. No account, key or dataset is needed.
 
 ## Settings
 

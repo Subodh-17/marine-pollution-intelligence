@@ -1,3 +1,4 @@
+import { plainStatus } from '../lib/formatters'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, waitFor, fireEvent, cleanup } from '@testing-library/react'
 import DashboardTab from '../components/tabs/DashboardTab'
@@ -55,17 +56,17 @@ describe('DashboardTab command-center failure handling (F1)', () => {
     render(<DashboardTab investigation={inv} />)
 
     const alert = await screen.findByTestId('command-center-error')
-    expect(alert.textContent).toContain('Global dashboard statistics are unavailable')
+    expect(alert.textContent).toContain('The totals could not be loaded')
     expect(alert.textContent).toContain('HTTP 503')
     expect(alert.textContent).toContain('Mandatory database persistence is currently unavailable.')
 
-    for (const label of ['TOTAL SCENES', 'MODEL SAYS OIL (NOT REVIEWED)', 'LOOKALIKES', 'REVIEW QUEUE']) {
+    for (const label of ['Scenes analyzed', 'Model says oil, not reviewed', 'Look-alikes', 'Need review']) {
       expect(cardValue(label)).toBe('—')
     }
-    expect(screen.queryByText('REAL-TIME')).toBeNull()
+    expect(screen.queryByText('Up to date')).toBeNull()
     expect(screen.getByTestId('persistence-row').textContent).toContain('HTTP 503')
-    expect(screen.getByText(/Incident log unavailable/)).toBeInTheDocument()
-    expect(screen.queryByText(/No historical investigations logged in persistent store/)).toBeNull()
+    expect(screen.getByText(/The list of investigations could not be loaded/)).toBeInTheDocument()
+    expect(screen.queryByText(/No saved investigations yet/)).toBeNull()
   })
 
   it('keeps investigation-specific information, labelled separately from global totals', async () => {
@@ -73,9 +74,9 @@ describe('DashboardTab command-center failure handling (F1)', () => {
     render(<DashboardTab investigation={inv} />)
     await screen.findByTestId('command-center-error')
     const cur = screen.getByTestId('current-investigation-status')
-    expect(cur.textContent).toContain('CURRENT INVESTIGATION ONLY')
+    expect(cur.textContent).toContain('This investigation')
     expect(cur.textContent).toContain('not included as a global total')
-    expect(cur.textContent).toContain('ATTRIBUTION_PERMITTED')
+    expect(cur.textContent).toContain('Ships ranked')
   })
 
   it('a network error with no HTTP status is also reported as unavailable', async () => {
@@ -83,8 +84,8 @@ describe('DashboardTab command-center failure handling (F1)', () => {
     render(<DashboardTab investigation={inv} />)
     const alert = await screen.findByTestId('command-center-error')
     expect(alert.textContent).not.toContain('HTTP')
-    expect(cardValue('TOTAL SCENES')).toBe('—')
-    expect(screen.getByTestId('persistence-row').textContent).toContain('UNREACHABLE')
+    expect(cardValue('Scenes analyzed')).toBe('—')
+    expect(screen.getByTestId('persistence-row').textContent).toContain('Unreachable')
   })
 
   it('Retry refetches and shows healthy data once the backend recovers', async () => {
@@ -94,31 +95,31 @@ describe('DashboardTab command-center failure handling (F1)', () => {
     render(<DashboardTab investigation={inv} />)
     await screen.findByTestId('command-center-error')
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    await waitFor(() => expect(cardValue('TOTAL SCENES')).toBe('7'))
+    await waitFor(() => expect(cardValue('Scenes analyzed')).toBe('7'))
     expect(spy).toHaveBeenCalledTimes(2)
     expect(screen.queryByTestId('command-center-error')).toBeNull()
-    expect(screen.getByText('REAL-TIME')).toBeInTheDocument()
+    expect(screen.getByText('Up to date')).toBeInTheDocument()
   })
 
-  it('while loading, shows no counts and no REAL-TIME claim', () => {
+  it('while loading, shows no counts and no Up to date claim', () => {
     vi.spyOn(api, 'getCommandCenter').mockReturnValue(new Promise(() => {}))
     render(<DashboardTab investigation={inv} />)
-    expect(cardValue('TOTAL SCENES')).toBe('—')
-    expect(screen.queryByText('REAL-TIME')).toBeNull()
-    expect(screen.getByTestId('persistence-row').textContent).toContain('CHECKING')
+    expect(cardValue('Scenes analyzed')).toBe('—')
+    expect(screen.queryByText('Up to date')).toBeNull()
+    expect(screen.getByTestId('persistence-row').textContent).toContain('Checking')
   })
 })
 
 describe('DashboardTab persistence health (F2)', () => {
-  it('OPERATIONAL: healthy behaviour preserved (counts, REAL-TIME, no degraded notice)', async () => {
+  it('OPERATIONAL: healthy behaviour preserved (counts, Up to date, no degraded notice)', async () => {
     vi.spyOn(api, 'getCommandCenter').mockResolvedValue(payload(OPERATIONAL))
     render(<DashboardTab investigation={inv} />)
-    await waitFor(() => expect(cardValue('TOTAL SCENES')).toBe('7'))
-    expect(cardValue('MODEL SAYS OIL (NOT REVIEWED)')).toBe('3')
-    expect(screen.getByText('REAL-TIME')).toBeInTheDocument()
+    await waitFor(() => expect(cardValue('Scenes analyzed')).toBe('7'))
+    expect(cardValue('Model says oil, not reviewed')).toBe('3')
+    expect(screen.getByText('Up to date')).toBeInTheDocument()
     expect(screen.queryByTestId('persistence-notice')).toBeNull()
     expect(screen.queryByTestId('command-center-error')).toBeNull()
-    expect(screen.getByTestId('persistence-row').textContent).toContain('OPERATIONAL')
+    expect(screen.getByTestId('persistence-row').textContent).toContain('Operational')
   })
 
   it.each([
@@ -129,12 +130,12 @@ describe('DashboardTab persistence health (F2)', () => {
     vi.spyOn(api, 'getCommandCenter').mockResolvedValue(payload(fallback(status, category, reason)))
     render(<DashboardTab investigation={inv} />)
     const notice = await screen.findByTestId('persistence-notice')
-    expect(notice.textContent).toContain(`Persistence: ${status}`)
+    expect(notice.textContent).toContain(`Storage: ${plainStatus(status)}`)
     expect(notice.textContent).toContain(reason)
-    expect(notice.textContent).toContain('NOT DURABLE')
-    expect(notice.textContent).toContain('MAY BE INCOMPLETE')
-    expect(screen.queryByText('REAL-TIME')).toBeNull()
-    expect(screen.getAllByText(status).length).toBeGreaterThan(0) // badge reuses the backend status verbatim
+    expect(notice.textContent).toContain('Lost on restart')
+    expect(notice.textContent).toContain('May be incomplete')
+    expect(screen.queryByText('Up to date')).toBeNull()
+    expect(screen.getAllByText(plainStatus(status)).length).toBeGreaterThan(0) // badge shows the backend status
     expect(screen.getByTestId('incident-log-source-note').textContent).toContain('in-memory fallback')
   })
 
@@ -142,11 +143,11 @@ describe('DashboardTab persistence health (F2)', () => {
     vi.spyOn(api, 'getCommandCenter').mockResolvedValue(payload(DISABLED))
     render(<DashboardTab investigation={inv} />)
     const notice = await screen.findByTestId('persistence-notice')
-    expect(notice.textContent).toContain('Persistence: DISABLED')
+    expect(notice.textContent).toContain('Storage: Disabled')
     expect(notice.textContent).toContain('this server process only')
-    expect(notice.textContent).toContain('NOT DURABLE')
-    expect(screen.queryByText('REAL-TIME')).toBeNull()
-    expect(screen.getByTestId('persistence-row').textContent).toContain('DISABLED')
-    expect(cardValue('TOTAL SCENES')).toBe('7')
+    expect(notice.textContent).toContain('Lost on restart')
+    expect(screen.queryByText('Up to date')).toBeNull()
+    expect(screen.getByTestId('persistence-row').textContent).toContain('Disabled')
+    expect(cardValue('Scenes analyzed')).toBe('7')
   })
 })

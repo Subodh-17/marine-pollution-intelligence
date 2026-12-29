@@ -39,9 +39,9 @@ describe('DashboardTab stale responses', () => {
     const { rerender } = render(<DashboardTab investigation={invA} />)
     rerender(<DashboardTab investigation={invB} />)
     await act(async () => { b.resolve(body(22)) })
-    await waitFor(() => expect(cardValue('TOTAL SCENES')).toBe('22'))
+    await waitFor(() => expect(cardValue('Scenes analyzed')).toBe('22'))
     await act(async () => { a.resolve(body(11)) })
-    expect(cardValue('TOTAL SCENES')).toBe('22')
+    expect(cardValue('Scenes analyzed')).toBe('22')
   })
 
   it('a late failure for the previous investigation does not show an error over current data', async () => {
@@ -52,7 +52,7 @@ describe('DashboardTab stale responses', () => {
     rerender(<DashboardTab investigation={invB} />)
     await act(async () => { b.resolve(body(5)) })
     await act(async () => { a.reject(Object.assign(new Error('503'), { response: { status: 503, data: { detail: 'down' } } })) })
-    expect(cardValue('TOTAL SCENES')).toBe('5')
+    expect(cardValue('Scenes analyzed')).toBe('5')
     expect(screen.queryByTestId('command-center-error')).toBeNull()
   })
 
@@ -60,21 +60,21 @@ describe('DashboardTab stale responses', () => {
     const b = deferred()
     vi.spyOn(api, 'getCommandCenter').mockResolvedValueOnce(body(9)).mockReturnValueOnce(b.promise)
     const { rerender } = render(<DashboardTab investigation={invA} />)
-    await waitFor(() => expect(cardValue('TOTAL SCENES')).toBe('9'))
+    await waitFor(() => expect(cardValue('Scenes analyzed')).toBe('9'))
     rerender(<DashboardTab investigation={invB} />)
-    expect(cardValue('TOTAL SCENES')).toBe('—')
-    expect(screen.queryByText('REAL-TIME')).toBeNull()
+    expect(cardValue('Scenes analyzed')).toBe('—')
+    expect(screen.queryByText('Up to date')).toBeNull()
   })
 })
 
 describe('DashboardTab unknown health and incomplete responses', () => {
-  it('without persistence metadata it shows UNKNOWN, never REAL-TIME', async () => {
+  it('without persistence metadata it shows UNKNOWN, never Up to date', async () => {
     vi.spyOn(api, 'getCommandCenter').mockResolvedValue(body(3, null))
     render(<DashboardTab investigation={invA} />)
-    await waitFor(() => expect(cardValue('TOTAL SCENES')).toBe('3'))
-    expect(screen.queryByText('REAL-TIME')).toBeNull()
-    expect(screen.getByTestId('persistence-unknown-notice').textContent).toContain('Persistence health not reported')
-    expect(screen.getByTestId('persistence-row').textContent).toContain('UNKNOWN')
+    await waitFor(() => expect(cardValue('Scenes analyzed')).toBe('3'))
+    expect(screen.queryByText('Up to date')).toBeNull()
+    expect(screen.getByTestId('persistence-unknown-notice').textContent).toContain('Storage status not reported')
+    expect(screen.getByTestId('persistence-row').textContent).toContain('Unknown')
   })
 
   it.each([
@@ -86,9 +86,9 @@ describe('DashboardTab unknown health and incomplete responses', () => {
     render(<DashboardTab investigation={invA} />)
     const alert = await screen.findByTestId('command-center-error')
     expect(alert.textContent).toContain('incomplete')
-    expect(cardValue('TOTAL SCENES')).toBe('—')
-    expect(screen.queryByText('REAL-TIME')).toBeNull()
-    expect(screen.getByTestId('persistence-row').textContent).toContain('INVALID RESPONSE')
+    expect(cardValue('Scenes analyzed')).toBe('—')
+    expect(screen.queryByText('Up to date')).toBeNull()
+    expect(screen.getByTestId('persistence-row').textContent).toContain('Invalid response')
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   })
 })

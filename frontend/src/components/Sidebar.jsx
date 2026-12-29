@@ -34,8 +34,8 @@ const ITEMS = [
   { id: 'ranking', label: 'Ranking' },
   { id: 'timeline', label: 'Timeline' },
   { id: 'report', label: 'Report' },
-  { id: 'routeplanner', label: 'Route Planner' },
-  { id: 'mltraining', label: 'ML TRAINING' },
+  { id: 'routeplanner', label: 'Route planner' },
+  { id: 'mltraining', label: 'Model status' },
 ]
 
 // Dashboard, ML Training, and Route Planner don't require a prior SAR investigation run:
@@ -55,13 +55,14 @@ export default function Sidebar({ active, onSelect, enabled }) {
             disabled={!ALWAYS_ENABLED_IDS.has(item.id) && !enabled}
             aria-current={isActive ? 'page' : undefined}
             aria-label={item.label}
-            title={item.label}
+            title={!ALWAYS_ENABLED_IDS.has(item.id) && !enabled ? `${item.label}: open an investigation first` : item.label}
           >
             {ICONS[item.id]}
             <span>{item.label}</span>
           </button>
         )
       })}
+      {!enabled && <p className="sidebar__hint">Grey sections open once you run or load an investigation.</p>}
     </nav>
   )
 }

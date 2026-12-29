@@ -69,12 +69,6 @@
      signal color of their own, e.g. the SAR scene legend entry) --- */
   --layer-neutral: #8892a0;
 
-  /* --- Glassmorphism & Bento shadows --- */
-  --glass-bg: rgba(12, 28, 43, 0.78);
-  --glass-border: rgba(63, 216, 196, 0.16);
-  --glass-border-strong: rgba(63, 216, 196, 0.32);
-  --shadow-bento: 0 4px 20px -2px rgba(2, 8, 16, 0.5);
-
   --bg-subtle: rgba(255, 255, 255, 0.04);
   --border-subtle: #16324a;
 }
@@ -112,12 +106,6 @@
 
   --layer-neutral: #5c6b78;
 
-  /* --- Glassmorphism & Bento shadows --- */
-  --glass-bg: rgba(255, 255, 255, 0.85);
-  --glass-border: rgba(10, 125, 112, 0.18);
-  --glass-border-strong: rgba(10, 125, 112, 0.35);
-  --shadow-bento: 0 4px 20px -2px rgba(16, 34, 46, 0.08);
-
   --bg-subtle: rgba(0, 0, 0, 0.03);
   --border-subtle: #d7e0e7;
 }
@@ -128,9 +116,9 @@
   --font-body: 'Inter', 'Segoe UI', sans-serif;
   --font-mono: 'IBM Plex Mono', 'SFMono-Regular', monospace;
 
-  --font-size-xs: 11px;
-  --font-size-sm: 12.5px;
-  --font-size-base: 14px;
+  --font-size-xs: 13px;
+  --font-size-sm: 13px;
+  --font-size-base: 15px;
   --font-size-md: 16px;
   --font-size-lg: 20px;
   --font-size-xl: 26px;
@@ -144,11 +132,11 @@
   --sp-6: 32px;
   --sp-7: 48px;
 
-  --radius-sm: 3px;
-  --radius-md: 6px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
 
-  --sidebar-w: 68px;
-  --header-h: 60px;
+  --sidebar-w: 208px;
+  --header-h: 64px;
 }
 
 * { box-sizing: border-box; }
@@ -170,16 +158,6 @@ body {
 ::selection {
   background: var(--signal-cyan-dim);
   color: white;
-}
-
-/* subtle chart-grid texture on the deep background, evokes a nautical
-   chart's graticule without being literal */
-.chart-grid-bg {
-  background-image:
-    linear-gradient(var(--border-hairline) 1px, transparent 1px),
-    linear-gradient(90deg, var(--border-hairline) 1px, transparent 1px);
-  background-size: 32px 32px;
-  background-position: -1px -1px;
 }
 
 code, .mono { font-family: var(--font-mono); }

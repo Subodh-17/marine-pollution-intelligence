@@ -8,7 +8,6 @@
   border-radius: 8px;
   padding: 18px 20px;
   margin-top: 14px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
 }
 
 .fuel-meter-container--sufficient {
@@ -45,17 +44,16 @@
 .fuel-meter-header h3,
 .fuel-meter-header h4 {
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--text-primary);
   letter-spacing: 0.02em;
 }
 
 .fuel-meter-subtitle {
-  font-size: 11px;
+  font-weight: 500;
+  font-size: 13px;
   color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .fuel-unit-toggle {
@@ -70,7 +68,7 @@
   background: transparent;
   border: none;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   padding: 4px 10px;
   border-radius: 4px;
@@ -125,10 +123,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 
 .fuel-status-banner__badge svg {
@@ -138,7 +134,7 @@
 
 .fuel-status-banner__text {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 
@@ -154,15 +150,15 @@
 .fuel-gauge-header {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
-  margin-bottom: 8px;
+  margin-bottom: 26px;
 }
 
 .fuel-gauge-track {
   position: relative;
   height: 14px;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--border-hairline);
   border-radius: 7px;
   overflow: visible;
   margin-bottom: 12px;
@@ -202,7 +198,7 @@
   position: absolute;
   top: -18px;
   left: -24px;
-  font-size: 9px;
+  font-size: 12.5px;
   color: var(--signal-amber);
   font-weight: 600;
   white-space: nowrap;
@@ -212,7 +208,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -229,7 +225,7 @@
 }
 
 .legend-color--consumed {
-  background: rgba(255, 255, 255, 0.25);
+  background: var(--border-hairline);
 }
 
 .legend-color--reserve {
@@ -251,7 +247,7 @@
 /* Grid of Readouts */
 .fuel-readouts-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 12px;
 }
@@ -272,10 +268,8 @@
 }
 
 .readout-label {
-  font-size: 10px;
+  font-size: 12.5px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--text-muted);
   margin-bottom: 4px;
 }
@@ -288,13 +282,13 @@
 }
 
 .readout-val small {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--text-secondary);
 }
 
 .readout-note {
-  font-size: 10px;
+  font-size: 12.5px;
   color: var(--text-muted);
 }
 
@@ -314,11 +308,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--signal-cyan);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
 }
 
 .delta-title svg {
@@ -337,7 +329,7 @@
   border: 1px solid var(--border-hairline);
   border-radius: 4px;
   padding: 3px 8px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-primary);
 }
 
@@ -350,7 +342,7 @@
   padding: 16px;
   text-align: center;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 13px;
   background: var(--bg-panel);
   border: 1px dashed var(--border-hairline);
   border-radius: 8px;

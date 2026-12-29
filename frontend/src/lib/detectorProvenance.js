@@ -18,7 +18,7 @@ const MODEL_SCORE_CAVEAT = 'A model score is the classifier\u2019s own output, n
 
 const PROVENANCE_INFO = {
   [DETECTOR_PROVENANCE.CLASSICAL]: {
-    shortLabel: 'SAR Detection',
+    shortLabel: 'Classical radar analysis',
     badge: 'SAR Detection',
     confidenceSub: 'Heuristic detection confidence',
     confidenceInline: '(heuristic)',
@@ -27,7 +27,7 @@ const PROVENANCE_INFO = {
       'solidity, size), not the chance that it is right.',
   },
   [DETECTOR_PROVENANCE.ML]: {
-    shortLabel: 'AI Model (Development Dataset)',
+    shortLabel: 'Prototype model',
     badge: 'AI Model — Development Dataset',
     confidenceSub: 'Model score',
     confidenceInline: '(model score)',
@@ -35,15 +35,15 @@ const PROVENANCE_INFO = {
       `${MODEL_SCORE_CAVEAT} This prototype is not validated on real Sentinel-1 data (see Model Card).`,
   },
   [DETECTOR_PROVENANCE.ML_REAL]: {
-    shortLabel: 'AI Model (Zenodo Trained)',
+    shortLabel: 'Trained model',
     badge: 'AI Model — Zenodo Trained',
     confidenceSub: 'Model score',
     confidenceInline: '(model score)',
     confidenceCaveat:
-      `${MODEL_SCORE_CAVEAT} See the ML Training page for how accurate the whole app was on test scenes.`,
+      `${MODEL_SCORE_CAVEAT} See the Model status page for how accurate the whole app was on test scenes.`,
   },
   [DETECTOR_PROVENANCE.ML_FALLBACK]: {
-    shortLabel: 'SAR Analysis (Alternate Processing)',
+    shortLabel: 'Classical analysis (model fallback)',
     badge: 'SAR Analysis — Alternate Processing',
     confidenceSub: 'Heuristic confidence (ML fallback)',
     confidenceInline: '(heuristic — ML fallback)',
