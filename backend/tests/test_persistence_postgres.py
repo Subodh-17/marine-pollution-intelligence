@@ -189,6 +189,45 @@ def test_investigation_survives_in_memory_store_being_cleared_with_postgres():
     assert len(rehydrated.candidates) == len(inv.candidates)
 
 
+def test_images_survive_a_restart_when_they_are_stored_in_postgres(monkeypatch, tmp_path):
+    """Production's setup: PostgreSQL and no ARTIFACTS_DIR. A second process with an empty disk of its own reads every image
+    back byte for byte, and /ready may then call the storage durable."""
+    import hashlib
+    import json
+    import subprocess
+    import sys
+
+    from app.config import get_settings
+    from app.investigation import orchestrator
+    from app.persistence import artifacts
+
+    monkeypatch.delenv("ARTIFACTS_DIR", raising=False)
+    get_settings.cache_clear()
+    inv = orchestrator.run_investigation(mode="demo")
+    kinds = sorted(artifacts.IMAGERY_KINDS)
+    before = {k: hashlib.sha256(artifacts.resolve_investigation_imagery_bytes(inv, k)).hexdigest() for k in kinds}
+    assert len(set(before.values())) == len(kinds)
+
+    restarted = (
+        "import hashlib, json, sys\n"
+        "from app.investigation import orchestrator\n"
+        "from app.persistence import artifacts\n"
+        "inv = orchestrator.get_investigation(sys.argv[1])\n"
+        "print(json.dumps({k: hashlib.sha256(artifacts.resolve_investigation_imagery_bytes(inv, k)).hexdigest() for k in artifacts.IMAGERY_KINDS}))"
+    )
+    backend = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    out = subprocess.run([sys.executable, "-c", restarted, inv.id], cwd=tmp_path, env={**os.environ, "PYTHONPATH": backend},
+                         capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0, out.stderr[-2000:]
+    assert json.loads(out.stdout.strip().splitlines()[-1]) == before
+
+    health = artifacts.get_artifact_health_summary()
+    assert (health["status"], health["durable"]) == ("STORED_IN_DATABASE", True)
+    monkeypatch.setenv("DATABASE_ENABLED", "false")
+    get_settings.cache_clear()
+    assert artifacts.get_artifact_health_summary()["durable"] is False
+
+
 def test_init_db_fails_loudly_on_unreachable_postgres_host(monkeypatch):
     """A misconfigured DATABASE_URL (wrong host/port/credentials) must
     raise a clear PersistenceError at startup, not hang or crash with a

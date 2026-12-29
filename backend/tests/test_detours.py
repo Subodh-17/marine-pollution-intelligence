@@ -2,6 +2,7 @@
 import math
 import time
 
+import numpy as np
 import pytest
 
 from app.routing.avoidance_engine import plan_maritime_route
@@ -173,3 +174,84 @@ def test_missing_or_impossible_coordinates_are_refused(lat, lon):
 
     with pytest.raises(ValidationError):
         GeoPoint(lat=lat, lon=lon)
+
+
+# --- Outlines and legs the planner's own region never produces: date line, empty and broken outlines, larger distances ---
+
+def _nearest_nm(corner, a, b, steps=20_000):
+    """Independent check: great-circle distances from the corner to many points of the leg."""
+    t = np.linspace(0, 1, steps)
+    lat, lon = a[0] + t * (b[0] - a[0]), a[1] + t * (((b[1] - a[1]) + 180) % 360 - 180)
+    p1, p2, dl = np.radians(corner[0]), np.radians(lat), np.radians(lon - corner[1])
+    h = np.sin((p2 - p1) / 2) ** 2 + np.cos(p1) * np.cos(p2) * np.sin(dl / 2) ** 2
+    return float((2 * 6371.0 / 1.852 * np.arcsin(np.sqrt(h))).min())
+
+
+DATE_LINE_ISLAND = [(0.0, 179.9), (0.1, 179.9), (0.1, -179.9), (0.0, -179.9)]
+
+
+def test_an_island_on_the_date_line_puts_no_land_anywhere_else():
+    coast = _coast(DATE_LINE_ISLAND)
+    assert coast.room_nm(np.array([0.05, 0.0]), 50.0).min() == 50.0  # it used to be 3 NM, on the other side of the globe
+    assert coast.leg_is_clear((-1.0, 0.0), (1.0, 0.0), at_least=20.0)
+    assert coast.room_nm(np.array([0.2, 180.0])).max() == pytest.approx(6.0, abs=0.1)  # but its own shore is found
+    assert not coast.leg_is_clear((-1.0, 179.8), (1.0, 179.8), at_least=20.0)
+    assert not coast.leg_is_clear((-1.0, -179.8), (1.0, -179.8), at_least=20.0)
+
+
+@pytest.mark.parametrize("a, b, land", [
+    ((0.5, 179.0), (0.5, -179.0), None),  # 120 NM of open Pacific; it used to cross Sumatra
+    ((0.5, -179.0), (0.5, 179.0), None),
+    ((0.5, 180.0), (0.5, -179.0), None),
+    ((-5.0, -180.0), (5.0, 180.0), None),
+    ((0.5, -100.0), (0.5, 101.0), "Sumatra"),  # the short way really does end on Sumatra
+    ((0.5, 98.0), (0.5, 104.0), "Sumatra"),
+])
+def test_a_leg_over_the_date_line_is_the_short_one(a, b, land):
+    assert land_crossed(a, b) == land
+
+
+def test_outlines_without_points_are_no_land():
+    a, b = (-1.0, 0.1), (1.0, 0.1)
+    for coast in (_coast(), _coast([]), _coast([], [])):
+        assert coast.leg_is_clear(a, b, at_least=20.0) and len(coast.room_nm(np.array(a))) == 0
+    mixed = _coast([], ISLAND, [])
+    assert (mixed.corners == np.array(ISLAND)).all()
+    assert not mixed.leg_is_clear((0.0, 0.3), (1.0, 0.3), at_least=20.0)
+
+
+@pytest.mark.parametrize("point", [(float("nan"), 0.0), (0.0, float("inf")), (91.0, 0.0), (0.0, 180.5), (1.0,)])
+def test_a_broken_outline_is_refused_by_name_and_not_left_out(point):
+    with pytest.raises(ValueError, match="Land outline 1 has an impossible point"):
+        _coast(ISLAND, [(0.0, 0.0), point, (1.0, 1.0)])
+
+
+@pytest.mark.parametrize("ring", [[(0.0, 0.0)], [(0.0, 0.0), (0.0, 0.1)], [(0.0, 0.0)] * 4, [(0.0, 0.0), (0.0, 0.1), (0.0, 0.2)]])
+@pytest.mark.filterwarnings("error")
+def test_outlines_without_an_area_still_keep_ships_away(ring):
+    coast = _coast(ring)
+    assert not coast.leg_is_clear((-1.0, -0.1), (1.0, -0.1), at_least=20.0)
+    assert coast.leg_is_clear((-1.0, -0.5), (1.0, -0.5), at_least=20.0)
+
+
+@pytest.mark.parametrize("lat", [0.0, 20.0, 30.0])
+@pytest.mark.parametrize("at_least", [5.0, 20.0, 50.0, 100.0])
+def test_more_than_20_nm_can_be_asked_for(lat, at_least):
+    """The distance asked for was cut to 20 NM: a leg 25 NM off the coast passed as 50 NM clear."""
+    corner = (lat, 60.0)
+    coast = _coast([corner, (lat, 59.9), (lat + 0.01, 59.9)])
+    degree = 60.04 * np.cos(np.radians(lat))  # NM in one degree of longitude there
+    for share, clear in ((0.97, False), (1.03, True)):
+        a, b = (lat - 2.5, 60.0 + share * at_least / degree), (lat + 2.5, 60.0 + share * at_least / degree)
+        assert (_nearest_nm(corner, a, b) >= at_least) is clear
+        assert coast.leg_is_clear(a, b, at_least=at_least) is clear
+
+
+@pytest.mark.filterwarnings("error")
+def test_a_leg_that_is_not_a_number_is_never_clear():
+    coast, a, b = _coast(ISLAND), (10.0, 10.0), (11.0, 10.0)
+    assert coast.leg_is_clear(a, b, at_least=20.0)
+    for bad in (float("nan"), float("inf")):
+        assert not coast.leg_is_clear((bad, 10.0), b, at_least=20.0)
+        assert not coast.leg_is_clear(a, (11.0, bad), at_least=20.0)
+        assert not coast.leg_is_clear(a, b, at_least=bad)

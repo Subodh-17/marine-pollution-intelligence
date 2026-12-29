@@ -2617,13 +2617,14 @@ def get_artifact_health_summary(*, force_refresh: bool = False) -> dict:
     """Bounded, single-flight, generation-guarded health summary for `/ready` & `/api/command-center` (IR-06)."""
     settings = get_settings()
     if settings.artifacts_ephemeral_with_remote_db and not settings.allow_ephemeral_artifacts_with_database_url:
+        # The images are part of the investigation's own row, so they last exactly as long as the database does
+        # (test_persistence_postgres.py reads them back in a new process). Nothing is on the container's disk.
         return {
-            "status": "EPHEMERAL_INLINE_FALLBACK",
-            "durable": False,
+            "status": "STORED_IN_DATABASE",
+            "durable": settings.database_enabled,
             "decoupling_active": False,
             "retention_blocked": False,
-            "integrity_mode": "inline_fallback",
-            "warning": "DATABASE_URL is configured without durable ARTIFACTS_DIR; keeping SAR images inline in DB JSON.",
+            "integrity_mode": "inline_png",
         }
     try:
         root = _resolve_root()
