@@ -6,10 +6,8 @@
 }
 
 .error-boundary__eyebrow {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-weight: 500;
+  font-size: 13px;
   color: var(--signal-coral);
   display: block;
   margin-bottom: var(--sp-2);
@@ -25,7 +23,7 @@
 
 .error-boundary p {
   color: var(--text-secondary);
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.6;
   margin: 0 0 var(--sp-4);
 }

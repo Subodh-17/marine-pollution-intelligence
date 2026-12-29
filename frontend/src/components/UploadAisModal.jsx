@@ -27,7 +27,7 @@ export default function UploadAisModal({ onClose, onSubmit }) {
           zIndex: 902, width: 440, maxWidth: '92vw',
         }}>
         <h3 id="upload-ais-title" style={{ marginTop: 0, fontFamily: 'var(--font-display)' }}>Use your own AIS data</h3>
-        <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+        <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
           Upload a MarineCadastre-format AIS CSV (or any CSV with MMSI / timestamp / lat / lon
           columns — common header aliases are auto-detected). The file is run against the built-in
           demo slick, which is not a real spill, so no ship is ranked as a suspect.
@@ -38,7 +38,7 @@ export default function UploadAisModal({ onClose, onSubmit }) {
           accept=".csv"
           disabled={busy}
           onChange={e => setFileName(e.target.files[0]?.name || null)}
-          style={{ margin: '12px 0', fontSize: 12.5, color: 'var(--text-secondary)' }}
+          style={{ margin: '12px 0', fontSize: 13, color: 'var(--text-secondary)' }}
         />
         <div style={{ display: 'flex', gap: 10, marginTop: 16, justifyContent: 'flex-end' }}>
           <button className="btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>

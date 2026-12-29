@@ -49,8 +49,8 @@ describe('FuelIndicationMeter Component', () => {
 
   it('renders fuel status and readouts in Metric Tonnes by default', () => {
     render(<FuelIndicationMeter fuel={mockFuel} />)
-    expect(screen.getByText(/SUFFICIENT FUEL ON BOARD/i)).toBeInTheDocument()
-    expect(screen.getByText(/Estimated Range/i)).toBeInTheDocument()
+    expect(screen.getByText(/Enough fuel on board/i)).toBeInTheDocument()
+    expect(screen.getByText(/Range left/i)).toBeInTheDocument()
     expect(screen.getByText(/14,610.5/i)).toBeInTheDocument()
     expect(screen.getByText(/\$26,019.50/i)).toBeInTheDocument()
   })
@@ -65,13 +65,13 @@ describe('FuelIndicationMeter Component', () => {
   it('displays low reserve advisory when fuel_status is LOW_RESERVE', () => {
     const lowFuel = { ...mockFuel, fuel_status: 'LOW_RESERVE', remaining_fuel_mt: 300.0 }
     render(<FuelIndicationMeter fuel={lowFuel} />)
-    expect(screen.getByText(/LOW RESERVE ADVISORY/i)).toBeInTheDocument()
+    expect(screen.getByText(/Low reserve/i)).toBeInTheDocument()
   })
 
   it('displays critical warning when fuel_status is INSUFFICIENT', () => {
     const emptyFuel = { ...mockFuel, fuel_status: 'INSUFFICIENT', remaining_fuel_mt: 0.0 }
     render(<FuelIndicationMeter fuel={emptyFuel} />)
-    expect(screen.getByText(/CRITICAL: INSUFFICIENT FUEL/i)).toBeInTheDocument()
+    expect(screen.getByText(/Not enough fuel/i)).toBeInTheDocument()
   })
 })
 
@@ -207,21 +207,21 @@ describe('RoutePlannerTab Component', () => {
     render(<RoutePlannerTab />)
 
     // Heading
-    expect(screen.getByText(/Spill-Aware Route Optimization & Fuel Intelligence/i)).toBeInTheDocument()
+    expect(screen.getByText(/^Route planner$/i)).toBeInTheDocument()
 
     // Form inputs
-    expect(screen.getByText(/Voyage & Vessel Parameters/i)).toBeInTheDocument()
-    expect(screen.getByText(/Environmental Safety Buffer/i)).toBeInTheDocument()
+    expect(screen.getByText(/Voyage and ship/i)).toBeInTheDocument()
+    expect(screen.getByText(/Distance to keep from slicks/i)).toBeInTheDocument()
 
     // Await planRoute response rendering
     await waitFor(() => {
       expect(api.planRoute).toHaveBeenCalled()
-      expect(screen.getByRole('button', { name: /CALCULATE VOYAGE & FUEL CONSUMPTION/i })).toBeInTheDocument()
-      expect(screen.getByText(/Voyage Trade-Off & Safety Comparison/i)).toBeInTheDocument()
-      expect(screen.getByText(/COLLISION HAZARD/i)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Calculate route and fuel/i })).toBeInTheDocument()
+      expect(screen.getByText(/Direct route and detour compared/i)).toBeInTheDocument()
+      expect(screen.getByText('Crosses a slick')).toBeInTheDocument()
       expect(screen.getByText('2.5 NM buffer kept')).toBeInTheDocument()
       expect(screen.getByText('For planning only, not for navigation')).toBeInTheDocument()
-      expect(screen.getByText(/Spill-Avoiding Detour Recommended/i)).toBeInTheDocument()
+      expect(screen.getByText(/Take the detour/i)).toBeInTheDocument()
     })
   })
 
@@ -256,13 +256,13 @@ describe('RoutePlannerTab Component', () => {
     render(<RoutePlannerTab />)
 
     await waitFor(() => {
-      expect(screen.getByText(/Direct Baseline Recommended/i)).toBeInTheDocument()
-      expect(screen.getByText(/The direct sea path is already safe/i)).toBeInTheDocument()
+      expect(screen.getByText(/Take the direct route/i)).toBeInTheDocument()
+      expect(screen.getByText(/It already clears every detected slick/i)).toBeInTheDocument()
     })
     expect(hazardRow()).toEqual(['Clear (12.4 NM)', 'Not needed', '2.5 NM buffer kept'])
   })
 
-  const hazardRow = () => [...screen.getByText('Spill Hazard Clearance').closest('tr').cells].slice(1).map((cell) => cell.textContent.trim())
+  const hazardRow = () => [...screen.getByText('Distance from slicks').closest('tr').cells].slice(1).map((cell) => cell.textContent.trim())
 
   const plan = (baseline, detour, type = 'baseline') => ({
     ...mockPlanResponse,
@@ -274,24 +274,24 @@ describe('RoutePlannerTab Component', () => {
 
   it('says the detour was not checked when avoidance is off, whatever the form shows afterwards', async () => {
     render(<RoutePlannerTab />)
-    await screen.findByText('Spill Hazard Clearance')
+    await screen.findByText('Distance from slicks')
     api.planRoute.mockResolvedValue(plan({ intersects_spill: false, closest_spill_distance_nm: 1.2 }, null))
-    fireEvent.click(screen.getByLabelText('Hazard Spill Avoidance'))
-    fireEvent.click(screen.getByRole('button', { name: /CALCULATE VOYAGE/i }))
+    fireEvent.click(screen.getByLabelText('Avoid detected slicks'))
+    fireEvent.click(screen.getByRole('button', { name: /Calculate route/i }))
     await waitFor(() => expect(hazardRow()).toEqual(['Inside buffer (1.2 NM)', 'Not checked', 'Avoidance off']))
-    fireEvent.click(screen.getByLabelText('Hazard Spill Avoidance'))
+    fireEvent.click(screen.getByLabelText('Avoid detected slicks'))
     expect(hazardRow()).toEqual(['Inside buffer (1.2 NM)', 'Not checked', 'Avoidance off'])
     expect(screen.queryByText(/\bSAFE\b/)).toBeNull()
   })
 
   it.each([
-    ['a detour that still crosses a slick', { intersects_spill: true, closest_spill_distance_nm: 0 }, 'COLLISION HAZARD', '2.5 NM buffer not kept'],
+    ['a detour that still crosses a slick', { intersects_spill: true, closest_spill_distance_nm: 0 }, 'Crosses a slick', '2.5 NM buffer not kept'],
     ['a detour inside the buffer', { closest_spill_distance_nm: 2.1 }, 'Inside buffer (2.1 NM)', '2.5 NM buffer not kept'],
   ])('does not call %s safe', async (_, detour, status, buffer) => {
     api.planRoute.mockResolvedValue(plan({}, detour, 'spill_avoiding'))
     render(<RoutePlannerTab />)
-    await screen.findByText('Spill Hazard Clearance')
-    expect(hazardRow()).toEqual(['COLLISION HAZARD', status, buffer])
+    await screen.findByText('Distance from slicks')
+    expect(hazardRow()).toEqual(['Crosses a slick', status, buffer])
     expect(screen.getByText(/does not keep the 2.5 NM buffer/)).toBeInTheDocument()
   })
 
@@ -305,13 +305,13 @@ describe('RoutePlannerTab Component', () => {
   it('says no detour is possible when the slick lies around the start or destination', async () => {
     api.planRoute.mockResolvedValue({ ...plan({}, { intersects_spill: true, closest_spill_distance_nm: 0 }), slick_around_endpoint: true })
     render(<RoutePlannerTab />)
-    expect(await screen.findByText('No Detour Possible:')).toBeInTheDocument()
+    expect(await screen.findByText('No detour possible.')).toBeInTheDocument()
   })
 
   it('says there was nothing to check when no slick is known, and shows no rule badges', async () => {
     api.planRoute.mockResolvedValue(plan({ intersects_spill: false, closest_spill_distance_nm: null }, null))
     render(<RoutePlannerTab />)
-    await screen.findByText('Spill Hazard Clearance')
+    await screen.findByText('Distance from slicks')
     expect(hazardRow()).toEqual(['No slicks to check', 'No slicks to check', '—'])
     expect(screen.queryByText(/^IMO RESOLUTION|^SOLAS CH/)).toBeNull()
     expect(screen.queryByText(/advisory compliance/)).toBeNull()

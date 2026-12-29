@@ -1,14 +1,12 @@
 .rank-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14px;
 }
 .rank-table thead th {
+  font-weight: 500;
   text-align: left;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 12.5px;
   color: var(--text-muted);
   padding: 0 10px 10px;
   border-bottom: 1px solid var(--border-hairline);
@@ -35,11 +33,11 @@
   justify-content: center;
   font-family: var(--font-display);
   font-weight: 600;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--bg-void);
 }
 
-.mmsi-cell { font-family: var(--font-mono); color: var(--text-secondary); font-size: 12px; }
+.mmsi-cell { font-family: var(--font-mono); color: var(--text-secondary); font-size: 13px; }
 
 .score-cell { display: flex; align-items: center; gap: 8px; }
 .score-track {
@@ -52,11 +50,10 @@
 .score-num { font-family: var(--font-mono); font-weight: 600; min-width: 28px; }
 
 .behaviour-tag {
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-weight: 500;
+  font-size: 12.5px;
   padding: 2px 7px;
   border-radius: 10px;
-  text-transform: uppercase;
 }
 .behaviour-tag.high { background: color-mix(in srgb, var(--signal-coral) 15%, transparent); color: var(--signal-coral); }
 .behaviour-tag.notable { background: color-mix(in srgb, var(--signal-amber) 15%, transparent); color: var(--signal-amber); }
@@ -86,10 +83,8 @@
 }
 
 .ranking-field label {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-weight: 500;
+  font-size: 12.5px;
   color: var(--text-muted);
 }
 
@@ -100,7 +95,7 @@
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sm);
   padding: 6px 10px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .ranking-compare-grid {
@@ -115,7 +110,7 @@
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sm);
   padding: 10px 12px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .ranking-pagination {
@@ -124,6 +119,6 @@
   justify-content: space-between;
   gap: 12px;
   margin-top: var(--sp-3);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }

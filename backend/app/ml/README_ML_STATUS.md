@@ -287,9 +287,9 @@ checkpoint-loading/inference code — including the per-image normalization in
 `app/satellite/real_image.py` — are ready to accept a correctly-trained checkpoint with zero
 code changes — this is a data problem, not a code problem.
 
-## The "ML TRAINING" page (frontend) and its four API endpoints
+## The "Model status" page (frontend) and its four API endpoints
 
-The frontend's **ML TRAINING** nav item (`frontend/src/components/tabs/MlTrainingTab.jsx`) is a
+The frontend's **Model status** nav item (`frontend/src/components/tabs/MlTrainingTab.jsx`) is a
 dedicated status page for the model itself — separate from any investigation — backed by four
 endpoints. The three model/training ones reuse `MLDetectorEngine` as their single source of
 truth; the dataset one reuses `app/ml/dataset.py`'s discovery/validation logic instead, and

@@ -83,7 +83,7 @@ describe('CP-01 SAR Imagery Decoupling & Fallback', () => {
     expect(screen.getByTestId('sar-image-fallback-original').textContent).toContain('unavailable')
 
     // Overlay view also falls back cleanly if processed image fails
-    fireEvent.click(screen.getByText('Adjustable Opacity Overlay'))
+    fireEvent.click(screen.getByText('Overlay with adjustable opacity'))
     const baseImg = screen.getByAltText('Base SAR scene')
     fireEvent.error(baseImg)
     expect(screen.getByTestId('sar-image-fallback-overlay-compare')).toBeInTheDocument()

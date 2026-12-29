@@ -24,14 +24,14 @@ const EXPECTED_TABS = [
   'Ranking',
   'Timeline',
   'Report',
-  'Route Planner',
-  'ML TRAINING',
+  'Route planner',
+  'Model status',
 ]
 
 async function signInFresh(page) {
   await page.goto('/')
   // Trigger protected route so AuthLoginModal opens when AUTH_ENABLED=true
-  await page.getByRole('button', { name: /RUN ANALYSIS/i }).first().click()
+  await page.getByRole('button', { name: /^Run demo$/i }).first().click()
   const modal = page.getByRole('dialog')
   await expect(modal).toBeVisible({ timeout: 10_000 })
   await page.getByLabel('Username').fill('e2e_operator')
@@ -73,11 +73,11 @@ test.describe('Marine Pollution Intelligence E2E Suite', () => {
           expect(box.x).toBeGreaterThanOrEqual(0)
           expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 1)
         }
-        // ML TRAINING and Route Planner must be directly clickable on mobile without scrolling nav
-        await nav.getByRole('button', { name: 'Route Planner', exact: true }).click()
-        await expect(page.getByRole('heading', { level: 1, name: /Route Optimization/i })).toBeVisible()
-        await nav.getByRole('button', { name: 'ML TRAINING', exact: true }).click()
-        await expect(page.getByRole('heading', { level: 1, name: 'ML Training' })).toBeVisible()
+        // Model status and Route Planner must be directly clickable on mobile without scrolling nav
+        await nav.getByRole('button', { name: 'Route planner', exact: true }).click()
+        await expect(page.getByRole('heading', { level: 1, name: /Route planner/i })).toBeVisible()
+        await nav.getByRole('button', { name: 'Model status', exact: true }).click()
+        await expect(page.getByRole('heading', { level: 1, name: 'Model status' })).toBeVisible()
       }
     }
 
@@ -91,14 +91,14 @@ test.describe('Marine Pollution Intelligence E2E Suite', () => {
     await page.setViewportSize({ width: 1366, height: 768 })
     await signInFresh(page)
 
-    await page.getByRole('button', { name: /RUN ANALYSIS/i }).first().click()
-    await expect(page.getByTestId('persistence-banner')).toContainText(/Saved cleanly/i, { timeout: 30_000 })
+    await page.getByRole('button', { name: /^Run demo$/i }).first().click()
+    await expect(page.getByTestId('persistence-banner')).toContainText(/^Saved\s*Investigation #\w+/, { timeout: 30_000 })
 
     // Verify all 8 tabs + strict single H1 and non-skipping headings
     for (const label of EXPECTED_TABS) {
       await page.locator('nav.sidebar').getByRole('button', { name: label, exact: true }).click()
       await page.waitForTimeout(150)
-      if (!['Route Planner', 'ML TRAINING'].includes(label)) {
+      if (!['Route planner', 'Model status'].includes(label)) {
         await expect(page.getByRole('note').filter({ hasText: 'Simulated vessels' }), `${label} simulated-data notice`).toBeVisible()
       }
       const hStats = await page.evaluate(() => {
@@ -132,7 +132,7 @@ test.describe('Marine Pollution Intelligence E2E Suite', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await signInFresh(page)
     const answer = page.waitForResponse(r => /\/api\/(spill\/detect|demo)/.test(r.url()) && r.ok())
-    await page.getByRole('button', { name: /RUN ANALYSIS/i }).first().click()
+    await page.getByRole('button', { name: /^Run demo$/i }).first().click()
     const inv = await (await answer).json()
     const { drift } = inv.investigation ?? inv
     const oldest = drift.probable_origin
@@ -162,16 +162,16 @@ test.describe('Marine Pollution Intelligence E2E Suite', () => {
   test('plans a detour around the slick, and says so when none is possible', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await signInFresh(page)
-    await page.getByRole('button', { name: /RUN ANALYSIS/i }).first().click()
-    await expect(page.getByRole('heading', { name: 'Slick Characterization & Geometry' })).toBeVisible({ timeout: 40_000 })
-    await page.locator('nav.sidebar').getByRole('button', { name: 'Route Planner', exact: true }).click()
+    await page.getByRole('button', { name: /^Run demo$/i }).first().click()
+    await expect(page.getByRole('heading', { name: 'Slick measurements' })).toBeVisible({ timeout: 40_000 })
+    await page.locator('nav.sidebar').getByRole('button', { name: 'Route planner', exact: true }).click()
 
     const banner = page.locator('.route-recommendation-banner')
     const plan = async (origin, destination) => {
-      await page.getByLabel('Origin Port / Waypoint').selectOption({ label: origin })
-      await page.getByLabel('Destination Port / Waypoint').selectOption({ label: destination })
+      await page.getByLabel('Start', { exact: true }).selectOption({ label: origin })
+      await page.getByLabel('Destination', { exact: true }).selectOption({ label: destination })
       const answer = page.waitForResponse(r => /route/.test(r.url()) && r.request().method() === 'POST' && r.ok())
-      await page.getByRole('button', { name: /CALCULATE VOYAGE/ }).click()
+      await page.getByRole('button', { name: /Calculate route/ }).click()
       await answer
     }
     await plan('Mumbai Port / Anchorage (India)', 'Jebel Ali / Dubai Port (UAE)')
@@ -196,7 +196,7 @@ test.describe('Marine Pollution Intelligence E2E Suite', () => {
 
     await page.setViewportSize({ width: 1366, height: 768 })
     await signInFresh(page)
-    await page.getByRole('button', { name: /RUN ANALYSIS/i }).first().click()
+    await page.getByRole('button', { name: /^Run demo$/i }).first().click()
 
     await expect(page.locator('.leaflet-container')).toBeVisible({ timeout: 30_000 })
     await expect.poll(() => requestedUrls.some(u => u.includes('tile.openstreetmap.org')), { timeout: 10_000 }).toBe(true)
@@ -280,7 +280,7 @@ test.describe('Marine Pollution Intelligence E2E Suite', () => {
     }, opId)
     await page.reload()
 
-    await expect(page.getByTestId('persistence-banner')).toContainText(/Saved cleanly/i, { timeout: 30_000 })
+    await expect(page.getByTestId('persistence-banner')).toContainText(/^Saved\s*Investigation #\w+/, { timeout: 30_000 })
     const storedAfterReload = await page.evaluate(() => ({
       invId: window.sessionStorage.getItem('mpi_active_investigation_id'),
       opId: window.sessionStorage.getItem('mpi_active_operation_id'),
@@ -440,7 +440,7 @@ test.describe('Marine Pollution Intelligence E2E Suite', () => {
         window.sessionStorage.removeItem('mpi_active_investigation_id')
       }, lateOpId)
       await page.reload()
-      await expect(page.getByTestId('persistence-banner')).toContainText(`Investigation #${committedInv.id} is committed`, {
+      await expect(page.getByTestId('persistence-banner')).toContainText(`Investigation #${committedInv.id.slice(0, 8)} is stored in the database`, {
         timeout: 15_000,
       })
       await expect(page.getByText(/Session-only result/i)).toHaveCount(0)

@@ -53,12 +53,12 @@ function createPinIcon(color, label) {
     html: `<div style="
       background: ${color};
       color: #050d14;
-      font-weight: 800;
-      font-size: 10px;
+      font-weight: 600;
+      font-size: 13px;
       padding: 3px 7px;
       border-radius: 12px;
       border: 2px solid #ffffff;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.35);
       white-space: nowrap;
       display: inline-block;
       transform: translate(-50%, -100%);
@@ -70,7 +70,7 @@ function createPinIcon(color, label) {
 
 function clearance(route, bufferNm) {
   const distance = route.closest_spill_distance_nm
-  if (route.intersects_spill) return { ok: false, text: 'COLLISION HAZARD' }
+  if (route.intersects_spill) return { ok: false, text: 'Crosses a slick' }
   if (distance == null) return { ok: null, text: 'No slicks to check' }
   return distance < bufferNm
     ? { ok: false, text: `Inside buffer (${distance} NM)` }
@@ -213,7 +213,7 @@ export default function RoutePlannerTab({ investigation }) {
       .catch(err => {
         console.error('Route calculation error:', err)
         setRoutePlan(null) // never leave the previous route on screen under an error
-        setError(err.response?.data?.detail || 'Failed to calculate optimal route.')
+        setError(err.response?.status === 401 ? 'Sign in to calculate a route.' : err.response?.data?.detail || 'The route could not be calculated. Try again.')
         setLoading(false)
       })
   }, [originCoord, originName, destCoord, destName, vesselType, customSpeed, currentFuel, spillBufferNm, avoidSpills, investigation?.id])
@@ -270,20 +270,15 @@ export default function RoutePlannerTab({ investigation }) {
 
   return (
     <div className="route-planner-tab">
-      {/* Top Banner Header */}
-      <div className="route-planner-banner">
-        <div className="banner-title-group">
-          <span className="banner-eyebrow">MARITIME NAVIGATION & EMISSION CONTROL</span>
-          <h1 className="page-title">Spill-Aware Route Optimization & Fuel Intelligence</h1>
-          <p>
-            Dynamic shortest-path maritime navigation avoiding detected Sentinel-1 SAR oil slick zones
-            with hydrodynamic Specific Fuel Oil Consumption (SFOC) physics. For planning only, not for navigation.
-          </p>
+      <div className="section-head">
+        <div>
+          <h1 className="page-title">Route planner</h1>
+          <p>Compares the direct sea route with one that keeps clear of detected slicks.</p>
         </div>
       </div>
 
       {isLocationUnknown(investigation) && (
-        <p role="status" style={{ color: 'var(--signal-amber)', fontSize: 13 }}>
+        <p role="status" style={{ color: 'var(--signal-amber)', fontSize: 14 }}>
           The slick in the current investigation is not on this map and routes do not avoid it: its location is unknown.
         </p>
       )}
@@ -295,16 +290,16 @@ export default function RoutePlannerTab({ investigation }) {
           <div className="map-panel-header">
             <div className="map-legend-items">
               <span className="legend-chip legend-chip--baseline">
-                <span className="chip-line chip-line--baseline" /> Baseline Sea Path
+                <span className="chip-line" style={{ background: routePlan?.baseline_route?.intersects_spill ? '#ff6b5c' : '#7b8a97' }} /> Direct route
               </span>
               <span className="legend-chip legend-chip--avoidance">
-                <span className="chip-line chip-line--avoidance" /> Spill-Avoiding Detour
+                <span className="chip-line chip-line--avoidance" /> Detour
               </span>
               <span className="legend-chip legend-chip--spill">
-                <span className="chip-box chip-box--spill" /> Detected Slick
+                <span className="chip-box chip-box--spill" /> Detected slick
               </span>
               <span className="legend-chip legend-chip--buffer">
-                <span className="chip-box chip-box--buffer" /> {planRequest?.spill_buffer_nm ?? spillBufferNm} NM Buffer
+                <span className="chip-box chip-box--buffer" /> {planRequest?.spill_buffer_nm ?? spillBufferNm} NM buffer
               </span>
             </div>
 
@@ -315,7 +310,7 @@ export default function RoutePlannerTab({ investigation }) {
                 onClick={() => setPickMode(pickMode === 'origin' ? null : 'origin')}
                 title="Click on map to set Origin coordinates"
               >
-                {pickMode === 'origin' ? 'Click Map for Origin...' : 'Set Origin on Map'}
+                {pickMode === 'origin' ? 'Click the map…' : 'Pick start on map'}
               </button>
               <button
                 type="button"
@@ -323,7 +318,7 @@ export default function RoutePlannerTab({ investigation }) {
                 onClick={() => setPickMode(pickMode === 'dest' ? null : 'dest')}
                 title="Click on map to set Destination coordinates"
               >
-                {pickMode === 'dest' ? 'Click Map for Destination...' : 'Set Dest on Map'}
+                {pickMode === 'dest' ? 'Click the map…' : 'Pick destination on map'}
               </button>
             </div>
           </div>
@@ -347,7 +342,7 @@ export default function RoutePlannerTab({ investigation }) {
                 position={originCoord}
                 alt={`Departure port: ${originName}`}
                 title={`Departure point: ${originName}`}
-                icon={createPinIcon('#3fd8c4', `ORIGIN: ${originName}`)}
+                icon={createPinIcon('#3fd8c4', `Start: ${originName}`)}
               >
                 <Popup>
                   <strong>Departure Point:</strong> {originName}<br />
@@ -360,7 +355,7 @@ export default function RoutePlannerTab({ investigation }) {
                 position={destCoord}
                 alt={`Destination port: ${destName}`}
                 title={`Destination point: ${destName}`}
-                icon={createPinIcon('#2ecc71', `DEST: ${destName}`)}
+                icon={createPinIcon('#2ecc71', `Destination: ${destName}`)}
               >
                 <Popup>
                   <strong>Destination Point:</strong> {destName}<br />
@@ -418,10 +413,10 @@ export default function RoutePlannerTab({ investigation }) {
                   }}
                 >
                   <Popup>
-                    <strong>Baseline Sea Path</strong><br />
+                    <strong>Direct route</strong><br />
                     Distance: {routePlan.baseline_route.distance_nm} NM<br />
                     Duration: {routePlan.baseline_route.duration_hours} hrs<br />
-                    Hazard Collision: {routePlan.baseline_route.intersects_spill ? 'YES (Crosses Slick)' : 'None'}
+                    Crosses a slick: {routePlan.baseline_route.intersects_spill ? 'yes' : 'no'}
                   </Popup>
                 </Polyline>
               )}
@@ -437,7 +432,7 @@ export default function RoutePlannerTab({ investigation }) {
                   }}
                 >
                   <Popup>
-                    <strong>Spill-Avoiding Detour</strong><br />
+                    <strong>Detour</strong><br />
                     Distance: {routePlan.spill_avoiding_route.distance_nm} NM<br />
                     Duration: {routePlan.spill_avoiding_route.duration_hours} hrs<br />
                     Closest point to a slick: {routePlan.spill_avoiding_route.closest_spill_distance_nm} NM
@@ -452,11 +447,11 @@ export default function RoutePlannerTab({ investigation }) {
         <div className="controls-panel">
           {/* Passage Planning Parameters Form */}
           <div className="planning-form-card">
-            <h2 className="section-title">Voyage & Vessel Parameters</h2>
+            <h2 className="section-title">Voyage and ship</h2>
 
             <div className="form-row form-row--ports">
               <div className="form-group">
-                <label htmlFor="route-origin-port">Origin Port / Waypoint</label>
+                <label htmlFor="route-origin-port">Start</label>
                 <select
                   id="route-origin-port"
                   value={originPortId}
@@ -465,7 +460,7 @@ export default function RoutePlannerTab({ investigation }) {
                   {ports.map(p => (
                     <option key={p.id} value={p.id}>{p.name} ({p.country})</option>
                   ))}
-                  <option value="custom">Custom Coordinates...</option>
+                  <option value="custom">Custom position</option>
                 </select>
                 <div className="coord-readout mono">
                   {originCoord[0]}°N, {originCoord[1]}°E
@@ -473,7 +468,7 @@ export default function RoutePlannerTab({ investigation }) {
               </div>
 
               <div className="form-group">
-                <label htmlFor="route-dest-port">Destination Port / Waypoint</label>
+                <label htmlFor="route-dest-port">Destination</label>
                 <select
                   id="route-dest-port"
                   value={destPortId}
@@ -482,7 +477,7 @@ export default function RoutePlannerTab({ investigation }) {
                   {ports.map(p => (
                     <option key={p.id} value={p.id}>{p.name} ({p.country})</option>
                   ))}
-                  <option value="custom">Custom Coordinates...</option>
+                  <option value="custom">Custom position</option>
                 </select>
                 <div className="coord-readout mono">
                   {destCoord[0]}°N, {destCoord[1]}°E
@@ -492,7 +487,7 @@ export default function RoutePlannerTab({ investigation }) {
 
             <div className="form-row form-row--vessel">
               <div className="form-group">
-                <label htmlFor="route-vessel-category">Vessel Category</label>
+                <label htmlFor="route-vessel-category">Ship type</label>
                 <select
                   id="route-vessel-category"
                   value={vesselType}
@@ -507,7 +502,7 @@ export default function RoutePlannerTab({ investigation }) {
               </div>
 
               <div className="form-group">
-                <label htmlFor="route-speed-knots">Speed (Knots)</label>
+                <label htmlFor="route-speed-knots">Speed (knots)</label>
                 <input
                   id="route-speed-knots"
                   type="number"
@@ -521,7 +516,7 @@ export default function RoutePlannerTab({ investigation }) {
               </div>
 
               <div className="form-group">
-                <label htmlFor="route-fuel-mt">Fuel on Board (MT)</label>
+                <label htmlFor="route-fuel-mt">Fuel on board (MT)</label>
                 <input
                   id="route-fuel-mt"
                   type="number"
@@ -537,7 +532,7 @@ export default function RoutePlannerTab({ investigation }) {
             <div className="form-row form-row--sliders">
               <div className="form-group">
                 <div className="slider-label-row">
-                  <label htmlFor="route-spill-buffer">Environmental Safety Buffer</label>
+                  <label htmlFor="route-spill-buffer">Distance to keep from slicks</label>
                   <span className="mono bold">{spillBufferNm} NM</span>
                 </div>
                 <input
@@ -559,9 +554,8 @@ export default function RoutePlannerTab({ investigation }) {
                     checked={avoidSpills}
                     onChange={(e) => setAvoidSpills(e.target.checked)}
                   />
-                  <span>Hazard Spill Avoidance</span>
+                  <span>Avoid detected slicks</span>
                 </label>
-                <span className="toggle-help">Reroute around detected oil slick polygons</span>
               </div>
             </div>
 
@@ -571,7 +565,7 @@ export default function RoutePlannerTab({ investigation }) {
               onClick={handleCalculateRoute}
               disabled={loading}
             >
-              {loading ? 'Optimizing Navigational Path…' : '▶ CALCULATE VOYAGE & FUEL CONSUMPTION'}
+              {loading ? 'Calculating…' : 'Calculate route and fuel'}
             </button>
 
             {error && <div className="route-error-banner">{error}</div>}
@@ -580,19 +574,19 @@ export default function RoutePlannerTab({ investigation }) {
           {/* Side-by-Side Comparison Card */}
           {routePlan && (
             <div className="route-comparison-card">
-              <h2 className="section-title">Voyage Trade-Off & Safety Comparison</h2>
+              <h2 className="section-title">Direct route and detour compared</h2>
 
               {routePlan.recommended_route_type === 'baseline_safe' && (
                 <div className="route-recommendation-banner route-recommendation-banner--safe">
                   <div>
-                    <strong>Direct Baseline Recommended:</strong> The direct sea path is already safe and clears all active spill hazard zones by {routePlan.comparison?.safety_buffer_maintained_nm ?? routePlan.baseline_route.closest_spill_distance_nm ?? 0} NM. No detour required.
+                    <strong>Take the direct route.</strong> It already clears every detected slick by {routePlan.comparison?.safety_buffer_maintained_nm ?? routePlan.baseline_route.closest_spill_distance_nm ?? 0} NM. No detour required.
                   </div>
                 </div>
               )}
               {routePlan.recommended_route_type === 'spill_avoiding' && (
                 <div className="route-recommendation-banner route-recommendation-banner--detour">
                   <div>
-                    <strong>Spill-Avoiding Detour Recommended:</strong> The direct path crosses a slick or its safety buffer. {plannedClearance.ok
+                    <strong>Take the detour.</strong> The direct path crosses a slick or its safety buffer. {plannedClearance.ok
                       ? `The detour stays ${detour.closest_spill_distance_nm} NM from the nearest slick.`
                       : `The detour does not keep the ${planRequest.spill_buffer_nm} NM buffer.`}
                   </div>
@@ -601,7 +595,7 @@ export default function RoutePlannerTab({ investigation }) {
               {routePlan.recommended_route_type === 'baseline' && routePlan.spill_avoiding_route && (
                 <div className="route-recommendation-banner route-recommendation-banner--detour">
                   <div>
-                    <strong>No Detour Possible:</strong> The route does not keep the {planRequest.spill_buffer_nm} NM buffer. {routePlan.slick_around_endpoint
+                    <strong>No detour possible.</strong> The route does not keep the {planRequest.spill_buffer_nm} NM buffer. {routePlan.slick_around_endpoint
                       ? 'No detour can avoid a slick around the start or destination.'
                       : 'The planner found no better route than the direct one.'}
                   </div>
@@ -610,24 +604,24 @@ export default function RoutePlannerTab({ investigation }) {
               {routePlan.recommended_route_type === 'baseline' && !routePlan.spill_avoiding_route && (
                 <div className="route-recommendation-banner route-recommendation-banner--neutral">
                   <div>
-                    <strong>Standard Direct Navigation:</strong> Baseline sea path calculated without active spill avoidance constraints.
+                    <strong>Direct route.</strong> Slick avoidance is switched off.
                   </div>
                 </div>
               )}
 
-              <div className="comparison-table-wrapper">
+              <div className="comparison-table-wrapper" tabIndex={0} role="group" aria-label="Direct route and detour compared">
                 <table className="comparison-table">
                   <thead>
                     <tr>
                       <th>Metric</th>
-                      <th>Baseline (Direct)</th>
-                      <th>Spill-Avoiding Detour</th>
-                      <th>Variance / Impact</th>
+                      <th>Direct</th>
+                      <th>Detour</th>
+                      <th>Difference</th>
                     </tr>
                   </thead>
                   <tbody>
                     <tr>
-                      <td>Total Distance</td>
+                      <td>Distance</td>
                       <td className="mono">{routePlan.baseline_route.distance_nm} NM</td>
                       <td className="mono bold">{routePlan.spill_avoiding_route ? `${routePlan.spill_avoiding_route.distance_nm} NM` : 'Identical'}</td>
                       <td className="mono variance">
@@ -635,7 +629,7 @@ export default function RoutePlannerTab({ investigation }) {
                       </td>
                     </tr>
                     <tr>
-                      <td>Voyage Duration</td>
+                      <td>Duration</td>
                       <td className="mono">{routePlan.baseline_route.duration_hours} hrs</td>
                       <td className="mono bold">{routePlan.spill_avoiding_route ? `${routePlan.spill_avoiding_route.duration_hours} hrs` : `${routePlan.baseline_route.duration_hours} hrs`}</td>
                       <td className="mono variance">
@@ -643,7 +637,7 @@ export default function RoutePlannerTab({ investigation }) {
                       </td>
                     </tr>
                     <tr>
-                      <td>Fuel Consumed</td>
+                      <td>Fuel used</td>
                       <td className="mono">{routePlan.baseline_route.fuel.total_fuel_consumed_mt} MT</td>
                       <td className="mono bold">{routePlan.spill_avoiding_route ? `${routePlan.spill_avoiding_route.fuel.total_fuel_consumed_mt} MT` : `${routePlan.baseline_route.fuel.total_fuel_consumed_mt} MT`}</td>
                       <td className="mono variance">
@@ -651,7 +645,7 @@ export default function RoutePlannerTab({ investigation }) {
                       </td>
                     </tr>
                     <tr>
-                      <td>Bunker Fuel Cost</td>
+                      <td>Fuel cost</td>
                       <td className="mono">${routePlan.baseline_route.fuel.fuel_cost_usd.toLocaleString(undefined, { maximumFractionDigits: 0 })}</td>
                       <td className="mono bold">{routePlan.spill_avoiding_route ? `$${routePlan.spill_avoiding_route.fuel.fuel_cost_usd.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : `$${routePlan.baseline_route.fuel.fuel_cost_usd.toLocaleString(undefined, { maximumFractionDigits: 0 })}`}</td>
                       <td className="mono variance">
@@ -659,7 +653,7 @@ export default function RoutePlannerTab({ investigation }) {
                       </td>
                     </tr>
                     <tr>
-                      <td>CO2 Footprint</td>
+                      <td>CO₂ emitted</td>
                       <td className="mono">{routePlan.baseline_route.fuel.co2_emissions_mt} MT</td>
                       <td className="mono bold">{routePlan.spill_avoiding_route ? `${routePlan.spill_avoiding_route.fuel.co2_emissions_mt} MT` : `${routePlan.baseline_route.fuel.co2_emissions_mt} MT`}</td>
                       <td className="mono variance">
@@ -667,7 +661,7 @@ export default function RoutePlannerTab({ investigation }) {
                       </td>
                     </tr>
                     <tr>
-                      <td>Spill Hazard Clearance</td>
+                      <td>Distance from slicks</td>
                       <td>
                         <HazardStatus result={clearance(routePlan.baseline_route, planRequest.spill_buffer_nm)} />
                       </td>
@@ -702,8 +696,8 @@ export default function RoutePlannerTab({ investigation }) {
             </div>
             <p className="disclaimer-body">
               {routePlan?.disclaimer || (
-                "NOTICE: ADVISORY DECISION SUPPORT ONLY. Under SOLAS Chapter V, Regulation 34 " +
-                "and IMO Resolution A.893(21), the Master and Officer of the Watch (OOW) maintain sole statutory " +
+                "Under SOLAS Chapter V, Regulation 34 " +
+                "and IMO Resolution A.893(21), the Master and Officer of the Watch (OOW) keep sole statutory " +
                 "responsibility for vessel navigation safety, weather routing, and passage execution using official " +
                 "certified Electronic Chart Display and Information Systems (ECDIS) and hydrographic nautical charts."
               )}

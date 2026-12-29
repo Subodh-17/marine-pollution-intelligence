@@ -4,104 +4,91 @@
   border-right: 1px solid var(--border-hairline);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding-top: var(--sp-3);
+  padding: var(--sp-3) var(--sp-2);
   gap: 2px;
+  overflow-y: auto;
 }
 
 .sidebar__item {
-  width: 52px;
-  height: 52px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 4px;
+  gap: var(--sp-3);
+  min-height: 44px;
+  padding: 0 var(--sp-3);
   border: none;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   border-radius: var(--radius-md);
-  position: relative;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  flex-shrink: 0;
   transition: color 0.15s ease, background 0.15s ease;
 }
-
-.sidebar__item svg { width: 19px; height: 19px; }
-
-.sidebar__item span {
-  font-family: var(--font-mono);
-  font-size: 8.5px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
+.sidebar__item svg { width: 20px; height: 20px; flex-shrink: 0; }
 
 .sidebar__item:hover:not(:disabled) {
-  color: var(--text-secondary);
+  color: var(--text-primary);
   background: var(--bg-panel);
 }
-
 .sidebar__item.active {
   color: var(--signal-cyan);
   background: var(--bg-panel-raised);
+  font-weight: 600;
 }
-.sidebar__item.active::before {
-  content: '';
-  position: absolute;
-  left: -1px; top: 10px; bottom: 10px;
-  width: 2px;
-  background: var(--signal-cyan);
-  border-radius: 2px;
-}
-
 .sidebar__item:disabled {
-  opacity: 0.32;
+  color: color-mix(in srgb, var(--text-muted) 72%, var(--bg-deep));
   cursor: not-allowed;
 }
-
 .sidebar__item:focus-visible {
   outline: 2px solid var(--signal-cyan);
   outline-offset: -2px;
 }
+.sidebar__hint {
+  margin: var(--sp-3) var(--sp-3) 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
 
+/* Tablet: icon above label */
+@media (min-width: 768px) and (max-width: 960px) {
+  .sidebar { padding: var(--sp-2) 4px; }
+  .sidebar__item {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-height: 60px;
+    padding: 6px 2px;
+    font-size: 13px;
+    line-height: 1.2;
+    text-align: center;
+  }
+  .sidebar__hint { display: none; }
+}
 
-/* --- Phase 4 / CP-01.6L Responsive Mobile Nav Grid --- */
+/* Phone: all eight sections in two rows, none hidden behind a scroll */
 @media (max-width: 767px) {
   .sidebar {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    align-items: stretch;
-    width: 100%;
-    max-width: 100%;
-    height: auto;
-    padding: 6px;
-    gap: 4px;
-    overflow-x: visible;
-    overflow-y: visible;
+    padding: 4px;
+    gap: 2px;
     border-right: none;
     border-bottom: 1px solid var(--border-hairline);
+    overflow: visible;
   }
   .sidebar__item {
-    width: 100%;
-    min-width: 0;
-    min-height: 44px;
-    height: auto;
-    padding: 6px 4px;
+    flex-direction: column;
+    justify-content: center;
     gap: 3px;
-  }
-  .sidebar__item span {
-    font-size: 8px;
-    line-height: 1.1;
+    min-width: 0;
+    min-height: 48px;
+    padding: 5px 2px;
+    font-size: 12.5px;
+    line-height: 1.15;
     text-align: center;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 100%;
   }
-  .sidebar__item.active::before {
-    left: 10px;
-    right: 10px;
-    top: auto;
-    bottom: 0;
-    width: auto;
-    height: 2px;
-  }
+  .sidebar__item svg { width: 18px; height: 18px; }
+  .sidebar__hint { grid-column: 1 / -1; margin: 2px var(--sp-2) 4px; text-align: center; }
 }

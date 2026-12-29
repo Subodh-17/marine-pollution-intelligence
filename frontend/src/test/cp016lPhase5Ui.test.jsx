@@ -141,7 +141,7 @@ describe('CP-01.6L Phase 5 & Phase 6 UI guarantees', () => {
 
     const h1s = container.querySelectorAll('h1')
     expect(h1s.length).toBe(1)
-    expect(h1s[0]).toHaveTextContent('Marine Pollution Intelligence Investigation Report')
+    expect(h1s[0]).toHaveTextContent('Investigation report')
     expect(container.querySelector('.report-doc h2')).toHaveTextContent('Report Document Title')
     expect(container.querySelector('.report-doc h3')).toHaveTextContent('Section Alpha')
   })
@@ -191,17 +191,17 @@ describe('CP-01.6L Phase 5 & Phase 6 UI guarantees', () => {
       </ThemeProvider>,
     )
 
-    await waitFor(() => expect(screen.getByText(/Saved cleanly/i)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/^Saved$/i)).toBeInTheDocument())
     // Dismiss Saved banner on inv-b
     fireEvent.click(screen.getByRole('button', { name: /Dismiss status notice/i }))
     expect(screen.queryByTestId('persistence-banner')).not.toBeInTheDocument()
 
     // Trigger Run Analysis -> attempt 1 fails 504 -> Retry reuses same Idempotency-Key -> resolves 202 committing -> polls /operations/op-committing-1 -> loads inv-a (clears inv-b's dismissal!)
-    fireEvent.click(screen.getAllByRole('button', { name: /RUN ANALYSIS/i })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: /^Run demo$/i })[0])
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Transient timeout'))
-    fireEvent.click(screen.getByRole('button', { name: '↻ Retry' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
 
-    await waitFor(() => expect(screen.getByText(/Investigation #inv-a is committed/i)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Investigation #inv-a is stored/i)).toBeInTheDocument())
     expect(runSpy).toHaveBeenCalledTimes(2)
     expect(sentKeys[0]).toBeTruthy()
     expect(sentKeys[1]).toBe(sentKeys[0])

@@ -56,10 +56,10 @@ const DISPLAY_VALUE = (val) => {
   const tail = arrowIdx >= 0 ? val.slice(arrowIdx + 2).trim() : val
   // A raw backend tag is ALL_CAPS_SNAKE_CASE; anything with lowercase
   // letters is already hand-written prose (e.g. detection_method's
-  // descriptions) and is shown as-is, just truncated.
+  // descriptions) and is shown as-is.
   const isRawTag = /^[A-Z][A-Z0-9_]*$/.test(tail)
   const shown = isRawTag ? (TAG_LABELS[tail] || prettifyTag(tail)) : tail
-  return shown.length > 42 ? shown.slice(0, 42) + '…' : shown
+  return shown
 }
 
 export default function DataSourceIndicator({ dataSources, geolocationSource, geolocationAssumed }) {
@@ -79,13 +79,16 @@ export default function DataSourceIndicator({ dataSources, geolocationSource, ge
     ])
   }
   return (
-    <div className="source-strip" role="list" aria-label="Data source indicator">
-      {entries.map(([label, val]) => (
-        <div className="source-chip" role="listitem" key={label} title={val}>
-          <span className={`source-chip__dot ${DOT_CLASS(val)}`} />
-          {label}: <b>{DISPLAY_VALUE(val)}</b>
-        </div>
-      ))}
-    </div>
+    <details className="source-list">
+      <summary>Data sources and methods</summary>
+      <ul>
+        {entries.map(([label, val]) => (
+          <li className="source-chip" key={label} title={val}>
+            <span className={`source-chip__dot ${DOT_CLASS(val)}`} />
+            <span>{label}:</span> <b>{DISPLAY_VALUE(val)}</b>
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }

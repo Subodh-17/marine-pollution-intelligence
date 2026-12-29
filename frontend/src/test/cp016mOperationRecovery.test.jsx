@@ -118,7 +118,7 @@ describe('CP-01.6M Phase 9 frontend operation identity & recovery', () => {
       </ThemeProvider>,
     )
 
-    await waitFor(() => expect(screen.getByText(/Investigation #inv-resumed-after-refresh is committed/i)).toBeInTheDocument(), {
+    await waitFor(() => expect(screen.getByText(/Investigation #inv-resumed-after-refresh is stored/i)).toBeInTheDocument(), {
       timeout: 5000,
     })
     expect(invSpy).toHaveBeenCalledWith('inv-resumed-after-refresh')
@@ -145,7 +145,7 @@ describe('CP-01.6M Phase 9 frontend operation identity & recovery', () => {
       </ThemeProvider>,
     )
 
-    await waitFor(() => expect(screen.getByText(/Investigation #inv-late-commit-99 is committed/i)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Investigation #inv-late-commit-99 is stored/i)).toBeInTheDocument())
     expect(window.sessionStorage.getItem('mpi_active_investigation_id')).toBe('inv-late-commit-99')
     expect(window.sessionStorage.getItem('mpi_active_operation_id')).toBeNull()
     expect(screen.queryByText(/interrupted/i)).not.toBeInTheDocument()
