@@ -139,7 +139,7 @@
  },
  "caveats": [
   "81 of the 450 test scenes show the same radar picture as a training scene and are left out. With them, 75.6% of the verdicts were right.",
-  "The app refuses images that are more than half no-data. 32 of the 369 scenes are, and they count as wrong here. Of the 337 it did judge, 266 (78.9%) were right.",
+  "The app refuses images that are more than half no-data. 32 of the 369 scenes are: they count as wrong here and were not checked for overlap with the training scenes. Of the 337 it did judge, 266 (78.9%) were right.",
   "These scenes were also looked at during development, so this is not independent validation.",
   "23% of these scenes contain oil. Real sea images contain far less, so a larger share of oil alerts will be false.",
   "The analysis size was chosen on the validation scenes, before these scenes were measured."

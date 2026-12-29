@@ -98,7 +98,7 @@ to be set for a basic deployment.
 **SAR Imagery Artifacts on Render (`CP-01` / `CP-01.1`):** When `DATABASE_URL`
 (PostgreSQL) is configured **without** an explicit durable `ARTIFACTS_DIR`
 (note: the included `render.yaml` attaches no persistent disk), decoupling to
-container-local disk is automatically disabled (`EPHEMERAL_INLINE_FALLBACK`) so
+container-local disk is automatically disabled (`/ready` shows `STORED_IN_DATABASE`) so
 persisted Postgres investigations retain inline PNG imagery across Render
 redeploys rather than hitting dangling 404s. Only set `ARTIFACTS_DIR` alongside
 `DATABASE_URL` when pointing at a mounted durable volume (or a future external
