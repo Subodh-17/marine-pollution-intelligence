@@ -675,6 +675,7 @@ export default function App() {
   const activePersistenceBanner = activeJob
     ? derivePersistenceState(null, activeJob, true)
     : (scopedOverride || (isDismissed ? null : derivePersistenceState(investigation, null, running)))
+  const onStartPage = !running && !restoring && !investigation && activeTab !== 'mltraining' && activeTab !== 'routeplanner'
 
   return (
     <div className="app-shell">
@@ -682,7 +683,7 @@ export default function App() {
       <Sidebar active={activeTab} onSelect={setActiveTab} enabled={!!investigation} />
       <Header
         investigationId={investigation?.id}
-        onRunDemo={runDemo}
+        onRunDemo={onStartPage ? undefined : runDemo}
         running={running}
         onUploadClick={() => setShowUpload(true)}
         onUploadSatelliteClick={() => setShowSatelliteUpload(true)}
@@ -738,7 +739,7 @@ export default function App() {
             </div>
           )}
 
-          {!running && !restoring && activeTab !== 'mltraining' && activeTab !== 'routeplanner' && !investigation && (
+          {onStartPage && (
             <div className="empty-state">
               <div className="empty-state__intro">
                 <h1>Find oil slicks in radar images and trace where they came from</h1>

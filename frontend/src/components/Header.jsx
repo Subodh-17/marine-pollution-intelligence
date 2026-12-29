@@ -60,10 +60,13 @@ export default function Header({
         )}
         <button type="button" className="btn-secondary" onClick={onUploadSatelliteClick}>Analyze satellite image</button>
         <button type="button" className="btn-secondary" onClick={onUploadClick}>Analyze AIS data</button>
-        <button type="button" className="btn-run-demo" onClick={onRunDemo} disabled={running}>
-          {running && <span className="spinner" aria-hidden="true" />}
-          {running ? 'Analyzing…' : 'Run demo'}
-        </button>
+        {/* No onRunDemo on the start page: its own "Run demo" button is right below. */}
+        {onRunDemo && (
+          <button type="button" className="btn-run-demo" onClick={onRunDemo} disabled={running}>
+            {running && <span className="spinner" aria-hidden="true" />}
+            {running ? 'Analyzing…' : 'Run demo'}
+          </button>
+        )}
       </div>
     </header>
   )
