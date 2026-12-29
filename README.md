@@ -138,7 +138,7 @@ The full, always current list is at `/docs` on a running server. The main addres
 | How many scenes without oil does it call "Oil"? | **4.2%** (12 of 285) |
 | How much of the oil area does it outline? | **39.9%** of all oil pixels |
 
-Source: [`full_pipeline_evaluation.json`](backend/data/ml_checkpoints/full_pipeline_evaluation.json), measured on 28 December 2026. The app refuses images that are more than half empty; the 32 such scenes count as wrong.
+Source: [`full_pipeline_evaluation.json`](backend/data/ml_checkpoints/full_pipeline_evaluation.json), measured on 28 December 2026. The app refuses images that are more than half empty; the 32 such scenes count as wrong and were not checked for overlap.
 
 **81 scenes are left out.** The full test set has 450 scenes, but 81 show the same radar picture as a training scene. With them, the verdict is right 75.6% of the time (340 of 450) and the app outlines 42.4% of the oil. See the [model card](MODEL_CARD.md).
 

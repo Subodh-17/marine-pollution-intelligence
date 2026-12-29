@@ -348,8 +348,6 @@ def health_api_prefixed_head():
 def _public_artifact_warning(summary: dict) -> str | None:
     """Returns a static generic public warning label; never exposes lease IDs, PIDs, or paths."""
     reason = summary.get("reason")
-    if summary.get("status") == "EPHEMERAL_INLINE_FALLBACK":
-        return "DATABASE_URL is configured without durable ARTIFACTS_DIR; keeping SAR images inline in DB JSON."
     if summary.get("status") == "UNAVAILABLE":
         return "Artifact health check failed."
     if summary.get("owner_lock_probe_errors", 0) > 0:
@@ -358,8 +356,6 @@ def _public_artifact_warning(summary: dict) -> str | None:
         return "long_lived_owner_lease_active"
     if isinstance(reason, str) and reason and all(ch.isalnum() or ch == "_" for ch in reason) and reason.islower():
         return reason
-    if summary.get("warning") == "DATABASE_URL is configured without durable ARTIFACTS_DIR; keeping SAR images inline in DB JSON.":
-        return summary.get("warning")
     if isinstance(summary.get("warning"), str) and summary["warning"] in (
         "owner_lock_probe_failed",
         "long_lived_owner_lease_active",

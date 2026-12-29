@@ -62,10 +62,14 @@ LAND: dict[str, list[tuple[float, float]]] = {
 
 def land_crossed(a: Sequence[float], b: Sequence[float]) -> str | None:
     """Name of the first landmass the straight leg from a to b touches, or None. Points are (lat, lon)."""
+    if abs(b[1] - a[1]) > 180:  # the short way crosses the date line: look at the leg on either side of it
+        to_line, across = math.copysign(180.0, a[1]) - a[1], _wrap_dlon(b[1] - a[1])
+        lat = a[0] + (b[0] - a[0]) * to_line / across if across else a[0]  # -180 and 180 are the same line: the leg runs along it
+        return land_crossed(a, (lat, math.copysign(180.0, a[1]))) or land_crossed((lat, math.copysign(180.0, b[1])), b)
     return next((name for name, outline in LAND.items() if segment_intersects_polygon(a, b, outline)), None)
 
 
-def _wrap_dlon(dlon: np.ndarray) -> np.ndarray:
+def _wrap_dlon(dlon):
     """Wrap longitude deltas into [-180, 180) so ±180° dateline crossings stay short."""
     return ((dlon + 180.0) % 360.0) - 180.0
 
@@ -81,11 +85,19 @@ def distances_nm(points: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray
 
 
 class Coast:
-    """Shorelines, and how close a ship may pass each of their corners."""
+    """Shorelines, and how close a ship may pass each of their corners. Points are (lat, lon) in degrees, distances are in NM.
+
+    An outline without points encloses nothing and is left out. An impossible point is an error: without it, land would be missing.
+    """
 
     def __init__(self, rings: Sequence[Sequence[Sequence[float]]]) -> None:
-        self.corners = np.array([p[:2] for ring in rings for p in ring], float)
-        starts, ends, same = [], [], []
+        rings = [ring for ring in rings if len(ring)]
+        for number, ring in enumerate(rings):
+            for p in ring:
+                if len(p) < 2 or not (abs(p[0]) <= 90 and abs(p[1]) <= 180):  # also refuses NaN
+                    raise ValueError(f"Land outline {number} has an impossible point: {tuple(p)}")
+        self.corners = np.array([p[:2] for ring in rings for p in ring], float).reshape(-1, 2)
+        starts, ends, same = [np.empty((0, 2))], [np.empty((0, 2))], []
         for ring in rings:
             points = [tuple(p[:2]) for p in ring]
             mile, corner_miles, pieces = 0.0, [], []
@@ -93,25 +105,29 @@ class Coast:
                 length = haversine_distance_nm(*a, *b)
                 corner_miles.append(mile)
                 cuts = np.linspace(0, 1, max(1, math.ceil(length / 5)) + 1)[:, None]  # pieces of at most 5 NM
-                at = np.array(a) + cuts * (np.array(b) - np.array(a))
+                at = np.array(a) + cuts * np.array([b[0] - a[0], _wrap_dlon(b[1] - a[1])])  # may pass 180: distances_nm wraps it
                 starts.append(at[:-1])
                 ends.append(at[1:])
                 pieces.append(mile + length * (cuts[:-1, 0] + cuts[1:, 0]) / 2)
                 mile += length
             along = np.abs(np.array(corner_miles)[:, None] - np.concatenate(pieces))
             same.append(np.minimum(along, mile - along) <= SAME_COAST_NM)  # the shoreline is a ring: take the shorter way round
-        self._a, self._b, self._same = np.concatenate(starts), np.concatenate(ends), block_diag(*same).astype(bool)
+        self._a, self._b = np.concatenate(starts), np.concatenate(ends)
+        self._same = block_diag(*same).astype(bool).reshape(len(self.corners), len(self._a))
 
-    def room_nm(self, point: np.ndarray) -> np.ndarray:
-        """The distance to keep from each corner on a leg from this point: OFF_LAND_NM, or less where the point itself
+    def room_nm(self, point: np.ndarray, at_least: float = OFF_LAND_NM) -> np.ndarray:
+        """The distance to keep from each corner on a leg from this point: at_least, or less where the point itself
         already lies closer to that stretch of shore. An island or an opposite shore is a stretch of its own."""
         near = distances_nm(point, self._a, self._b)
-        return np.minimum(OFF_LAND_NM, np.where(self._same, near, np.inf).min(axis=1))
+        return np.minimum(at_least, np.where(self._same, near, np.inf).min(axis=1, initial=np.inf))
 
     def leg_is_clear(self, a: Sequence[float], b: Sequence[float], at_least: float) -> bool:
-        """True when the straight leg from a to b keeps this many NM from every shore, except one a or b already lies closer to."""
+        """True when the straight leg from a to b keeps this many NM from every shore, except one a or b already lies closer to.
+        A leg or a distance that is not a number is never clear."""
         a, b = np.array(a, float), np.array(b, float)
-        room = np.minimum(np.minimum(self.room_nm(a), self.room_nm(b)), at_least)
+        if not np.isfinite([*a, *b, at_least]).all():
+            return False
+        room = np.minimum(self.room_nm(a, at_least), self.room_nm(b, at_least))
         return bool((distances_nm(self.corners, a[None], b[None]) >= room - 0.1).all())
 
 
