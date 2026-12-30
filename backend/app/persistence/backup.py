@@ -23,7 +23,10 @@ from datetime import datetime, timezone
 from typing import Any
 
 from app.config import get_settings
+from app.logging_config import get_logger
 from app.persistence import db as pdb
+
+_log = get_logger("persistence.backup")
 
 
 class BackupError(RuntimeError):
@@ -156,8 +159,8 @@ def run_backup(
             if os.path.exists(candidate):
                 try:
                     os.remove(candidate)
-                except OSError:
-                    pass
+                except OSError as clean_exc:
+                    _log.warning("backup_temp_file_not_removed", extra={"path": candidate, "error": str(clean_exc)})
 
     # Prune older verified backups strictly AFTER the new backup succeeded and promoted.
     pattern = os.path.join(dest_abs, f"{glob.escape(base_name)}.*.sqlite")
@@ -169,8 +172,8 @@ def run_backup(
         try:
             os.remove(old_path)
             pruned.append(old_path)
-        except OSError:
-            pass
+        except OSError as clean_exc:
+            _log.warning("old_backup_not_removed", extra={"path": old_path, "error": str(clean_exc)})
 
     return {
         "status": "ok",

@@ -9,6 +9,10 @@ import threading
 
 from fastapi import HTTPException, UploadFile
 
+from app.logging_config import get_logger
+
+_log = get_logger("upload_helpers")
+
 # Checking runs before a processing slot is taken, so it gets its own limit of one at a time.
 _IMAGE_CHECK_LOCK = threading.Lock()
 
@@ -61,8 +65,8 @@ async def save_upload_with_size_limit_async(file: UploadFile, suffix: str, max_b
             pass
         try:
             await asyncio.to_thread(os.unlink, tmp_path)
-        except OSError:
-            pass
+        except OSError as clean_exc:
+            _log.warning("upload_temp_file_not_removed", extra={"path": tmp_path, "error": str(clean_exc)})
         raise
     return tmp_path, hasher.hexdigest()
 

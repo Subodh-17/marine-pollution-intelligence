@@ -19,7 +19,10 @@ from contextlib import contextmanager
 from typing import Any, Iterator
 
 from app.config import get_settings
+from app.logging_config import get_logger
 from app.persistence import db as pdb
+
+_log = get_logger("persistence.bootstrap")
 
 
 @contextmanager
@@ -210,8 +213,8 @@ def bootstrap_database(
             except Exception:
                 try:
                     os.remove(marker_path)
-                except OSError:
-                    pass
+                except OSError as clean_exc:
+                    _log.warning("bootstrap_marker_not_removed", extra={"path": marker_path, "error": str(clean_exc)})
                 raise
             return {
                 "status": "adopted_existing",

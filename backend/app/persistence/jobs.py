@@ -1469,7 +1469,7 @@ def cleanup_abandoned_jobs(max_age_hours: float = 24.0) -> int:
                     if dt.timestamp() < cutoff:
                         del _JOBS[jid]
                         removed += 1
-                except Exception:
-                    pass
+                except Exception as clean_exc:
+                    _log.warning("finished_job_not_pruned", extra={"job_id": jid, "finished_at": str(job.finished_at), "error": str(clean_exc)})
     _db.prune_expired_operations(now_dt.isoformat())
     return removed

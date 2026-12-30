@@ -294,8 +294,8 @@ def compact_database_imagery(
                     except Exception:
                         try:
                             _release_owner_liveness_lock_handle_only(compaction_lease_id)
-                        except Exception:
-                            pass
+                        except Exception as clean_exc:
+                            _log.warning("lease_lock_release_failed", extra={"lease_id": compaction_lease_id, "error": str(clean_exc)})
                     err_msg = f"Post-{'commit' if committed else 'rollback'} lease release failed: {rel_exc}"
                     cleanup_warnings.append(err_msg)
                     _safe_log_post_commit(

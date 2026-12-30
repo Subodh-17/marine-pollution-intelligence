@@ -1053,8 +1053,10 @@ def _remove_files(*paths: str | None) -> None:
         if path:
             try:
                 os.unlink(path)
-            except OSError:
-                pass
+            except FileNotFoundError:
+                continue
+            except OSError as clean_exc:
+                _log.warning("temp_file_not_removed", extra={"path": path, "error": str(clean_exc)})
 
 
 async def _run_bounded_sync_investigation(
@@ -1289,11 +1291,8 @@ async def upload_ais(file: UploadFile = File(...), current_user: str = Depends(g
         if not auth_on:
             _LAST_UPLOADED_AIS.clear()
             _LAST_UPLOADED_AIS.update(entry)
-    if previous_path and previous_path != tmp_path:
-        try:
-            os.unlink(previous_path)
-        except OSError:
-            pass
+    if previous_path != tmp_path:
+        _remove_files(previous_path)
     _log.info("ais_uploaded", extra={"uploaded_filename": file.filename})
     return {"status": "uploaded", "filename": file.filename}
 
@@ -2525,10 +2524,7 @@ def get_report(investigation_id: str, fmt: str = Query("markdown", pattern="^(ma
     try:
         generate_pdf_report(inv, tmp_path)
     except Exception:
-        try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
+        _remove_files(tmp_path)
         raise
     return FileResponse(
         tmp_path,

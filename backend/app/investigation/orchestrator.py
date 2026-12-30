@@ -578,8 +578,8 @@ def run_investigation(
         if progress_callback:
             try:
                 progress_callback(clean_stage)
-            except Exception:
-                pass
+            except Exception as clean_exc:
+                _log.warning("progress_callback_failed", extra={"stage": clean_stage, "error": str(clean_exc)})
         _log.info(
             "pipeline_stage_completed",
             extra={
@@ -1242,8 +1242,8 @@ def run_investigation(
                     _artifacts.force_cleanup_abandoned_lease_state(lid)
                 else:
                     _artifacts._release_owner_liveness_lock_handle_only(lid)
-            except Exception:
-                pass
+            except Exception as clean_exc:
+                _log.warning("lease_lock_release_failed", extra={"investigation_id": inv_id, "lease_id": lid, "error": str(clean_exc)})
             try:
                 _log.warning(
                     "post_investigation_lease_release_failed",
@@ -1519,8 +1519,8 @@ def run_investigation(
                 try:
                     if hasattr(_db, "reset_last_save_result"):
                         _db.reset_last_save_result()
-                except Exception:
-                    pass
+                except Exception as clean_exc:
+                    _log.warning("last_save_result_not_reset", extra={"investigation_id": inv_id, "error": str(clean_exc)})
 
                 committed_in_db = False
                 try:
@@ -1564,8 +1564,8 @@ def run_investigation(
                         eff_ver = esc_ver if (isinstance(esc_ver, int) and esc_ver > 0) else max(1, int(getattr(inv, "_version", 0) or 0))
                         try:
                             _publish_investigation_atomic(inv_id, inv, eff_ver, require_monotonic=True)
-                        except Exception:
-                            pass
+                        except Exception as clean_exc:
+                            _log.warning("committed_result_not_published", extra={"investigation_id": inv_id, "error": str(clean_exc)})
                     raise
 
                 if isinstance(last_res, dict) and last_res.get("status") == "CONFLICT":
@@ -1933,8 +1933,8 @@ def commit_investigation_update(
         try:
             if hasattr(_db, "reset_last_save_result"):
                 _db.reset_last_save_result()
-        except Exception:
-            pass
+        except Exception as clean_exc:
+            _log.warning("last_save_result_not_reset", extra={"investigation_id": inv_id, "error": str(clean_exc)})
 
         exp_ver = checkout_token.get("version")
         saved = False
@@ -1966,8 +1966,8 @@ def commit_investigation_update(
                 )
                 try:
                     _publish_investigation_atomic(inv_id, candidate, eff_new_ver, require_monotonic=True)
-                except Exception:
-                    pass
+                except Exception as clean_exc:
+                    _log.warning("committed_result_not_published", extra={"investigation_id": inv_id, "error": str(clean_exc)})
             raise
 
         if not saved:
