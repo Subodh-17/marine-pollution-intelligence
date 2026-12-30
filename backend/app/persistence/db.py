@@ -3269,8 +3269,8 @@ def delete_operation(op_id: str) -> None:
     try:
         with _connect() as conn:
             conn.execute("DELETE FROM operations WHERE id = ?", (op_id,))
-    except Exception:
-        pass
+    except Exception as exc:
+        _log.warning("operation_not_deleted", extra={"job_id": op_id, "error": type(exc).__name__})
 
 
 def prune_expired_operations(now_iso: str) -> int:

@@ -105,6 +105,7 @@ except (ImportError, OSError):  # pragma: no cover - torch absent or DLL blocked
 
 from app.satellite.detection import DetectionResult
 from app.config import get_settings
+from app.logging_config import get_logger
 from app.ml.tiling import (
     compute_tile_bounds,
     stitch_tiled_segmentation,
@@ -113,6 +114,8 @@ from app.ml.tiling import (
     resize_bilinear,
 )
 from app.ml.calibration import ClassifierCalibrator
+
+_log = get_logger("ml.detector")
 
 CHECKPOINT_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "data", "ml_checkpoints")
 
@@ -577,8 +580,8 @@ class MLDetectorEngine:
             try:
                 with open(history_path) as f:
                     self.training_history = json.load(f)
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("training_history_unreadable", extra={"path": history_path, "error": type(exc).__name__})
 
     def _finish_load(self, checkpoint_dir: str):
         """Shared tail of engine construction - runs identically whether the
@@ -589,8 +592,8 @@ class MLDetectorEngine:
             try:
                 with open(history_path) as f:
                     self.training_history = json.load(f)
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("training_history_unreadable", extra={"path": history_path, "error": type(exc).__name__})
 
         self.available = self.classifier_loaded or self.segmenter_loaded
 
@@ -923,8 +926,8 @@ class MLDetectorEngine:
                         "best_checkpoint_epoch": eval_meta.get("checkpoint_epoch"),
                         "macro_f1": eval_data.get("macro_f1"),
                     }
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _log.warning("classifier_evaluation_unreadable", extra={"path": eval_path, "error": type(exc).__name__})
 
         return result
 
@@ -1065,8 +1068,8 @@ class MLDetectorEngine:
                     for m_info in (mdata.get("models") or {}).values():
                         if m_info.get("role") == "segmenter" and m_info.get("source_sha256"):
                             valid_checksums.add(m_info["source_sha256"])
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _log.warning("export_manifest_unreadable", extra={"path": manifest_path, "error": type(exc).__name__})
 
         if report_ckpt_path and valid_checksums:
             if os.path.exists(report_ckpt_path):

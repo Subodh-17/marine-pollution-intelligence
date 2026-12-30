@@ -282,14 +282,14 @@ describe('MlTrainingTab', () => {
     render(<MlTrainingTab />)
 
     // Check classifier controls and 40 epochs
-    expect(await screen.findByText('SceneClassifierV2 (40 Epochs)')).toBeInTheDocument()
-    expect(screen.getByText('SpillUNet (20 Epochs)')).toBeInTheDocument()
+    expect(await screen.findByText('SceneClassifierV2 (40 epochs)')).toBeInTheDocument()
+    expect(screen.getByText('SpillUNet (20 epochs)')).toBeInTheDocument()
     expect(screen.getByText('Recorded in training')).toBeInTheDocument()
     expect(screen.getByText('Epoch 32')).toBeInTheDocument()
     expect(screen.getByText('79.33%')).toBeInTheDocument()
 
     // Switch to segmenter
-    fireEvent.click(screen.getByText('SpillUNet (20 Epochs)'))
+    fireEvent.click(screen.getByText('SpillUNet (20 epochs)'))
     expect(screen.getByText('Recorded in training')).toBeInTheDocument()
     expect(screen.getByText('Epoch 18')).toBeInTheDocument()
     expect(screen.getByText('62.94%')).toBeInTheDocument()

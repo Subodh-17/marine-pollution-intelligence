@@ -17,6 +17,8 @@ const PLAIN_STATUS = {
   ABSTAINED_NO_OIL: 'Not ranked: no oil',
   ABSTAINED_STALE_AIS: 'Not ranked: ship data too old',
   REVIEW_REQUIRED_UNCERTAIN: 'Not ranked: needs review',
+  classical_dark_spot: 'Dark-spot threshold and shape analysis',
+  synthetic_demo_scene: 'Simulated scene',
 }
 
 // FIXED_CASE_VALUES from the API as readable text; anything already written as text is kept.

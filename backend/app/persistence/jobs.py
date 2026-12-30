@@ -632,8 +632,8 @@ def release_unstarted_operation(op_id: str) -> None:
         try:
             with _db._connect() as conn:
                 conn.execute("DELETE FROM jobs WHERE id = ? AND result_investigation_id IS NULL", (op_id,))
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("unstarted_job_not_deleted", extra={"job_id": op_id, "error": type(exc).__name__})
 
 
 def enter_commit_phase(inv_id: str | None = None) -> bool:
@@ -1348,8 +1348,8 @@ def _reconcile_table_rows_on_restart(
                     payload = json.loads(payload_json)
                     rows_to_retry.append({"doc": doc, "payload": payload})
                     continue
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _log.warning("job_payload_unreadable_not_retried", extra={"job_id": doc.get("id"), "error": type(exc).__name__})
 
         msg = "Background job was interrupted by a server restart before completing."
         conn.execute(

@@ -109,7 +109,7 @@ export default function SatelliteTab({ investigation }) {
           </div>
           <div>
             <strong style={{ color: 'var(--signal-amber)', fontSize: '14px', display: 'block', marginBottom: '2px' }}>
-              ATTRIBUTION SAFETY GATE ACTIVE: {gating.status}
+              Ship ranking withheld: {plainStatus(gating.status)}
             </strong>
             <span style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
               {gating.reason}
@@ -189,7 +189,7 @@ export default function SatelliteTab({ investigation }) {
                 htmlFor="overlay-opacity-slider"
                 style={{ fontSize: '13px', fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}
               >
-                MASK OPACITY: {Math.round(overlayOpacity * 100)}%
+                Mask opacity: {Math.round(overlayOpacity * 100)}%
               </label>
               <input
                 id="overlay-opacity-slider"
@@ -392,7 +392,7 @@ export default function SatelliteTab({ investigation }) {
                   {!locationUnknown && <tr><td>Length / Width</td><td>{geo.length_km} km / {geo.width_km} km</td></tr>}
                   <tr><td>Aspect ratio</td><td>{geo.aspect_ratio} : 1</td></tr>
                   {!locationUnknown && <tr><td>Orientation</td><td>{geo.orientation_deg}°</td></tr>}
-                  <tr><td>Separate parts</td><td>{geo.component_count ?? 1} parts</td></tr>
+                  <tr><td>Separate parts</td><td>{geo.component_count ?? 1}</td></tr>
                   <tr><td>Fragmentation</td><td>{geo.fragmentation_index != null ? `${(geo.fragmentation_index * 100).toFixed(1)}%` : '0%'}</td></tr>
                   {!locationUnknown && <tr><td>Centroid (Area-Weighted)</td><td>{geo.centroid_lat}°, {geo.centroid_lon}°</td></tr>}
                 </tbody>
@@ -434,8 +434,8 @@ export default function SatelliteTab({ investigation }) {
             <tbody>
               <tr><td>Source</td><td>{formatSourceLabel(sat.source)}</td></tr>
               <tr><td>Image taken</td><td>{formatImageTime(sat)}</td></tr>
-              <tr><td>Location from</td><td>{sat.geolocation_source} {sat.geolocation_is_assumed ? '(assumed)' : '(from the file)'}</td></tr>
-              <tr><td>Detector and score type</td><td>{sat.detector_used || sat.method || 'auto'} &middot; {isClassical || isFallback ? 'Heuristic score' : 'Model score'}</td></tr>
+              <tr><td>Location from</td><td>{plainStatus(sat.geolocation_source || 'unknown')} {sat.geolocation_is_assumed ? '(assumed)' : '(from the file)'}</td></tr>
+              <tr><td>Detector and score type</td><td>{plainStatus(sat.detector_used || sat.method || 'auto')} &middot; {isClassical || isFallback ? 'Heuristic score' : 'Model score'}</td></tr>
               <tr><td>Detector version</td><td>{sat.detector_version}</td></tr>
               <tr><td>Ship ranking</td><td style={{ color: gating.gated ? 'var(--signal-amber)' : 'var(--signal-green)' }}>{plainStatus(gating.status || 'NOT_CHECKED')}</td></tr>
             </tbody>
