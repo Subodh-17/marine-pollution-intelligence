@@ -335,6 +335,7 @@ class OnnxBackend:
         self.external_data_checksums: dict[str, dict[str, str]] = {}
         self.classifier_checkpoint_path: Optional[str] = None
         self.segmenter_checkpoint_path: Optional[str] = None
+        self.segmenter_architecture = "SpillUNet"
         self.class_labels: Optional[list] = None
         self.onnxruntime_version = ONNXRUNTIME_VERSION
         self._clf_session = None
@@ -429,6 +430,7 @@ class OnnxBackend:
                 self.segmenter_loaded = True
                 self.segmenter_provenance = provenance
                 self.segmenter_checkpoint_path = onnx_path
+                self.segmenter_architecture = entry.get("architecture") or "SpillUNet"
                 self.checkpoint_checksums["segmenter"] = onnx_sha256
                 self.external_data_checksums["segmenter"] = verified_shards
         except Exception as e:

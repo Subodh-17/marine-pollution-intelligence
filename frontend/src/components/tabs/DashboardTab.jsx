@@ -503,7 +503,7 @@ export default function DashboardTab({
               </strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', background: 'var(--bg-inset)', borderRadius: '4px' }}>
-              <span>Segmenter alone, average recall per oil scene</span>
+              <span>First outline network alone, average recall per oil scene</span>
               <strong style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>
                 {honestMetrics.oil_scene_macro?.recall != null ? `${(honestMetrics.oil_scene_macro.recall * 100).toFixed(1)}%` : 'Unavailable'}
               </strong>
@@ -515,7 +515,7 @@ export default function DashboardTab({
               Large slicks are underestimated
             </div>
             <div style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-              Slicks that fill more than 11% of the image are usually measured too small, because the model looks at only about 50 pixels around each point.
+              Slicks that fill more than 11% of the image are often measured too small, because the model misses much of their inside.
             </div>
           </div>
         </div>

@@ -1,6 +1,6 @@
 {
   "generated_by": "app/ml/export_onnx.py",
-  "generated_at": "2026-10-05T09:00:24.594413+00:00",
+  "generated_at": "2026-12-30T07:20:57.658604+00:00",
   "note": "Records which real checkpoint each .onnx was exported from, plus SHA-256 digests for the .onnx graph and every external weight shard (.onnx.data). app/ml/onnx_engine.py verifies all digests before creating an InferenceSession.",
   "models": {
     "classifier_real_best.onnx": {
@@ -52,6 +52,29 @@
       "external_data_shards": {
         "spill_unet_real_best.onnx.data": "sha256:fbf610f067831828b42ae460c82664a0bf51e7ad4372b32b22b50ee4c2f14192"
       }
+    },
+    "outline_two_networks.onnx": {
+      "role": "segmenter",
+      "onnx_sha256": "sha256:82a1148ecb6bb591c2483ded4ab0493ad9e7975d3a5c56575e779056c8733cfd",
+      "external_data_shards": {
+        "outline_two_networks.onnx.data": "sha256:3a9f409b1208a794e2122e416afb3bb00ad7c61def505c3efc20f7b7176f958b"
+      },
+      "source_checkpoint": "outline_two_networks_promoted.pt",
+      "source_sha256": "sha256:b06ea7d87baec2a077fec1481531c9afe1ca53213a6ddb163e8cc441ac28068c",
+      "source_trained_on": "REAL_ZENODO_SENTINEL1_SAR_OIL_SPILL_DATASET",
+      "source_provenance_slot": "ML_REAL_ZENODO_TRAINED",
+      "architecture": "TwoNetworkOutline",
+      "opset": 18,
+      "opset_requested": 13,
+      "input_name": "input",
+      "input_layout": "NCHW (N, 2=[VH,VV], H, W); H and W dynamic, each divisible by 32",
+      "output_names": [
+        "logits"
+      ],
+      "output_is_logits": true,
+      "class_labels": null,
+      "exported_at": "2026-12-30T07:20:57.657509+00:00",
+      "torch_version": "2.14.0+cu130"
     }
   }
 }

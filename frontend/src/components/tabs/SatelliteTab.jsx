@@ -386,7 +386,7 @@ export default function SatelliteTab({ investigation }) {
               <table className="geometry-table">
                 <tbody>
                   <tr><td>{confidencePresentation.tableLabel} <span className="caveat-inline">{confidenceInlineLabel}</span></td><td>{(sat.confidence * 100).toFixed(1)}%</td></tr>
-                  <tr><td>Slick area {isMlReal && <span className="caveat-inline">(usually an underestimate)</span>}</td><td>{locationUnknown ? `${geo.area_px} pixels (location unknown)` : `${geo.area_km2} km² (${geo.area_px} pixels)`}</td></tr>
+                  <tr><td>Slick area {isMlReal && <span className="caveat-inline">(rough estimate)</span>}</td><td>{locationUnknown ? `${geo.area_px} pixels (location unknown)` : `${geo.area_km2} km² (${geo.area_px} pixels)`}</td></tr>
                   <tr><td>Size group</td><td>{geo.slick_quartile ? geo.slick_quartile.toUpperCase() : 'Not graded'}</td></tr>
                   {!locationUnknown && <tr><td>Perimeter</td><td>{geo.perimeter_km} km</td></tr>}
                   {!locationUnknown && <tr><td>Length / Width</td><td>{geo.length_km} km / {geo.width_km} km</td></tr>}

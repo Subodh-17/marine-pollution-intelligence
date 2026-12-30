@@ -68,9 +68,10 @@ def main(argv=None) -> int:
     )
     parser.add_argument(
         "--sample-size", type=int, default=256,
-        help="Spatial size of the tracing sample (must be divisible by 4). "
+        help="Spatial size of the tracing sample (must be divisible by 32). "
              "Does not fix the exported input size - H/W are dynamic axes.",
     )
+    parser.add_argument("--only", choices=("classifier", "segmenter"), help="Export one model and leave the other's files as they are.")
     args = parser.parse_args(argv)
 
     try:
@@ -85,17 +86,17 @@ def main(argv=None) -> int:
         )
         return 2
 
-    from app.ml.architectures import SceneClassifier, SpillUNet
+    from app.ml.architectures import SEGMENTERS, SceneClassifier
     from app.ml.detector import (
-        CHECKPOINT_DIR, _CLASSIFIER_CANDIDATES, _SEGMENTER_CANDIDATES,
+        CHECKPOINT_DIR, _CLASSIFIER_CANDIDATES, _SEGMENTER_CANDIDATES, _SEGMENTER_ONNX_FILE,
         _extract_state_dict, PROVENANCE_ML_REAL,
     )
     from app.ml.onnx_engine import MANIFEST_FILENAME
 
     ckpt_dir = os.path.abspath(args.checkpoint_dir or CHECKPOINT_DIR)
     size = args.sample_size
-    if size % 4 != 0:
-        print(f"ERROR: --sample-size must be divisible by 4 (got {size}).", file=sys.stderr)
+    if size % 32 != 0:
+        print(f"ERROR: --sample-size must be divisible by 32 (got {size}).", file=sys.stderr)
         return 2
 
     def first_existing(candidates):
@@ -112,7 +113,7 @@ def main(argv=None) -> int:
     _CLASSIFIER_ARCHITECTURE_CLASSES = {"SceneClassifier": SceneClassifier, "SceneClassifierV2": SceneClassifierV2}
 
     # The classifier's "model factory" is a callable, not a pre-built
-    # instance - unlike the segmenter (one architecture, SpillUNet), the
+    # instance: the
     # classifier checkpoint records its own `architecture` (app/ml/train.py:
     # `"architecture": model.__class__.__name__`), which must be read
     # BEFORE the right shape can be instantiated for load_state_dict(strict
@@ -122,11 +123,13 @@ def main(argv=None) -> int:
         ("classifier", _CLASSIFIER_CANDIDATES,
          lambda arch_name: _CLASSIFIER_ARCHITECTURE_CLASSES.get(arch_name, SceneClassifier)(in_channels=2, num_classes=3),
          "classifier_real_best.onnx", ["logits"], {0: "batch"}),
-        ("segmenter", _SEGMENTER_CANDIDATES, lambda arch_name: SpillUNet(in_channels=2, out_channels=1),
-         "spill_unet_real_best.onnx", ["logits"], {0: "batch", 2: "height", 3: "width"}),
+        ("segmenter", _SEGMENTER_CANDIDATES, lambda arch_name: SEGMENTERS[arch_name](in_channels=2, out_channels=1),
+         _SEGMENTER_ONNX_FILE, ["logits"], {0: "batch", 2: "height", 3: "width"}),
     ]
 
     for role, candidates, model_factory, out_name, output_names, out_axes in jobs:
+        if args.only and role != args.only:
+            continue
         src_name, src_path, provenance = first_existing(candidates)
         if src_path is None:
             print(f"SKIP {role}: no checkpoint found among "
@@ -138,7 +141,7 @@ def main(argv=None) -> int:
         if state_dict is None:
             print(f"ERROR {role}: {src_name} is not a recognizable state_dict.", file=sys.stderr)
             return 1
-        architecture_name = raw.get("architecture", "SceneClassifier") if isinstance(raw, dict) else "SceneClassifier"
+        architecture_name = (raw.get("architecture") if isinstance(raw, dict) else None) or ("SceneClassifier" if role == "classifier" else "SpillUNet")
         model = model_factory(architecture_name)
         model.load_state_dict(state_dict, strict=True)
         model.eval()
@@ -237,7 +240,7 @@ def main(argv=None) -> int:
             "opset": actual_opset,
             "opset_requested": OPSET,
             "input_name": "input",
-            "input_layout": "NCHW (N, 2=[VH,VV], H, W); H and W dynamic, each divisible by 4",
+            "input_layout": "NCHW (N, 2=[VH,VV], H, W); H and W dynamic, each divisible by " + ("4" if role == "classifier" else "32"),
             "output_names": output_names,
             "output_is_logits": True,
             "class_labels": class_labels,
@@ -270,9 +273,9 @@ def main(argv=None) -> int:
                 "generated_by": "app/ml/export_onnx.py",
                 "generated_at": datetime.now(timezone.utc).isoformat(),
                 "note": (
-                    "Records which real checkpoint each .onnx was exported from, and that "
-                    "checkpoint's sha256 at export time. app/ml/onnx_engine.py re-verifies "
-                    "this before it will report ML_REAL_ZENODO_TRAINED."
+                    "Records which real checkpoint each .onnx was exported from, plus SHA-256 digests for the .onnx graph "
+                    "and every external weight shard (.onnx.data). app/ml/onnx_engine.py verifies all digests before "
+                    "creating an InferenceSession."
                 ),
                 "models": existing,
             },
