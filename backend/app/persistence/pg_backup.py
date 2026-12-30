@@ -252,8 +252,8 @@ def _notify_webhook(webhook_url: str | None, payload: dict[str, Any]) -> None:
         )
         with urllib.request.urlopen(req, timeout=10):
             pass
-    except Exception:
-        pass
+    except Exception as exc:  # the backup itself is unaffected; the address may hold a secret, so it is not printed
+        print(f"WARNING: the backup notification was not delivered ({type(exc).__name__}).", file=sys.stderr)
 
 
 def _verify_sha256_sidecar(target: Path, sha256_file: Path, *, allow_missing: bool = False) -> tuple[str, bool]:
