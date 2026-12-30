@@ -18,7 +18,7 @@ export default function KpiCards({ investigation }) {
   const origin = investigation.drift.probable_origin
   const top = investigation.candidates.find((c) => c.final_score > 0) // sorted by score
   const provenanceInfo = getConfidencePresentation(investigation.satellite)
-  const areaNote = investigation.satellite.detector_provenance === DETECTOR_PROVENANCE.ML_REAL ? ' · usually an underestimate' : ''
+  const areaNote = investigation.satellite.detector_provenance === DETECTOR_PROVENANCE.ML_REAL ? ' · rough estimate' : ''
   const locationUnknown = isLocationUnknown(investigation)
   const unknown = locationUnknown ? 'Location unknown' : isTimeUnknown(investigation) ? 'Image time unknown' : null
 

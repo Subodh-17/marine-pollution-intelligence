@@ -58,14 +58,14 @@ describe('score wording', () => {
 })
 
 describe('spill area', () => {
-  it('says the model usually underestimates it', () => {
+  it('says it is a rough estimate', () => {
     render(<KpiCards investigation={investigation(satellite('Oil'))} />)
-    expect(screen.getByText(/usually an underestimate/i)).toBeInTheDocument()
+    expect(screen.getByText(/rough estimate/i)).toBeInTheDocument()
   })
 
   it('makes no such claim for the classical detector', () => {
     render(<KpiCards investigation={investigation(satellite('Oil', { detector_provenance: DETECTOR_PROVENANCE.CLASSICAL }))} />)
-    expect(screen.queryByText(/underestimate/i)).toBeNull()
+    expect(screen.queryByText(/rough estimate/i)).toBeNull()
   })
 })
 

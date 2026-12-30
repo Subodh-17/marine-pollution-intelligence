@@ -126,7 +126,7 @@ The full, always current list is at `/docs` on a running server. The main addres
 
 ## Models and accuracy
 
-- **Models:** a scene classifier (`SceneClassifierV2`) and a slick outliner (`SpillUNet`), run with ONNX Runtime on a normal processor. Their files are checked against recorded fingerprints before they are loaded.
+- **Models:** a scene classifier (`SceneClassifierV2`) and two networks that outline the slick (`SpillUNet` and a deeper one; a pixel counts as oil when either says so), run with ONNX Runtime on a normal processor. Their files are checked against recorded fingerprints before they are loaded.
 - **Training data:** the [Sentinel-1 SAR Oil Spill dataset](https://doi.org/10.5281/zenodo.8346860) by Trujillo-Acatitla et al., licence CC BY 4.0. It is not included here; see [DATASET_SETUP.md](docs/DATASET_SETUP.md) and [DATASET_LICENSE.md](docs/DATASET_LICENSE.md).
 - **Input:** both channels (VV and VH) are needed for an oil verdict. If the file does not name them, the app asks for the order.
 
@@ -138,11 +138,11 @@ The full, always current list is at `/docs` on a running server. The main addres
 | When it says "Oil", how often is it oil? | **85.7%** (72 of 84) |
 | How many oil scenes does it recognise? | **85.7%** (72 of 84) |
 | How many scenes without oil does it call "Oil"? | **4.2%** (12 of 285) |
-| How much of the oil area does it outline? | **39.9%** of all oil pixels |
+| How much of the oil area does it outline? | **50.5%** of all oil pixels; 93.1% of what it outlines is oil |
 
-Source: [`full_pipeline_evaluation.json`](backend/data/ml_checkpoints/full_pipeline_evaluation.json), measured on 28 December 2026. The app refuses images that are more than half empty; the 32 such scenes count as wrong and were not checked for overlap.
+Source: [`full_pipeline_evaluation.json`](backend/data/ml_checkpoints/full_pipeline_evaluation.json), measured on 28 December 2026; the outline figures on 30 December 2026, after the second outline network was added. Two earlier outline models had been scored on these scenes before, so the outline figures may be slightly flattering. The app refuses images that are more than half empty; the 32 such scenes count as wrong and were not checked for overlap.
 
-**81 scenes are left out.** The full test set has 450 scenes, but 81 show the same radar picture as a training scene. With them, the verdict is right 75.6% of the time (340 of 450) and the app outlines 42.4% of the oil. See the [model card](MODEL_CARD.md).
+**81 scenes are left out.** The full test set has 450 scenes, but 81 show the same radar picture as a training scene. With them, the verdict is right 75.6% of the time (340 of 450) and the app outlines 53.2% of the oil. See the [model card](MODEL_CARD.md).
 
 ### Scientific validation status
 
@@ -153,7 +153,7 @@ The two models score higher when tested on their own (for example, 96.3% oil pre
 ## Known limits
 
 - **False alarms in real use will be more common than above.** A third of the test scenes contain oil; real sea images rarely do.
-- **Large slicks are outlined only partly:** about 30% of the oil pixels where a slick covers more than 11% of the image.
+- **Large slicks are outlined only partly:** about 39% of the oil pixels where a slick covers more than 11% of the image.
 - **Lookalikes are the weakest class.** Check them by eye.
 - **A model score is not the chance of being right.** The app shows the measured hit rate next to each score.
 - **Location** is read from GeoTIFFs in latitude/longitude or WGS 84 UTM. Without it there is no area, drift or ship comparison.

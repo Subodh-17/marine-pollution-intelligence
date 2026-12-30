@@ -237,7 +237,7 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
         )}
         {detector === 'ml' && (
           <p style={{ fontSize: 13, color: 'var(--signal-amber)', lineHeight: 1.5, margin: '4px 0 10px' }}>
-            Strict ML Mode: Runs trained deep learning models (SpillUNet + SceneClassifierV2; provenance: ML_REAL_ZENODO_TRAINED). Requires dual-polarization (VV+VH) SAR input.
+            Strict ML Mode: Runs trained deep learning models (a scene classifier and two outline networks; provenance: ML_REAL_ZENODO_TRAINED). Requires dual-polarization (VV+VH) SAR input.
           </p>
         )}
         {detector === 'classical' && (
