@@ -267,8 +267,8 @@ def _release_or_force_cleanup_lease(lease_id: str | None) -> Exception | None:
             try:
                 from app.persistence.artifacts import _release_owner_liveness_lock_handle_only
                 _release_owner_liveness_lock_handle_only(lease_id)
-            except Exception:
-                pass
+            except Exception as clean_exc:
+                _log.warning("lease_lock_release_failed", extra={"lease_id": lease_id, "error": str(clean_exc)})
         return rel_exc
 
 
@@ -622,8 +622,8 @@ def _ensure_schema_sqlite(conn: sqlite3.Connection, path: str) -> None:
     if path != ":memory:" and not read_only:
         try:
             conn.execute("PRAGMA journal_mode = WAL;")
-        except Exception:
-            pass
+        except Exception as clean_exc:
+            _log.warning("sqlite_wal_mode_not_enabled", extra={"path": path, "error": str(clean_exc)})
     fully_initialized = True
     try:
         conn.executescript(_SCHEMA)
@@ -2230,8 +2230,8 @@ def save_investigation(
                 try:
                     from app.persistence.artifacts import _release_owner_liveness_lock_handle_only
                     _release_owner_liveness_lock_handle_only(held_id)
-                except Exception:
-                    pass
+                except Exception as clean_exc:
+                    _log.warning("lease_lock_release_failed", extra={"lease_id": held_id, "error": str(clean_exc)})
         _LAST_SAVE_RESULT.set(
             {
                 "investigation_id": inv_id,
@@ -2272,8 +2272,8 @@ def save_investigation(
                 try:
                     from app.persistence.artifacts import _release_owner_liveness_lock_handle_only
                     _release_owner_liveness_lock_handle_only(held_id)
-                except Exception:
-                    pass
+                except Exception as clean_exc:
+                    _log.warning("lease_lock_release_failed", extra={"lease_id": held_id, "error": str(clean_exc)})
         _LAST_SAVE_RESULT.set(
             {
                 "investigation_id": inv_id,
@@ -2303,8 +2303,8 @@ def save_investigation(
                 try:
                     from app.persistence.artifacts import _release_owner_liveness_lock_handle_only
                     _release_owner_liveness_lock_handle_only(held_id)
-                except Exception:
-                    pass
+                except Exception as clean_exc:
+                    _log.warning("lease_lock_release_failed", extra={"lease_id": held_id, "error": str(clean_exc)})
         db_target_path = None if _using_postgres() else _db_path()
         category, _safe_msg = _classify_summary_error(e, "write", db_target_path)
         if category in ("database_unavailable", "database_missing", "database_readonly"):

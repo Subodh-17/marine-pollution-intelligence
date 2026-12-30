@@ -121,8 +121,8 @@ def _load_classifier_checkpoint(checkpoint_path: str, device: "torch.device"):
     if isinstance(mapping, dict) and len(mapping) == len(DEFAULT_CLASS_LABELS):
         try:
             class_labels = [mapping[i] for i in range(len(DEFAULT_CLASS_LABELS))]
-        except Exception:
-            pass
+        except Exception as clean_exc:
+            print(f"WARNING: class mapping {mapping!r} unreadable ({clean_exc!r}); default labels used", file=sys.stderr)
     return model, raw, class_labels
 
 

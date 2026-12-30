@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -655,8 +656,8 @@ def main():
         try:
             with open(real_report_path, "r", encoding="utf-8") as f_re:
                 real_eval = json.load(f_re)
-        except Exception:
-            pass
+        except Exception as clean_exc:
+            print(f"WARNING: {real_report_path} unreadable ({clean_exc!r}); treated as missing", file=sys.stderr)
 
     # Evaluate three-tier gates
     gates = evaluate_three_tier_gates(benchmarks, held_out_present, real_eval=real_eval)

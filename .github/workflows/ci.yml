@@ -40,7 +40,7 @@ jobs:
 
       - name: Run Backend Pytest Suite
         run: |
-          pytest -rs backend/tests
+          pytest -rs backend/tests --cov=backend/app --cov-report=term
 
   security-and-static:
     name: Secret Hygiene & Static Checks
@@ -79,7 +79,10 @@ jobs:
         run: npm --prefix frontend run lint
 
       - name: Run Frontend Tests
-        run: npm --prefix frontend test
+        working-directory: frontend
+        run: |
+          npm install --no-save --no-audit --no-fund @vitest/coverage-v8@$(node -p "require('vitest/package.json').version")
+          npm test -- --coverage.enabled --coverage.include='src/**/*.{js,jsx}' --coverage.exclude='src/test/**' --coverage.reporter=text
 
       - name: Build Frontend
         run: npm --prefix frontend run build
