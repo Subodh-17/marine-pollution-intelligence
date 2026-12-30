@@ -11,7 +11,7 @@ remains accurate **about them**.
 |---|---|
 | Training data | Real Sentinel-1 SAR Zenodo Oil Spill Dataset (Parts I–III) |
 | Classifier | `classifier_real_promoted.pth` — real Zenodo-trained `SceneClassifierV2`, val accuracy 0.9249 |
-| Segmenter | `spill_unet_real_promoted.pt` — real Zenodo-trained, epoch 18 |
+| Segmenter | `outline_two_networks_promoted.pt` — `SpillUNet` (`spill_unet_real_promoted.pt`, epoch 18) and a deeper network, both real Zenodo-trained; a pixel is oil when either says so |
 | Class ordering | `{0: Oil, 1: No-Oil, 2: Lookalike}` (read from the checkpoint's own `class_mapping`) |
 | Preprocessing | `sar_percentile_1_99_minmax_v1` (per-image 1st/99th-percentile min-max) |
 | Segmentation threshold | `sigmoid > 0.5` |
@@ -20,9 +20,11 @@ remains accurate **about them**.
 | Local/GPU inference | PyTorch CPU/CUDA where available |
 | Internal provenance | `ML_REAL_ZENODO_TRAINED` |
 
-**Whole app** (what an upload gets; from `full_pipeline_evaluation.json`, 450 held-out scenes, measured 2026-12-23 at revision `c3cc66f`): accuracy **75.6%** (81.3% of the 418 scenes it accepted), oil precision **91.6%**, oil recall **87.3%**, scenes without oil called oil **4.0%**, oil pixels outlined **42.4%**.
+**Whole app** (what an upload gets; from `full_pipeline_evaluation.json`, 450 held-out scenes, measured 2026-12-23 at revision `c3cc66f`): accuracy **75.6%** (81.3% of the 418 scenes it accepted), oil precision **91.6%**, oil recall **87.3%**, scenes without oil called oil **4.0%**, oil pixels outlined **53.2%** (with both outline networks, measured 2026-12-30).
 
-Segmenter alone, held-out test set (from `evaluation_report.json`, reflecting the audit corrections):
+To go back to `SpillUNet` alone, set `ML_SEGMENTER_ONNX=spill_unet_real_best.onnx`. A newly promoted `spill_unet_real_promoted.pt` is only used after `outline_two_networks_promoted.pt` is removed.
+
+`SpillUNet` alone, held-out test set (from `evaluation_report.json`, reflecting the audit corrections):
 - **Pixel-Pooled (All 450 scenes):** Precision **0.7915**, Recall **0.3949**, F1/Dice **0.5269**, IoU **0.3577**, Pixel accuracy **0.9765**.
 - **Oil-Scene Macro (150 Oil scenes):** Precision **0.9322**, Recall **0.6886**, F1/Dice **0.7382**, IoU **0.6324**.
 - **Overall Scene Mean (Historical):** Precision **0.7485**, Recall **0.8962**, F1 **0.6838**, IoU **0.6486** (inflated by empty-mask recall convention).

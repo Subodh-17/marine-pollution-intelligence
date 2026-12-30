@@ -1416,7 +1416,7 @@ def run_investigation(
                     "model score is not the chance that it is right; not a validated detector)"
                 ),
                 "ML_REAL_ZENODO_TRAINED": (
-                    "ML model (PyTorch SpillUNet, trained on the real Zenodo Sentinel-1 SAR Oil Spill "
+                    "ML model (scene classifier and slick outline networks, trained on the real Zenodo Sentinel-1 SAR Oil Spill "
                     "Dataset - see docs/DATASET_SETUP.md and the evaluation report for "
                     "test-set metrics before treating this as validated for a new deployment context)"
                 ),

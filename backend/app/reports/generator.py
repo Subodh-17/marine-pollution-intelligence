@@ -340,7 +340,7 @@ def generate_markdown_report(inv: Investigation) -> str:
             f"- Area in km², length, width, orientation and coordinates: **not available, the scene's location is unknown**"
         )
     elif geo:
-        area_note = " (usually smaller than the real slick, see model limitations)" if detector_provenance == "ML_REAL_ZENODO_TRAINED" else ""
+        area_note = " (rough estimate, see model limitations)" if detector_provenance == "ML_REAL_ZENODO_TRAINED" else ""
         lines.append(
             f"- Area: **{geo['area_km2']} km²**{area_note}\n"
             f"- Length: **{geo['length_km']} km**  |  Width: **{geo['width_km']} km**\n"

@@ -20,7 +20,7 @@ from app.ml.onnx_engine import ONNX_AVAILABLE, MANIFEST_FILENAME
 
 _ARTIFACTS_PRESENT = all(
     os.path.exists(os.path.join(CHECKPOINT_DIR, p))
-    for p in ("classifier_real_best.onnx", "spill_unet_real_best.onnx", MANIFEST_FILENAME)
+    for p in ("classifier_real_best.onnx", "outline_two_networks.onnx", MANIFEST_FILENAME)
 )
 requires_onnx = pytest.mark.skipif(
     not (ONNX_AVAILABLE and _ARTIFACTS_PRESENT),
