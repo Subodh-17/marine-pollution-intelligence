@@ -541,8 +541,8 @@ class MLDetectorEngine:
                 if isinstance(mapping, dict) and len(mapping) == 3:
                     try:
                         self.class_labels = [mapping[i] for i in range(3)]
-                    except Exception:
-                        pass
+                    except Exception as clean_exc:
+                        _log.warning("classifier_class_mapping_unreadable", extra={"class_mapping": str(mapping), "error": str(clean_exc)})
             except Exception as e:
                 self.load_errors.append(f"classifier: {e}")
         else:

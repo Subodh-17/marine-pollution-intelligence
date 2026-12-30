@@ -659,8 +659,8 @@ def _release_owner_liveness_lock_locked(lease_id: str, *, unlink_file: bool = Tr
         if os.path.lexists(lock_path) and not _is_reparse_or_link(lock_path) and _is_confined(lroot, lock_path):
             try:
                 _retry_transient_fs_op(lambda p=lock_path: os.remove(p))
-            except OSError:
-                pass
+            except OSError as clean_exc:
+                _log.warning("owner_lock_file_not_removed", extra={"path": lock_path, "error": str(clean_exc)})
 
 
 def _is_lock_contention_error(exc: OSError) -> bool:
@@ -831,8 +831,8 @@ def _write_lease_file_atomically(
             fh.flush()
             try:
                 os.fsync(fh.fileno())
-            except OSError:
-                pass
+            except OSError as clean_exc:
+                _log.warning("lease_file_not_flushed_to_disk", extra={"path": target, "error": str(clean_exc)})
         _reject_symlink_component(ldir, "leases directory")
         _reject_symlink_component(target, "lease file")
         if not _is_confined(norm_root, ldir):
@@ -1566,8 +1566,8 @@ def _collect_lease_refs(root: str, now: float, *, prune_expired: bool = False) -
                                     _LONG_LIVED_WARN_STATE.pop(lid, None)
                                 try:
                                     _retry_transient_fs_op(lambda p=fpath: os.remove(p))
-                                except OSError:
-                                    pass
+                                except OSError as clean_exc:
+                                    _log.warning("expired_lease_file_not_removed", extra={"path": fpath, "error": str(clean_exc)})
                                 # Re-acquire & verify OS lock before unlinking `.owner.lock` (C11).
                                 cleanup_state, cleanup_detail = _probe_owner_lock_state_locked(
                                     root, norm_root, lid, unlink_if_free=True
@@ -1839,8 +1839,8 @@ def store_png_bytes(
                             fh.flush()
                             try:
                                 os.fsync(fh.fileno())
-                            except OSError:
-                                pass
+                            except OSError as clean_exc:
+                                _log.warning("artifact_not_flushed_to_disk", extra={"path": target, "error": str(clean_exc)})
                         # Re-verify confinement immediately prior to os.replace (IR-11)
                         _reject_symlink_component(blobs_dir, "blobs directory")
                         _reject_symlink_component(shard_dir, "shard directory")
@@ -2351,8 +2351,8 @@ def _scan_and_optionally_prune(
                     for tmp_f in stale_temps:
                         try:
                             _safe_unlink_victim(norm_root, tmp_f, blobs_root)
-                        except OSError:
-                            pass
+                        except OSError as clean_exc:
+                            _log.warning("stale_temp_file_not_removed", extra={"path": tmp_f, "error": str(clean_exc)})
 
                     if victims:
                         if _db_change_signature() != pre_db_sig:

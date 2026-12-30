@@ -1,3 +1,4 @@
 # Development and test-only dependencies (not required for production serving).
 -r requirements.txt
 pytest>=8.0
+pytest-cov>=6.0
