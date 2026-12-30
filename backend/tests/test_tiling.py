@@ -15,7 +15,7 @@ from app.ml.onnx_engine import ONNX_AVAILABLE, MANIFEST_FILENAME
 CKPT_DIR = os.path.abspath(detector_mod.CHECKPOINT_DIR)
 _ARTIFACTS_PRESENT = all(
     os.path.exists(os.path.join(CKPT_DIR, p)) for p in
-    ("classifier_real_best.onnx", "spill_unet_real_best.onnx", MANIFEST_FILENAME)
+    ("classifier_real_best.onnx", "outline_two_networks.onnx", MANIFEST_FILENAME)
 )
 requires_onnx = pytest.mark.skipif(
     not (ONNX_AVAILABLE and _ARTIFACTS_PRESENT),

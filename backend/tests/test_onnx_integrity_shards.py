@@ -64,7 +64,7 @@ class TestOnnxExternalShardIntegrity:
         backend = OnnxBackend(CKPT_DIR, _CLASSIFIER_ONNX_FILE, _SEGMENTER_ONNX_FILE)
         assert backend.classifier_loaded and backend.segmenter_loaded, backend.load_errors
         assert "classifier_real_best.onnx.data" in backend.external_data_checksums["classifier"]
-        assert "spill_unet_real_best.onnx.data" in backend.external_data_checksums["segmenter"]
+        assert "outline_two_networks.onnx.data" in backend.external_data_checksums["segmenter"]
         info = backend.get_onnx_info()
         assert info["calibration"]["available"] is True
 
@@ -112,7 +112,7 @@ class TestOnnxExternalShardIntegrity:
     def test_missing_external_data_shard_refused(self, tmp_path):
         staging = tmp_path / "ckpt"
         shutil.copytree(CKPT_DIR, staging)
-        (staging / "spill_unet_real_best.onnx.data").unlink()
+        (staging / "outline_two_networks.onnx.data").unlink()
 
         backend = OnnxBackend(str(staging), _CLASSIFIER_ONNX_FILE, _SEGMENTER_ONNX_FILE)
         assert not backend.segmenter_loaded

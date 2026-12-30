@@ -150,6 +150,7 @@ def _with_env_override(env_var: str, static_candidates: list) -> list:
 
 
 _SEGMENTER_CANDIDATES = _with_env_override("ML_SEGMENTER_CHECKPOINT", [
+    ("outline_two_networks_promoted.pt", PROVENANCE_ML_REAL),
     ("spill_unet_real_promoted.pt", PROVENANCE_ML_REAL),
     ("spill_unet.pt", PROVENANCE_ML_SYNTHETIC),
 ])
@@ -168,7 +169,7 @@ _CLASSIFIER_CANDIDATES = _with_env_override("ML_CLASSIFIER_CHECKPOINT", [
 # from these names - onnx_engine.py re-derives it from the export manifest plus
 # a checksum re-check of the source checkpoint (see its module docstring).
 _CLASSIFIER_ONNX_FILE = os.environ.get("ML_CLASSIFIER_ONNX", "").strip() or "classifier_real_best.onnx"
-_SEGMENTER_ONNX_FILE = os.environ.get("ML_SEGMENTER_ONNX", "").strip() or "spill_unet_real_best.onnx"
+_SEGMENTER_ONNX_FILE = os.environ.get("ML_SEGMENTER_ONNX", "").strip() or "outline_two_networks.onnx"
 
 RUNTIME_ONNX_CPU = "onnxruntime_cpu"
 RUNTIME_PYTORCH = "pytorch"
@@ -470,14 +471,14 @@ class MLDetectorEngine:
         self.external_data_checksums = {k: dict(v) for k, v in getattr(backend, "external_data_checksums", {}).items()}
         self.classifier_checkpoint_path = backend.classifier_checkpoint_path
         self.segmenter_checkpoint_path = backend.segmenter_checkpoint_path
-        self.segmenter_checkpoint_metadata = {}
+        self.segmenter_checkpoint_metadata = {"architecture": backend.segmenter_architecture}
         if backend.class_labels:
             self.class_labels = list(backend.class_labels)
         self.load_errors.extend(backend.load_errors)
         return True
 
     def _load_pytorch(self, checkpoint_dir: str):
-        from app.ml.architectures import SceneClassifier, SceneClassifierV2, SpillUNet
+        from app.ml.architectures import SEGMENTERS, SceneClassifier, SceneClassifierV2, SpillUNet
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         # The classifier is instantiated lazily, below, once the checkpoint's
         # own recorded `architecture` field (app/ml/train.py: `"architecture":
@@ -554,6 +555,7 @@ class MLDetectorEngine:
                 sd = _extract_state_dict(raw)
                 if sd is None:
                     raise ValueError("checkpoint format not recognized as a state_dict")
+                self.segmenter = SEGMENTERS[raw.get("architecture", "SpillUNet")](in_channels=2, out_channels=1).to(self.device)
                 self.segmenter.load_state_dict(sd, strict=True)
                 self.segmenter_loaded = True
                 self.segmenter_provenance = seg_provenance
@@ -671,7 +673,7 @@ class MLDetectorEngine:
         seg_meta = getattr(self, "segmenter_checkpoint_metadata", {}) or {}
 
         if is_real:
-            model_name = "SpillUNet (Zenodo-trained)"
+            model_name = f"{seg_meta.get('architecture', 'SpillUNet')} (Zenodo-trained)"
             dataset_used = "Real Zenodo Sentinel-1 SAR Oil Spill Dataset (Parts I-III)"
             limitations = [
                 "Trained on a research-published dataset - performance on Sentinel-1 scenes with "
@@ -694,6 +696,8 @@ class MLDetectorEngine:
                     f"{whole_app['oil_scenes_recognised']} oil scenes it recognised, typically "
                     f"{whole_app['median_area_ratio']:.0%} of the real slick, and far less for very large slicks.",
                     *whole_app["caveats"],
+                    *(["The outline joins two networks. The training date, scene counts and training curve shown are those of the first one, SpillUNet."]
+                      if seg_meta.get("architecture") == "TwoNetworkOutline" else []),
                 ]
         else:
             model_name = "SpillUNet (synthetic-trained prototype)"
@@ -1084,6 +1088,10 @@ class MLDetectorEngine:
                     "checkpoint could not be independently re-verified by content hash."
                 )
 
+        if self.get_model_info().get("architecture") == "TwoNetworkOutline":
+            caveats.insert(0, "The segmentation figures from this report are for the first outline network alone (SpillUNet). The app uses two networks "
+                              "together; how much of the oil area they outline is under whole-app accuracy.")
+
         overall = report.get("overall") or {}
         if not overall or not overall.get("n_scenes"):
             empty["reason"] = "evaluation_report.json exists but scored zero test scenes."
@@ -1218,13 +1226,13 @@ class MLDetectorEngine:
 
         Thresholding stays with the caller (`> 0.5`) so postprocessing is
         shared by both runtimes rather than duplicated per backend.
-        SpillUNet applies two 2x downsampling/upsampling stages, so inputs whose
-        height or width are not divisible by 4 are edge-padded on the bottom/right
+        The deeper network halves its input five times, so inputs whose
+        height or width are not divisible by 32 are edge-padded on the bottom/right
         and cropped back to exact (H, W) after inference.
         """
         _, h, w = stacked.shape
-        pad_h = (4 - (h % 4)) % 4
-        pad_w = (4 - (w % 4)) % 4
+        pad_h = -h % 32
+        pad_w = -w % 32
         model_in = (
             np.pad(stacked, ((0, 0), (0, pad_h), (0, pad_w)), mode="edge")
             if (pad_h or pad_w) else stacked
