@@ -216,6 +216,28 @@ ping is deliberately not used: free hours are shared by all services in the acco
 - **Go back, website:** Vercel dashboard, *Deployments*, choose the last good one, *Promote to Production*.
 - Check `GET /ready` afterwards. If a release changed the database structure, read its pull request first.
 
+### Back up and restore the database
+
+The free database plan keeps six hours of history and no saved backup (checked 2026-12-30), so a mistake found the next
+day can only be undone from a copy you made. Run this in `backend/`, on a computer with PostgreSQL tools at least as new
+as the server, before every release that changes the database and once a week otherwise:
+
+```bash
+export DATABASE_URL='<direct address, without "-pooler">'
+python -m app.persistence.pg_backup backup --dest <folder outside the repository>
+```
+
+Then prove that the copy works, by restoring it into an empty database that is not the live one:
+
+```bash
+export RESTORE_DATABASE_URL='postgresql://user:password@localhost:5432/restore_check'
+python -m app.persistence.pg_backup restore --file <the .dump file>
+```
+
+`--encrypt` protects the copy with `BACKUP_ENCRYPTION_PASSPHRASE`; without that passphrase it cannot be opened again. The
+copy holds accounts and password hashes, so keep it private. To go back, restore into a new empty database, point
+`DATABASE_URL` at it, and check `GET /ready`.
+
 ### Health & readiness
 
 Configure Render's health check to hit `GET /health` (liveness - "is the
