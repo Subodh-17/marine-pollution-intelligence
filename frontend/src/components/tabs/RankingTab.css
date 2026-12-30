@@ -122,3 +122,17 @@
   font-size: 13px;
   color: var(--text-secondary);
 }
+
+/* Phones: one block per ship, so the score is on screen without sideways scrolling. */
+@media (max-width: 640px) {
+  .rank-table, .rank-table tbody { display: block; }
+  .rank-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .rank-table tbody tr { display: grid; grid-template-columns: 24px 1fr 1fr; gap: 10px 12px; padding: 14px 8px; }
+  .rank-table td { padding: 0; }
+  .rank-table td:nth-child(2) { grid-column: 2 / -1; font-weight: 600; }
+  .rank-table td[data-label]:nth-child(odd) { grid-column: 2; }
+  .rank-table td[data-label="Score"] { grid-column: 2 / -1; }
+  .rank-table td[data-label]::before { content: attr(data-label); display: block; font-size: 12.5px; color: var(--text-muted); font-family: var(--font-body); }
+  .ranking-filter-group, .ranking-field { width: 100%; }
+  .ranking-field input, .ranking-field select { min-height: 44px; }
+}

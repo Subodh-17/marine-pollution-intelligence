@@ -41,10 +41,9 @@ export default function AuthLoginModal({ onClose, onLogin, onRegister }) {
   return (
     <>
       <div className="drawer-backdrop" onClick={() => { if (!busy) onClose() }} />
-      <form
+      <div
         ref={dialogRef}
         tabIndex={-1}
-        onSubmit={submit}
         className="panel modal-dialog-panel"
         role="dialog"
         aria-modal="true"
@@ -54,78 +53,80 @@ export default function AuthLoginModal({ onClose, onLogin, onRegister }) {
           zIndex: 905, width: 440, maxWidth: '92vw',
         }}
       >
-        <h3 id="auth-login-title" style={{ marginTop: 0, fontFamily: 'var(--font-display)' }}>
-          {creating ? 'Create an account' : 'Sign in'}
-        </h3>
-        <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-          {creating
-            ? 'Your investigations and images are saved to your account, and other accounts cannot open them.'
-            : 'You need an account to run an analysis and to see saved investigations and images.'}
-        </p>
-        {error && (
-          <div role="alert" style={{ color: 'var(--signal-coral)', fontSize: 13, marginBottom: 10 }}>
-            {error}
+        <form onSubmit={submit}>
+          <h3 id="auth-login-title" style={{ marginTop: 0, fontFamily: 'var(--font-display)' }}>
+            {creating ? 'Create an account' : 'Sign in'}
+          </h3>
+          <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+            {creating
+              ? 'Your investigations and images are saved to your account, and other accounts cannot open them.'
+              : 'You need an account to run an analysis and to see saved investigations and images.'}
+          </p>
+          {error && (
+            <div role="alert" style={{ color: 'var(--signal-coral)', fontSize: 13, marginBottom: 10 }}>
+              {error}
+            </div>
+          )}
+          <label style={{ display: 'block', marginBottom: 10, fontSize: 13, color: 'var(--text-secondary)' }}>
+            Username
+            <input
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
+              maxLength={128}
+              required
+              style={{ width: '100%', marginTop: 4, padding: '8px 10px' }}
+            />
+          </label>
+          <label style={{ display: 'block', marginBottom: 14, fontSize: 13, color: 'var(--text-secondary)' }}>
+            Password
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete={creating ? 'new-password' : 'current-password'}
+              maxLength={1024}
+              required
+              style={{ width: '100%', marginTop: 4, padding: '8px 10px' }}
+            />
+          </label>
+          {creating && (
+            <>
+              <label style={{ display: 'block', marginBottom: 10, fontSize: 13, color: 'var(--text-secondary)' }}>
+                Repeat password
+                <input
+                  type="password"
+                  value={repeat}
+                  onChange={(e) => setRepeat(e.target.value)}
+                  autoComplete="new-password"
+                  maxLength={1024}
+                  required
+                  style={{ width: '100%', marginTop: 4, padding: '8px 10px' }}
+                />
+              </label>
+              <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                Use at least {MIN_PASSWORD} characters. A forgotten password cannot be reset here, so keep it safe.
+              </p>
+            </>
+          )}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ marginRight: 'auto' }}
+              onClick={() => { setCreating(c => !c); setRepeat(''); setError(null) }}
+              disabled={busy}
+            >
+              {creating ? 'I have an account' : 'Create an account'}
+            </button>
+            <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
+            <button type="submit" className="btn-run-demo" disabled={busy || !username.trim() || !password || (creating && !repeat)}>
+              {creating ? (busy ? 'Creating…' : 'Create account') : (busy ? 'Signing in…' : 'Sign in')}
+            </button>
           </div>
-        )}
-        <label style={{ display: 'block', marginBottom: 10, fontSize: 13, color: 'var(--text-secondary)' }}>
-          Username
-          <input
-            type="text"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            autoComplete="username"
-            maxLength={128}
-            required
-            style={{ width: '100%', marginTop: 4, padding: '8px 10px' }}
-          />
-        </label>
-        <label style={{ display: 'block', marginBottom: 14, fontSize: 13, color: 'var(--text-secondary)' }}>
-          Password
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete={creating ? 'new-password' : 'current-password'}
-            maxLength={1024}
-            required
-            style={{ width: '100%', marginTop: 4, padding: '8px 10px' }}
-          />
-        </label>
-        {creating && (
-          <>
-            <label style={{ display: 'block', marginBottom: 10, fontSize: 13, color: 'var(--text-secondary)' }}>
-              Repeat password
-              <input
-                type="password"
-                value={repeat}
-                onChange={(e) => setRepeat(e.target.value)}
-                autoComplete="new-password"
-                maxLength={1024}
-                required
-                style={{ width: '100%', marginTop: 4, padding: '8px 10px' }}
-              />
-            </label>
-            <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-              Use at least {MIN_PASSWORD} characters. A forgotten password cannot be reset here, so keep it safe.
-            </p>
-          </>
-        )}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'flex-end' }}>
-          <button
-            type="button"
-            className="btn-secondary"
-            style={{ marginRight: 'auto' }}
-            onClick={() => { setCreating(c => !c); setRepeat(''); setError(null) }}
-            disabled={busy}
-          >
-            {creating ? 'I have an account' : 'Create an account'}
-          </button>
-          <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
-          <button type="submit" className="btn-run-demo" disabled={busy || !username.trim() || !password || (creating && !repeat)}>
-            {creating ? (busy ? 'Creating…' : 'Create account') : (busy ? 'Signing in…' : 'Sign in')}
-          </button>
-        </div>
-      </form>
+        </form>
+      </div>
     </>
   )
 }

@@ -205,7 +205,7 @@ def generate_markdown_report(inv: Investigation) -> str:
 
     lines = []
     lines.append("# MARINE POLLUTION INTELLIGENCE INVESTIGATION REPORT")
-    lines.append(f"\n**Investigation ID:** {inv.id}  \n**Generated:** {inv.created_at} UTC  \n**Mode:** {inv.mode}\n")
+    lines.append(f"\n**Investigation ID:** {inv.id}  \n**Generated:** {str(inv.created_at)[:16].replace('T', ' ')} UTC  \n**Mode:** {inv.mode}\n")
 
     lines.append("## Decision by a person")
     if inv.decisions:
