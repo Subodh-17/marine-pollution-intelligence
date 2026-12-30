@@ -765,8 +765,8 @@ def command_center(current_user: str = Depends(get_current_user)):
                     "slick_size_quartiles": rep.get("slick_size_quartiles"),
                     "benchmark_source": "zenodo_part3_test_split",
                 }
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("evaluation_report_unreadable", extra={"path": rep_path, "error": type(exc).__name__})
 
     ml_readiness = {
         "available": engine.available,
@@ -1537,8 +1537,8 @@ def _load_sample_diagnostics_index() -> dict[str, dict]:
             fname = os.path.basename(raw_in)
             if fname:
                 out[fname] = entry
-    except Exception:
-        pass
+    except Exception as exc:
+        _log.warning("sample_diagnostics_unreadable", extra={"path": diag_path, "error": type(exc).__name__})
     return out
 
 

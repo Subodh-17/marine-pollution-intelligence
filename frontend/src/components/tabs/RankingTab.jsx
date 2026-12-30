@@ -190,13 +190,13 @@ export default function RankingTab({ investigation, onSelectVessel }) {
                           {c.vessel_name || '—'}
                           <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>{c.vessel_type || 'Type not given'}</div>
                         </td>
-                        <td className="mmsi-cell">{c.mmsi}</td>
-                        <td>{c.min_distance_km} km</td>
-                        <td>{c.time_delta_hours} h</td>
-                        <td>
+                        <td className="mmsi-cell" data-label="MMSI">{c.mmsi}</td>
+                        <td data-label="Distance to slick">{c.min_distance_km} km</td>
+                        <td data-label="Time outside drift period">{c.time_delta_hours} h</td>
+                        <td data-label="Unusual behaviour">
                           <span className={`behaviour-tag ${level}`}>{level === 'none' ? 'normal' : level}</span>
                         </td>
-                        <td>
+                        <td data-label="Score">
                           <div className="score-cell">
                             <div className="score-track">
                               <div

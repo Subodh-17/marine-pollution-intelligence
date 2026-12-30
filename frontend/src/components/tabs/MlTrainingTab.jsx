@@ -306,14 +306,14 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                         className={`ml-pill-btn ${activeModel === 'classifier' ? 'ml-pill-btn--active' : ''}`}
                         onClick={() => setSelectedModel('classifier')}
                       >
-                        SceneClassifierV2 (40 Epochs)
+                        SceneClassifierV2 (40 epochs)
                       </button>
                       <button
                         type="button"
                         className={`ml-pill-btn ${activeModel === 'segmenter' ? 'ml-pill-btn--active' : ''}`}
                         onClick={() => setSelectedModel('segmenter')}
                       >
-                        SpillUNet (20 Epochs)
+                        SpillUNet (20 epochs)
                       </button>
                     </div>
                   )}
@@ -405,7 +405,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
               </div>
 
               {/* Training History Curves */}
-              <div className="ml-chart-wrap" style={{ height: 280 }}>
+              <div className="ml-chart-wrap" style={{ height: 300 }}>
                 <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={260}>
                   <LineChart data={epochs} margin={{ top: 14, right: metricView === 'both' ? 36 : 16, bottom: 0, left: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--border-hairline)" />
@@ -454,7 +454,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                         return [val, name]
                       }}
                     />
-                    <Legend wrapperStyle={{ fontSize: 13 }} />
+                    <Legend wrapperStyle={{ fontSize: 13, paddingTop: 10 }} />
                     {bestEpoch && (
                       <ReferenceLine
                         yAxisId="loss"
@@ -552,7 +552,8 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                       <div className="kpi-card"><div className="kpi-card__label">Oil Area Found</div><div className="kpi-card__value">{fmtPct(metrics.full_pipeline.oil_pixel_recall)}</div><div className="kpi-card__sub">of all oil pixels</div></div>
                     </div>
                     <div style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                      What users get from an upload, measured {metrics.full_pipeline.measured_on} on revision {metrics.full_pipeline.code_revision.slice(0, 7)}. The figures below test each model alone. {metrics.full_pipeline.caveats.join(' ')}
+                      What users get from an upload, measured {metrics.full_pipeline.measured_on} on revision {metrics.full_pipeline.code_revision.slice(0, 7)}. The figures below test each model alone.
+                      <ul className="ml-caveats-list">{metrics.full_pipeline.caveats.map((c) => <li key={c}>{c}</li>)}</ul>
                     </div>
                   </>
                 ) : (
@@ -647,7 +648,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                     <tbody>
                       {Object.entries(metrics.slick_size_quartiles).map(([qKey, q]) => (
                         <tr key={qKey} style={qKey === 'Q4_largest' ? { background: 'rgba(255, 107, 92, 0.08)' } : {}}>
-                          <td><strong>{qKey.replace('_', ' ')}</strong></td>
+                          <td><strong>{qKey.replaceAll('_', ' ')}</strong></td>
                           <td>{q.frame_coverage}</td>
                           <td>{fmtPct(q.share_of_oil_pixels)}</td>
                           <td style={{ color: qKey === 'Q4_largest' ? 'var(--signal-coral)' : 'var(--text-primary)', fontWeight: 'bold' }}>
@@ -656,7 +657,7 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
                           <td>{q.predicted_to_true_area_ratio != null ? `${q.predicted_to_true_area_ratio.toFixed(2)}x` : '—'}</td>
                           <td>
                             {qKey === 'Q4_largest' ? (
-                              <span style={{ color: 'var(--signal-coral)', fontSize: '13px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                              <span style={{ color: 'var(--signal-coral)', fontSize: '13px', display: 'flex', flexDirection: 'column', gap: '2px', minWidth: '240px' }}>
                                 <span>Under-segmentation: RF ~35–45px vs slicks 85–226px</span>
                                 <span style={{ color: 'var(--text-muted)', fontSize: '12.5px' }}>
                                   {info.multiscale_enabled === true
