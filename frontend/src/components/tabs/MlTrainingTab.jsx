@@ -563,12 +563,12 @@ function MlTrainingContent({ status, historyRes, metricsRes, onRetryHistory, onR
               {/* Honest Metric Hierarchy */}
               <div style={{ marginBottom: 'var(--sp-4)' }}>
                 <h3 style={{ fontSize: '14px', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', margin: '0 0 8px 0' }}>
-                  Segmentation accuracy, calculated three ways
+                  SpillUNet alone: accuracy, calculated three ways
                 </h3>
                 <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '10px', lineHeight: 1.5 }}>
                   Unweighted scene averages inflate recall when empty-mask scenes receive recall = 1.0. Honest pixel-pooled recall ({fmtPct(metrics.pixel_pooled?.recall)}) and oil-scene macro recall ({fmtPct(metrics.oil_scene_macro?.recall)}) are reported directly from backend evaluation artifacts.
                 </div>
-                <div className="table-scroll-wrap" tabIndex={0} role="region" aria-label="Segmentation accuracy, calculated three ways (scrolls sideways)">
+                <div className="table-scroll-wrap" tabIndex={0} role="region" aria-label="SpillUNet alone: accuracy, calculated three ways (scrolls sideways)">
                   <table className="ml-category-table" style={{ marginBottom: 'var(--sp-4)' }}>
                     <thead>
                       <tr>

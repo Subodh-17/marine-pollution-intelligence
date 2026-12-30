@@ -2,12 +2,12 @@
 
 What each part of the analysis does, how well it was measured, and what it cannot do. The measured figures come from
 the JSON files in [`backend/data/ml_checkpoints/`](backend/data/ml_checkpoints/), except the right-hand column of the table under Detection,
-which was calculated on 2026-12-28.
+which was calculated on 2026-12-28 (oil pixels: 2026-12-30).
 
 | Part | Method | Learned from data? | What was measured |
 | :--- | :--- | :--- | :--- |
 | Scene class (oil, no oil, lookalike) | `SceneClassifierV2`, a small convolutional network | Yes | 450 test scenes, 81 of them not fully unseen (see below) |
-| Slick outline | `SpillUNet`, a small U-Net | Yes | The same 450 test scenes |
+| Slick outline | `SpillUNet`, a small U-Net, and a deeper one that sees nearly the whole scene; a pixel is oil when either says so | Yes | The same 450 test scenes |
 | Single-band images | Classical dark-spot detection | No | Never above "needs human review" |
 | Age | Rule from shape and wind | No | Not validated |
 | Drift | 3% of wind plus surface current, with an ensemble for the origin regions | No | Not validated against real drift tracks |
@@ -29,21 +29,29 @@ in part, as a training scene. The overlap is in the dataset's own split. It was 
 | Right class; the 32 refused scenes count as wrong | 75.6% (95% interval 71.4% to 79.3%) | **72.1%** (67.3% to 76.4%) |
 | Oil precision / recall | 91.6% / 87.3% | **85.7% / 85.7%** |
 | Scenes without oil called oil | 4.0% (12 of 300) | **4.2%** (12 of 285) |
-| Oil pixels outlined | 42.4% | **39.9%** |
-| Oil pixels outlined, slicks that fill more than 11% of the image | 30.3% | **30.5%** |
+| Oil pixels outlined | 53.2% | **50.5%** |
+| Outlined pixels that are oil | 90.8% | **93.1%** |
+| Overlap of outline and real slick (IoU) | 50.5% | **48.7%** |
+| Oil pixels outlined, slicks that fill more than 11% of the image | 40.2% | **39.5%** |
 | Calibration error of the score (somewhat overconfident) | 0.071 | **0.083** |
 
 Most of the shared scenes contain oil, so the right-hand column has a smaller share of oil scenes (84 of 369, against 150 of 450). That alone
 lowers its oil precision somewhat.
 
-**Each model alone**, on all test scenes including the shared ones. The classifier got 79.3% right with the ONNX files (78.4% in the PyTorch run). The outline model found
+**The second outline network** was added on 2026-12-30. Before, the app outlined 39.9% of the oil pixels, with 96.0% of the outline being oil and an IoU of 39.3%.
+The gain in IoU is 9.4 points (95% range 6.6 to 13.0). The combination was chosen with copies of the networks on training regions those copies had not seen, and the conditions for using it were written
+down before it was scored here. Two earlier outline models had already been scored on these scenes, so the figures may be slightly flattering. The area came out more
+than a quarter too small in 14 of the 72 recognised oil scenes (32 before) and more than a quarter too large in 17 (8 before). On scenes without oil, 0.90% of the pixels
+are marked (0.83% before); if such marks are shown, the result says that the scene was not judged to be oil.
+
+**Each model alone**, on all test scenes including the shared ones. The classifier got 79.3% right with the ONNX files (78.4% in the PyTorch run). `SpillUNet` found
 39.5% of all oil pixels, with IoU 0.358. An older figure of 89.6% recall counted scenes without any oil as perfect; do not use it.
 
 **Limits**
 
 - The test scenes were looked at during development, so this is not an independent validation.
 - Training and validation scenes were split image by image, not by satellite pass. Neighbouring crops may be in both.
-- The outline misses most of a very large slick. Area is then too small.
+- The outline misses most of a very large slick. Area is then too small. For other slicks it can be off in either direction.
 - Lookalikes such as algae, calm water and ship wakes are the main cause of errors.
 - The result is a likely slick, not a confirmed one. It says nothing about thickness, volume or cause.
 
