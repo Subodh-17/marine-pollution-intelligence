@@ -90,7 +90,7 @@ def test_detector_calls_it_a_model_score():
 def test_model_limitations_state_whole_app_accuracy_and_small_areas(evaluation):
     text = " ".join(get_ml_engine().get_model_info()["limitations"])
     assert "72.1%" in text and "12 of 285" in text
-    assert "53 of the 72" in text
+    assert "32 of the 72" in text and "too large in 17" in text
     assert "81 of the 450 test scenes show the same radar picture as a training scene" in text
     assert "held-out" not in text
 
@@ -112,6 +112,6 @@ def test_report_uses_the_same_words_and_warns_about_area(tmp_path):
     assert "model score" in report
     assert "softmax" not in report
     assert "58 of the 61 times" in report
-    assert "usually smaller than the real slick" in report
+    assert "rough estimate, see model limitations" in report
     assert "72.1%" in report
     assert "confidence_wording,model score" in generate_csv_report(inv)

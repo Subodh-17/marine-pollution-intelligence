@@ -2,6 +2,7 @@
 PyTorch Neural Network Architectures
 1. SceneClassifier: 2-channel (VH, VV) input -> 3 classes (Oil, No-Oil, Lookalike)
 2. SpillUNet: 2-channel (VH, VV) input -> 1 channel binary segmentation (Oil / Background)
+3. TwoNetworkOutline: SpillUNet and a deeper network together, the outline model in use
 """
 
 import torch
@@ -160,6 +161,40 @@ class SpillUNet(nn.Module):
         
         logits = self.outc(x_up2)
         return logits
+
+
+class DeepSpillUNet(nn.Module):
+    """SpillUNet's idea with five halvings instead of two, so each pixel sees nearly the whole scene. Sides must be divisible by 32."""
+    def __init__(self, in_channels: int = 2, out_channels: int = 1, widths: tuple = (16, 24, 32, 64, 96, 128)):
+        super().__init__()
+        self.inc = DoubleConv(in_channels, widths[0])
+        self.down = nn.ModuleList(DoubleConv(a, b) for a, b in zip(widths, widths[1:]))
+        self.up = nn.ModuleList(DoubleConv(a + b, b) for a, b in zip(widths[:0:-1], widths[-2::-1]))
+        self.outc = nn.Conv2d(widths[0], out_channels, 1)
+
+    def forward(self, x):
+        skips = [self.inc(x)]
+        for down in self.down:
+            skips.append(down(nn.functional.max_pool2d(skips[-1], 2)))
+        y = skips.pop()
+        for up in self.up:
+            y = nn.functional.interpolate(y, scale_factor=2.0, mode="bilinear", align_corners=False)
+            y = up(torch.cat([y, skips.pop()], dim=1))
+        return self.outc(y)
+
+
+class TwoNetworkOutline(nn.Module):
+    """A pixel is oil when either network says so: the larger of the two logits."""
+    def __init__(self, in_channels: int = 2, out_channels: int = 1):
+        super().__init__()
+        self.local = SpillUNet(in_channels, out_channels)
+        self.wide = DeepSpillUNet(in_channels, out_channels)
+
+    def forward(self, x):
+        return torch.maximum(self.local(x), self.wide(x))
+
+
+SEGMENTERS = {"SpillUNet": SpillUNet, "TwoNetworkOutline": TwoNetworkOutline}
 
 if __name__ == "__main__":
     classifier = SceneClassifier()

@@ -32,7 +32,7 @@ PARITY_TOLERANCE = 1e-4
 
 
 def main(argv=None) -> int:
-    from app.ml.detector import CHECKPOINT_DIR
+    from app.ml.detector import CHECKPOINT_DIR, _SEGMENTER_ONNX_FILE
     from app.ml.onnx_engine import ONNX_AVAILABLE, ONNXRUNTIME_VERSION, OnnxBackend
 
     ckpt_dir = os.path.abspath(CHECKPOINT_DIR)
@@ -49,7 +49,7 @@ def main(argv=None) -> int:
     backend = OnnxBackend(
         ckpt_dir,
         classifier_file="classifier_real_best.onnx",
-        segmenter_file="spill_unet_real_best.onnx",
+        segmenter_file=_SEGMENTER_ONNX_FILE,
     )
     if backend.load_errors:
         for e in backend.load_errors:
@@ -85,7 +85,7 @@ def main(argv=None) -> int:
     print("\n--- PyTorch vs ONNX parity ---")
     try:
         import torch
-        from app.ml.architectures import SceneClassifier, SpillUNet
+        from app.ml.architectures import SEGMENTERS, SceneClassifier
         from app.ml.detector import (
             _CLASSIFIER_CANDIDATES, _SEGMENTER_CANDIDATES, _extract_state_dict,
         )
@@ -106,7 +106,7 @@ def main(argv=None) -> int:
                         arch_name = raw.get("architecture", "SceneClassifier") if isinstance(raw, dict) else "SceneClassifier"
                         model = _CLASSIFIER_ARCHITECTURE_CLASSES.get(arch_name, SceneClassifier)(in_channels=2, num_classes=3)
                     else:
-                        model = SpillUNet(in_channels=2, out_channels=1)
+                        model = SEGMENTERS[raw.get("architecture", "SpillUNet")](in_channels=2, out_channels=1)
                     model.load_state_dict(_extract_state_dict(raw), strict=True)
                     model.eval()
                     return model, filename

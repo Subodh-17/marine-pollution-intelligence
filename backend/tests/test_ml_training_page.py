@@ -187,7 +187,7 @@ class TestOnnxServesWithoutTorch:
         ckpt_dir = detector_module.CHECKPOINT_DIR
         manifest = os.path.join(ckpt_dir, "onnx_export_manifest.json")
         clf = os.path.join(ckpt_dir, "classifier_real_best.onnx")
-        seg = os.path.join(ckpt_dir, "spill_unet_real_best.onnx")
+        seg = os.path.join(ckpt_dir, "outline_two_networks.onnx")
         return os.path.exists(manifest) and os.path.exists(clf) and os.path.exists(seg)
 
     def test_ml_status_is_available_via_onnx_even_with_torch_unavailable(self, monkeypatch):

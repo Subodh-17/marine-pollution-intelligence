@@ -335,7 +335,7 @@ class TestTorchOnnxParity:
         torch = pytest.importorskip(
             "torch", reason="PyTorch not installed - parity NOT verified in this environment"
         )
-        from app.ml.architectures import SceneClassifier, SpillUNet
+        from app.ml.architectures import SEGMENTERS, SceneClassifier
         from app.ml.detector import (
             _CLASSIFIER_CANDIDATES, _SEGMENTER_CANDIDATES, _extract_state_dict,
         )
@@ -352,7 +352,7 @@ class TestTorchOnnxParity:
                         arch = raw.get("architecture", "SceneClassifier") if isinstance(raw, dict) else "SceneClassifier"
                         model = _CLASSIFIER_ARCHITECTURE_CLASSES.get(arch, SceneClassifier)(in_channels=2, num_classes=3)
                     else:
-                        model = SpillUNet(2, 1)
+                        model = SEGMENTERS[raw.get("architecture", "SpillUNet")](2, 1)
                     model.load_state_dict(_extract_state_dict(raw), strict=True)
                     model.eval()
                     return model
@@ -500,3 +500,14 @@ class TestProvenanceCompleteness:
         joined = " ".join(res.notes)
         assert "ONNX Runtime CPU inference raised a runtime exception" in joined
         assert "PyTorch inference raised a runtime exception" not in joined
+
+
+@requires_onnxruntime
+@requires_artifacts
+def test_two_networks_never_outline_less_than_the_first_one_alone():
+    first, both = (OnnxBackend(CKPT_DIR, _CLASSIFIER_ONNX_FILE, name) for name in ("spill_unet_real_best.onnx", "outline_two_networks.onnx"))
+    assert first.segmenter_loaded and both.segmenter_loaded, both.load_errors
+    scene = np.stack(_dual_pol(96, 160, seed=3), axis=0)
+    alone, together = first.run_segmenter(scene), both.run_segmenter(scene)
+    assert together.shape == (96, 160)
+    assert (together >= alone - 1e-5).all() and (together > alone + 1e-3).any()

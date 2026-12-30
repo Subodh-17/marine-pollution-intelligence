@@ -137,7 +137,7 @@ def evaluate_attribution_eligibility(
     provenance = {
         "observed_location_verified": mask_pixels > 0,
         "computed_trajectory": "hindcast_advection_model",
-        "model_inference": "SceneClassifierV2_SpillUNet" if scene_classification else "classical_dark_spot",
+        "model_inference": "SceneClassifierV2_TwoNetworkOutline" if scene_classification else "classical_dark_spot",
         "candidate_association": "spatio_temporal_correlation_index",
         "human_reviewed_conclusion": False,
         "attribution_policy": "SIH26143_FAIL_CLOSED_V2",
