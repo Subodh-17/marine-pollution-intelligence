@@ -1181,7 +1181,8 @@ def get_job(job_id: str) -> Job | None:
                 if linked:
                     doc["_linked_investigation_id"] = linked
             return _job_from_db_row(doc)
-    except Exception:
+    except Exception as exc:
+        _log.warning("job_lookup_failed", extra={"job_id": job_id, "error": type(exc).__name__})
         return None
 
 

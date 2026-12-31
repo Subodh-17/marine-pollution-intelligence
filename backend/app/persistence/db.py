@@ -608,7 +608,8 @@ def _sqlite_schema_ready_readonly(conn: sqlite3.Connection) -> bool:
                 return False
         _verify_sqlite_indexes(conn)
         return True
-    except Exception:
+    except Exception as exc:
+        _log.warning("schema_check_failed", extra={"error": type(exc).__name__})
         return False
 
 
@@ -631,8 +632,8 @@ def _ensure_schema_sqlite(conn: sqlite3.Connection, path: str) -> None:
         try:
             if conn.in_transaction:
                 conn.rollback()
-        except Exception:
-            pass
+        except Exception as undo_exc:
+            _log.warning("rollback_failed", extra={"error": type(undo_exc).__name__})
         if _is_sqlite_readonly_exception(schema_exc, path):
             return
         raise
@@ -653,11 +654,13 @@ def _ensure_schema_sqlite(conn: sqlite3.Connection, path: str) -> None:
     except Exception as jobs_exc:
         if _is_sqlite_readonly_exception(jobs_exc, path):
             fully_initialized = False
+        else:
+            _log.warning("schema_upgrade_failed", extra={"path": path, "error": type(jobs_exc).__name__})
         try:
             if conn.in_transaction:
                 conn.rollback()
-        except Exception:
-            pass
+        except Exception as undo_exc:
+            _log.warning("rollback_failed", extra={"error": type(undo_exc).__name__})
     try:
         cur = conn.execute("PRAGMA table_info(investigations);")
         inv_cols = {row["name"] for row in cur.fetchall()}
@@ -713,11 +716,13 @@ def _ensure_schema_sqlite(conn: sqlite3.Connection, path: str) -> None:
     except Exception as inv_exc:
         if _is_sqlite_readonly_exception(inv_exc, path):
             fully_initialized = False
+        else:
+            _log.warning("schema_upgrade_failed", extra={"path": path, "error": type(inv_exc).__name__})
         try:
             if conn.in_transaction:
                 conn.rollback()
-        except Exception:
-            pass
+        except Exception as undo_exc:
+            _log.warning("rollback_failed", extra={"error": type(undo_exc).__name__})
     if fully_initialized:
         _initialized_paths.add(path)
 
@@ -739,8 +744,8 @@ def _ensure_schema_postgres(cur: _DictRowCursor, url: str) -> None:
         try:
             cur.execute("ROLLBACK TO SAVEPOINT _sp_pg_jobs_mig;")
             cur.execute("RELEASE SAVEPOINT _sp_pg_jobs_mig;")
-        except Exception:
-            pass
+        except Exception as undo_exc:
+            _log.warning("rollback_failed", extra={"error": type(undo_exc).__name__})
         _safe_log_post_commit(
             "warning",
             "postgres_jobs_migration_failed",
@@ -778,8 +783,8 @@ def _ensure_schema_postgres(cur: _DictRowCursor, url: str) -> None:
         try:
             cur.execute("ROLLBACK TO SAVEPOINT _sp_pg_inv_mig;")
             cur.execute("RELEASE SAVEPOINT _sp_pg_inv_mig;")
-        except Exception:
-            pass
+        except Exception as undo_exc:
+            _log.warning("rollback_failed", extra={"error": type(undo_exc).__name__})
         _safe_log_post_commit(
             "warning",
             "postgres_investigations_migration_failed",
@@ -1043,13 +1048,13 @@ def _check_sqlite_write_capability(
     finally:
         try:
             conn.rollback()
-        except Exception:
-            pass
+        except Exception as undo_exc:
+            _log.warning("rollback_failed", extra={"error": type(undo_exc).__name__})
         if old_busy_ms is not None:
             try:
                 conn.execute(f"PRAGMA busy_timeout = {old_busy_ms};")
-            except Exception:
-                pass
+            except Exception as undo_exc:
+                _log.warning("busy_timeout_not_restored", extra={"error": type(undo_exc).__name__})
 
 
 def _await_schema_from_other_process(conn: sqlite3.Connection, path: str) -> None:
@@ -1569,8 +1574,8 @@ def _connect_sqlite(
         if conn is not None:
             try:
                 conn.rollback()
-            except Exception:
-                pass
+            except Exception as undo_exc:
+                _log.warning("rollback_failed", extra={"error": type(undo_exc).__name__})
             try:
                 conn.close()
             except Exception:
@@ -2700,7 +2705,8 @@ def count_investigations(owner: str | None = None) -> int:
             else:
                 row = conn.execute("SELECT COUNT(*) AS n FROM investigations").fetchone()
             return int(row["n"])
-    except Exception:  # pragma: no cover - defensive
+    except Exception as exc:  # pragma: no cover - defensive
+        _log.warning("investigation_count_failed", extra={"error": type(exc).__name__})
         return 0
 
 
@@ -2922,7 +2928,8 @@ def _find_linked_investigation_id_tx(conn, op_id: str) -> str | None:
             (op_id,),
         ).fetchone()
         return str(row["investigation_id"]) if row is not None else None
-    except Exception:
+    except Exception as exc:
+        _log.warning("linked_investigation_lookup_failed", extra={"operation_id": op_id, "error": type(exc).__name__})
         return None
 
 
@@ -3227,7 +3234,8 @@ def get_operation(op_id: str) -> dict[str, Any] | None:
                 if linked:
                     doc["_linked_investigation_id"] = linked
             return doc
-    except Exception:
+    except Exception as exc:
+        _log.warning("operation_lookup_failed", extra={"error": type(exc).__name__})
         return None
 
 
@@ -3259,7 +3267,8 @@ def find_operation_by_idempotency(
             ):
                 return None
             return doc
-    except Exception:
+    except Exception as exc:
+        _log.warning("operation_lookup_failed", extra={"error": type(exc).__name__})
         return None
 
 
@@ -3287,5 +3296,6 @@ def prune_expired_operations(now_iso: str) -> int:
                 (now_iso,),
             )
             return int(getattr(cur, "rowcount", 0) or 0)
-    except Exception:
+    except Exception as exc:
+        _log.warning("expired_operation_cleanup_failed", extra={"error": type(exc).__name__})
         return 0

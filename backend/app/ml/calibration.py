@@ -24,6 +24,9 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 from scipy.optimize import minimize_scalar
+from app.logging_config import get_logger
+
+_log = get_logger("ml.calibration")
 
 
 @dataclass
@@ -219,7 +222,8 @@ class ClassifierCalibrator:
             self.metadata = data
             self.artifact_path = path
             self.is_loaded = True
-        except Exception:
+        except Exception as exc:
+            _log.warning("calibration_file_unreadable", extra={"path": path, "error": type(exc).__name__})
             self.is_loaded = False
             self.temperature = 1.0
 

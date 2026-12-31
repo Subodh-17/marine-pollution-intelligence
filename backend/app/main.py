@@ -411,7 +411,8 @@ def ready(response: Response):
         engine = get_ml_engine()
         ml_available = bool(engine.available)
         checks["ml_runtime"] = engine.runtime
-    except Exception:  # pragma: no cover - defensive
+    except Exception as exc:  # pragma: no cover - defensive
+        _log.warning("ml_runtime_check_failed", extra={"error": type(exc).__name__})
         ml_available = False
         checks["ml_runtime"] = None
     checks["ml_available"] = ml_available

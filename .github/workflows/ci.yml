@@ -56,6 +56,11 @@ jobs:
       - name: Check Python syntax (compileall)
         run: python -m compileall -q backend/app
 
+      - name: Lint Python
+        run: |
+          pip install ruff==0.16.9
+          ruff check .
+
       - name: Scan working tree and release files for secrets or runtime DB files
         run: python scripts/check_secret_hygiene.py
 
