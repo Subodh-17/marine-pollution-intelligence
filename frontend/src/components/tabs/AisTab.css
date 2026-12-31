@@ -99,3 +99,8 @@
   color: var(--text-secondary);
   line-height: 1.5;
 }
+
+.nearby-ships { max-height: 420px; overflow-y: auto; }
+.nearby-ships table { width: 100%; border-collapse: collapse; font-size: 13px; white-space: nowrap; }
+.nearby-ships th, .nearby-ships td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border-hairline); }
+.nearby-ships th { position: sticky; top: 0; background: var(--bg-panel); color: var(--text-muted); font-weight: 500; }

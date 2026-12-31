@@ -260,6 +260,9 @@ export const api = {
 
   getInvestigation: (id) => client.get(`/spill/${id}`).then(r => r.data),
 
+  // The provider can need more than a minute for a busy area.
+  getNearbyShips: (id) => client.get(`/spill/${id}/nearby-ships`, { timeout: 95000 }).then(r => r.data),
+
   saveDecision: (id, decision) => client.post(`/spill/${id}/decisions`, decision).then(r => r.data),
 
   reanalyzeAis: (id, { searchRadiusKm, timeWindowHours }) =>

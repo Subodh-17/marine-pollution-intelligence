@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import InteractiveMap from '../InteractiveMap'
+import NearbyShips from '../NearbyShips'
 import api from '../../api'
 import { formatSourceLabel, plainStatus } from '../../lib/formatters'
 import './AisTab.css'
@@ -180,6 +181,8 @@ export default function AisTab({ investigation, selectedMmsi, onSelectVessel, on
           </p>
         )}
       </div>
+
+      <NearbyShips key={investigation.id} investigation={investigation} />
     </div>
   )
 }
