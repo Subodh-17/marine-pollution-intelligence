@@ -16,7 +16,7 @@ import json
 import os
 import sys
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 # Ensure repository root and backend directory are on sys.path
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -243,7 +243,7 @@ def run_release_gate(skip_eval: bool = False, independent_dir: Optional[str] = N
         print(f"    Lookalike FP Delta:  {val_data.get('per_category', {}).get('Lookalike', {}).get('fp_delta_px'):+d} px ({val_data.get('per_category', {}).get('Lookalike', {}).get('fp_delta_pct', 0.0):+.1f}%)")
         print(f"    No-Oil FP Delta:     {val_data.get('per_category', {}).get('No-Oil', {}).get('fp_delta_px'):+d} px")
     else:
-        print(f"  Validation Report: Not yet generated (run evaluate_validation_candidate.py)")
+        print("  Validation Report: Not yet generated (run evaluate_validation_candidate.py)")
 
     consulted_data = None
     if os.path.exists(consulted_test_path):
@@ -262,8 +262,8 @@ def run_release_gate(skip_eval: bool = False, independent_dir: Optional[str] = N
 
     print("\n" + "=" * 70)
     print(f"FINAL RELEASE GATE VERDICT: {verdict}")
-    print(f"Production Default: SINGLE_SCALE_BASELINE (ML_MULTISCALE_SEGMENTATION=false)")
-    print(f"Experimental Candidate: FROZEN (size_gated_closure_v1)")
+    print("Production Default: SINGLE_SCALE_BASELINE (ML_MULTISCALE_SEGMENTATION=false)")
+    print("Experimental Candidate: FROZEN (size_gated_closure_v1)")
     print(f"Independent Validation: {indep_results['status']}")
     print("=" * 70)
 

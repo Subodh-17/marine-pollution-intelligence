@@ -25,6 +25,9 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 
 from app.config import get_settings
+from app.logging_config import get_logger
+
+_log = get_logger("policy")
 
 STATUS_PERMITTED = "ATTRIBUTION_PERMITTED"
 STATUS_LOOKALIKE = "ABSTAINED_LOOKALIKE"
@@ -267,7 +270,8 @@ def evaluate_attribution_eligibility(
                 abs((p.timestamp.replace(tzinfo=timezone.utc) if p.timestamp.tzinfo is None else p.timestamp) - obs_utc).total_seconds()
                 for p in valid_pings
             ) / 3600.0
-        except Exception:
+        except Exception as exc:
+            _log.warning("ais_time_gap_not_computed", extra={"error": type(exc).__name__})
             closest_hours = None
         if closest_hours is None or closest_hours > max_ais_staleness_hours:
             return AttributionEligibility(

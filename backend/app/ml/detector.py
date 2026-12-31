@@ -635,7 +635,8 @@ class MLDetectorEngine:
         try:
             with open(sidecar_path) as f:
                 return json.load(f)
-        except Exception:
+        except Exception as exc:
+            _log.warning("model_metadata_unreadable", extra={"path": sidecar_path, "error": type(exc).__name__})
             return {}
 
     def _full_pipeline_evaluation(self) -> Optional[dict]:
@@ -1075,7 +1076,8 @@ class MLDetectorEngine:
             if os.path.exists(report_ckpt_path):
                 try:
                     report_ckpt_checksum = _sha256_of_file(report_ckpt_path)
-                except Exception:
+                except Exception as exc:
+                    _log.warning("checkpoint_checksum_failed", extra={"path": report_ckpt_path, "error": type(exc).__name__})
                     report_ckpt_checksum = None
                 if report_ckpt_checksum and report_ckpt_checksum not in valid_checksums:
                     empty["reason"] = (
@@ -1133,7 +1135,8 @@ class MLDetectorEngine:
                                 for ns in neg_scores
                             )
                             computed_auroc = round(auc_sum / (len(pos_scores) * len(neg_scores)), 4)
-                    except Exception:
+                    except Exception as exc:
+                        _log.warning("reported_auroc_not_computed", extra={"error": type(exc).__name__})
                         computed_auroc = None
 
                 far = clf_data.get("false_alarm_rate")
@@ -1164,7 +1167,8 @@ class MLDetectorEngine:
                                     avg_a = sum(a for _, a in bucket) / len(bucket)
                                     ece_acc += (len(bucket) / total_n) * abs(avg_a - avg_c)
                             ece = round(ece_acc, 4)
-                    except Exception:
+                    except Exception as exc:
+                        _log.warning("calibration_error_not_computed", extra={"error": type(exc).__name__})
                         ece = None
 
                 classifier_eval = {
@@ -1183,7 +1187,8 @@ class MLDetectorEngine:
                     "expected_calibration_error": ece,
                     "runtime_note": clf_data.get("_onnx_runtime_note"),
                 }
-            except Exception:
+            except Exception as exc:
+                _log.warning("classifier_evaluation_unreadable", extra={"error": type(exc).__name__})
                 classifier_eval = None
 
         return {

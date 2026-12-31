@@ -6,7 +6,7 @@ import sqlite3
 import pytest
 
 from app import main
-from app.persistence import artifacts, backup
+from app.persistence import artifacts, backup, db, jobs
 
 
 @pytest.fixture
@@ -64,3 +64,31 @@ def test_a_lease_lock_file_that_cannot_be_removed_is_logged(tmp_path, monkeypatc
     monkeypatch.setattr(artifacts, "_retry_transient_fs_op", _deny)
     artifacts._release_owner_liveness_lock_locked("lease")
     assert [r.getMessage() for r in warnings] == ["owner_lock_file_not_removed"]
+
+
+def test_a_database_that_cannot_be_read_is_logged_not_just_reported_as_missing(monkeypatch, warnings):
+    monkeypatch.setattr(db, "_connect", _deny)
+    monkeypatch.setattr(db, "get_settings", lambda: type("S", (), {"database_enabled": True})())
+    monkeypatch.setattr(jobs, "get_settings", db.get_settings)
+    assert jobs.get_job("job-1") is None
+    assert [r.getMessage() for r in warnings] == ["operation_lookup_failed", "job_lookup_failed"]
+
+
+def test_a_table_upgrade_that_fails_is_logged(tmp_path, warnings):
+    con = sqlite3.connect(tmp_path / "old.sqlite")
+    con.row_factory = sqlite3.Row
+    con.executescript(db._SCHEMA)
+    con.execute("ALTER TABLE investigations DROP COLUMN attribution_status")
+
+    class _NoAlter:
+        def __getattr__(self, name):
+            return getattr(con, name)
+
+        def execute(self, sql, *args):
+            if sql.startswith("ALTER TABLE investigations"):
+                raise sqlite3.OperationalError("disk I/O error")
+            return con.execute(sql, *args)
+
+    db._ensure_schema_sqlite(_NoAlter(), str(tmp_path / "old.sqlite"))
+    con.close()
+    assert "schema_upgrade_failed" in [r.getMessage() for r in warnings]

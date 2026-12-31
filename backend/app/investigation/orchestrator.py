@@ -224,7 +224,8 @@ def _extract_committed_meta(saved_flag: bool, inv_id: str) -> tuple[bool, dict |
         raw_meta = _db.get_last_save_result() if hasattr(_db, "get_last_save_result") else None
         if isinstance(raw_meta, dict) and raw_meta.get("investigation_id") in (None, inv_id):
             meta = raw_meta
-    except Exception:
+    except Exception as exc:
+        _log.warning("save_result_unreadable", extra={"investigation_id": inv_id, "error": type(exc).__name__})
         meta = None
     is_committed = bool(saved_flag) or (isinstance(meta, dict) and meta.get("committed") is True)
     return is_committed, meta
@@ -249,13 +250,10 @@ def _publish_persisted_with_recovery(
         return (published if published is not None else candidate), warnings, True
     except Exception as pub_exc:
         warnings.append(f"post_commit_cache_publication_failed: {pub_exc}")
-        try:
-            _log.warning(
-                "post_commit_cache_publication_failed",
-                extra={"investigation_id": inv_id, "target_version": target_v, "error": str(pub_exc)},
-            )
-        except Exception:
-            pass
+        _log.warning(
+            "post_commit_cache_publication_failed",
+            extra={"investigation_id": inv_id, "target_version": target_v, "error": str(pub_exc)},
+        )
 
     reconciled_cand = candidate
     reconciled_ver = target_v
@@ -271,13 +269,10 @@ def _publish_persisted_with_recovery(
             )
     except Exception as load_exc:
         warnings.append(f"post_commit_db_reconciliation_load_failed: {load_exc}")
-        try:
-            _log.warning(
-                "post_commit_db_reconciliation_load_failed",
-                extra={"investigation_id": inv_id, "error": str(load_exc)},
-            )
-        except Exception:
-            pass
+        _log.warning(
+            "post_commit_db_reconciliation_load_failed",
+            extra={"investigation_id": inv_id, "error": str(load_exc)},
+        )
 
     try:
         published = _publish_investigation_atomic(
@@ -286,27 +281,21 @@ def _publish_persisted_with_recovery(
         eff_pub = published if published is not None else reconciled_cand
         if hasattr(eff_pub, "persisted"):
             eff_pub.persisted = True
-        try:
-            _log.warning(
-                "post_commit_cache_reconciled_from_db",
-                extra={"investigation_id": inv_id, "reconciled_version": reconciled_ver},
-            )
-        except Exception:
-            pass
+        _log.warning(
+            "post_commit_cache_reconciled_from_db",
+            extra={"investigation_id": inv_id, "reconciled_version": reconciled_ver},
+        )
         return eff_pub, warnings, True
     except Exception as rec_exc:
         warnings.append(f"post_commit_cache_reconciliation_incomplete: {rec_exc}")
-        try:
-            _log.error(
-                "post_commit_cache_reconciliation_incomplete",
-                extra={
-                    "investigation_id": inv_id,
-                    "target_version": reconciled_ver,
-                    "error": str(rec_exc),
-                },
-            )
-        except Exception:
-            pass
+        _log.error(
+            "post_commit_cache_reconciliation_incomplete",
+            extra={
+                "investigation_id": inv_id,
+                "target_version": reconciled_ver,
+                "error": str(rec_exc),
+            },
+        )
         try:
             with _STORE._lock:
                 with _INV_UPDATE_LOCKS_GUARD:
@@ -1006,7 +995,8 @@ def run_investigation(
         # ---- 6. Age estimate ----------------------------------------------------
         try:
             age = estimate_age(geometry.aspect_ratio, geometry.area_km2, env.wind_speed_ms) if (env and env.wind_speed_ms is not None) else None
-        except Exception:
+        except Exception as exc:
+            _log.warning("age_estimate_failed", extra={"error": type(exc).__name__})
             age = None
 
         # ---- 7. Hindcast + forecast ----------------------------------------------
@@ -1244,13 +1234,10 @@ def run_investigation(
                     _artifacts._release_owner_liveness_lock_handle_only(lid)
             except Exception as clean_exc:
                 _log.warning("lease_lock_release_failed", extra={"investigation_id": inv_id, "lease_id": lid, "error": str(clean_exc)})
-            try:
-                _log.warning(
-                    "post_investigation_lease_release_failed",
-                    extra={"investigation_id": inv_id, "lease_id": lid, "error": str(rel_exc)},
-                )
-            except Exception:
-                pass
+            _log.warning(
+                "post_investigation_lease_release_failed",
+                extra={"investigation_id": inv_id, "lease_id": lid, "error": str(rel_exc)},
+            )
 
     try:
         if settings.should_decouple_artifacts:
@@ -1798,7 +1785,8 @@ def checkout_investigation_for_update(inv) -> tuple[object, dict]:
         if settings.database_enabled and hasattr(_db, "get_investigation_db_version"):
             try:
                 db_ver = _db.get_investigation_db_version(inv_id)
-            except Exception:
+            except Exception as exc:
+                _log.warning("db_version_lookup_failed", extra={"investigation_id": inv_id, "error": type(exc).__name__})
                 db_ver = None
             if db_ver is not None:
                 allow_unpersisted_resync = (
@@ -1853,7 +1841,8 @@ def commit_investigation_update(
         if settings.database_enabled and hasattr(_db, "get_investigation_db_version"):
             try:
                 db_ver = _db.get_investigation_db_version(inv_id)
-            except Exception:
+            except Exception as exc:
+                _log.warning("db_version_lookup_failed", extra={"investigation_id": inv_id, "error": type(exc).__name__})
                 db_ver = None
 
         if current is None and db_ver is None:
@@ -2053,7 +2042,8 @@ def get_investigation(inv_id: str):
         if settings.database_enabled and hasattr(_db, "get_investigation_db_version"):
             try:
                 db_ver = _db.get_investigation_db_version(inv_id)
-            except Exception:
+            except Exception as exc:
+                _log.warning("db_version_lookup_failed", extra={"investigation_id": inv_id, "error": type(exc).__name__})
                 db_ver = None
             if db_ver is not None and db_ver > int(getattr(inv, "_version", 0) or 0):
                 data = _db.load_investigation(inv_id)
