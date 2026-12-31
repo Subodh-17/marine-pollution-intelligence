@@ -364,6 +364,7 @@ class Settings:
     ais_live_api_key: str | None
     ais_live_timeout_seconds: float
     ais_live_max_retries: int
+    gfw_api_token: str | None  # Global Fishing Watch, see app/ais/nearby_ships.py
 
     # ---- Live environmental data provider (Section 4) --------------------------
     env_live_provider_url: str | None
@@ -543,6 +544,7 @@ def get_settings() -> Settings:
         ais_live_api_key=_env_optional_str("AIS_LIVE_API_KEY"),
         ais_live_timeout_seconds=_env_float("AIS_LIVE_TIMEOUT_SECONDS", 10.0),
         ais_live_max_retries=_env_int("AIS_LIVE_MAX_RETRIES", 2),
+        gfw_api_token=_env_optional_str("GFW_API_TOKEN"),
         env_live_provider_url=_env_optional_str("ENV_LIVE_PROVIDER_URL"),
         env_live_api_key=_env_optional_str("ENV_LIVE_API_KEY"),
         env_live_timeout_seconds=_env_float("ENV_LIVE_TIMEOUT_SECONDS", 10.0),

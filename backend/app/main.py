@@ -36,6 +36,7 @@ from app.reports.generator import csv_safe, generate_markdown_report, generate_p
 from app.satellite.image_time import parse_image_time, time_from_name
 from app.scoring.attribution import DEFAULT_WEIGHTS, SEARCH_RADIUS_KM_DEFAULT, TIME_WINDOW_HOURS_DEFAULT, rank_candidates
 from app.ais.adapters import check_ship_file
+from app.ais.nearby_ships import NearbyShipsUnavailable, list_nearby_ships, reason_not_listed
 from app.config import get_settings, INSECURE_DEFAULT_AUTH_SECRET_KEY
 from app.logging_config import configure_logging, get_logger
 from app.auth import get_current_user, check_ownership
@@ -481,6 +482,7 @@ def get_public_config():
         "drift_forward_hours": list(s.drift_forward_hours),
         "map_tile_provider": s.map_tile_provider,
         "auth_enabled": s.auth_enabled,
+        "nearby_ships_enabled": bool(s.gfw_api_token),
         "ml_multiscale_segmentation": s.ml_multiscale_segmentation,
         "ml_multiscale_fusion_strategy": s.ml_multiscale_fusion_strategy,
     }
@@ -887,6 +889,7 @@ def auth_login(credentials: dict, request: Request):
 _REGISTER_RATE_LIMITER = _BoundedSlidingWindowLimiter(max_requests=10, window_seconds=60.0)
 _SPILL_DETECT_RATE_LIMITER = _BoundedSlidingWindowLimiter(max_requests=15, window_seconds=60.0)
 _ROUTE_PLAN_RATE_LIMITER = _BoundedSlidingWindowLimiter(max_requests=30, window_seconds=60.0)
+_NEARBY_SHIPS_RATE_LIMITER = _BoundedSlidingWindowLimiter(max_requests=10, window_seconds=60.0)
 
 
 def _limit_key(request: Request, user: str) -> str:
@@ -900,6 +903,7 @@ def reset_public_rate_limiters() -> None:
     _REGISTER_RATE_LIMITER.reset()
     _SPILL_DETECT_RATE_LIMITER.reset()
     _ROUTE_PLAN_RATE_LIMITER.reset()
+    _NEARBY_SHIPS_RATE_LIMITER.reset()
 
 
 class AuthRegisterRequest(BaseModel):
@@ -2034,6 +2038,22 @@ def get_ml_dataset_status(refresh: bool = False):
 def get_spill(investigation_id: str, current_user: str = Depends(get_current_user)):
     inv = _require(investigation_id, current_user)
     return inv.to_dict()
+
+
+@app.get("/api/spill/{investigation_id}/nearby-ships")
+def get_nearby_ships(investigation_id: str, request: Request, current_user: str = Depends(get_current_user)):
+    """Real ships that were in the area around the time of the image. They are not compared with the slick and not saved."""
+    case = _require(investigation_id, current_user).to_dict()
+    reason = reason_not_listed(case, datetime.now(timezone.utc).replace(tzinfo=None))
+    if reason:
+        raise HTTPException(409, reason)
+    if not get_settings().gfw_api_token:
+        raise HTTPException(503, "Ship lists are not set up on this server.")
+    _NEARBY_SHIPS_RATE_LIMITER.check(_limit_key(request, current_user), "ship lists")
+    try:
+        return list_nearby_ships(case)
+    except NearbyShipsUnavailable as e:
+        raise HTTPException(503, str(e))
 
 
 MAX_DECISIONS_PER_CASE = 100  # anyone may add one while sign-in is off, and all are stored in the case's row

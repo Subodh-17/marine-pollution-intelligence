@@ -53,7 +53,7 @@ SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
         "live_api_secret",
         re.compile(
-            r"(?i)(?:AIS_LIVE_API_KEY|ENV_LIVE_API_KEY)\s*=\s*['\"]?(?!_env_|replace-with|your-|example|<|\$\{)([A-Za-z0-9_\-\.]{16,})(?!\s*\()"
+            r"(?i)(?:AIS_LIVE_API_KEY|ENV_LIVE_API_KEY|GFW_API_TOKEN)\s*=\s*['\"]?(?!_env_|replace-with|your-|example|<|\$\{)([A-Za-z0-9_\-\.]{16,})(?!\s*\()"
         ),
     ),
     (

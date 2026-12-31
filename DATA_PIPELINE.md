@@ -134,6 +134,22 @@ what `LiveAISProvider._parse_and_clean()` expects (`{"records": [{"mmsi", "times
 "lon", ...}]}` — adjust the parsing if it doesn't), and live end-to-end testing this pass could
 not perform.
 
+### 2b. Real ships in the area (Global Fishing Watch)
+
+`GET /api/spill/{id}/nearby-ships` (`app/ais/nearby_ships.py`) lists the ships that sent an AIS signal inside a 50 km square
+around the slick's centre in the 24 hours before the image. It needs `GFW_API_TOKEN` on the server; without it the list is not
+offered. The provider gives a ship's identity and the hours it was inside the square, one signal per ship and hour, but **not
+its position**. So the list:
+
+- is separate from the candidate ships. It is sorted by name, never scored, and not saved with the case or its report.
+- is only given for an uploaded image with a known place and time in which the trained model found oil. Demo slicks never happened,
+  so no real ship is shown next to one.
+- is not available for an image less than five days old, because the provider publishes about four days late.
+- misses ships that had AIS switched off or were not received. A failed request is reported as a failure, not as an empty list.
+
+The provider's own per-ship positions were switched off when this was written (31 December 2026). If they return, this could
+become a real input for the ranking. The data is free for non-commercial use (CC BY-NC 4.0) and needs the credit shown under the list.
+
 ## 3. Environmental (wind/current/wave) data
 
 `app/environment/adapters.py` implements the exact three-tier fallback the brief specifies:
