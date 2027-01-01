@@ -1552,6 +1552,15 @@ def list_sample_satellite_scenes():
     diag_by_name = _load_sample_diagnostics_index()
     catalog = [
         {
+            "id": "csl_virginia_2018-10-08.tif",
+            "name": "Documented spill: CSL Virginia, Corsica, 8 October 2018 (Sentinel-1)",
+            "description": "Real Sentinel-1 image, with its place and time, of the oil that leaked after a ship collision north of Corsica. Contains modified Copernicus Sentinel data (2018), via Microsoft Planetary Computer (CC BY 4.0).",
+            "type": "oil",
+            "default_real": True,
+            "provenance": "planetary_computer_sentinel1_rtc",
+            "sample_badge": "Real Sentinel-1 SAR (documented spill)",
+        },
+        {
             "id": "demo_oil_scene_03.tif",
             "name": "Oil Spill Scene 1 (Zenodo Sentinel-1 Dual-Pol)",
             "description": "Real Sentinel-1 SAR dual-polarization (VV/VH) oil slick from the Zenodo dataset with genuine radar speckle.",
@@ -1594,7 +1603,7 @@ def list_sample_satellite_scenes():
         prov = (
             str(diag.get("provenance"))
             if diag and diag.get("provenance")
-            else ("zenodo_sentinel1_sar_dual_pol" if is_real else "procedural_synthetic_gaussian_noise")
+            else item.get("provenance") or ("zenodo_sentinel1_sar_dual_pol" if is_real else "procedural_synthetic_gaussian_noise")
         )
         out.append({
             "id": item["id"],
@@ -1604,7 +1613,7 @@ def list_sample_satellite_scenes():
             "is_real_sentinel1": is_real,
             "is_synthetic": not is_real,
             "provenance": prov,
-            "sample_badge": "Real Sentinel-1 SAR (Zenodo)" if is_real else "Synthetic Procedural SAR",
+            "sample_badge": item.get("sample_badge") or ("Real Sentinel-1 SAR (Zenodo)" if is_real else "Synthetic Procedural SAR"),
         })
     return out
 

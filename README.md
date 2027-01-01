@@ -151,6 +151,8 @@ Source: [`full_pipeline_evaluation.json`](backend/data/ml_checkpoints/full_pipel
 
 The two models score higher when tested on their own (for example, 96.3% oil precision for the classifier). Those numbers are in the [model card](MODEL_CARD.md) and should not be quoted as the accuracy of the app.
 
+**One documented spill.** On images of the 2018 CSL Virginia spill off Corsica, the app found the oil on both 8 October images and gave no alarm on the same area before the spill. It missed the slick in a wide view of 9 October that also showed a large calm patch. [Results and limits](docs/CSL_VIRGINIA_CASE.md).
+
 ## Known limits
 
 - **False alarms in real use will be more common than above.** A third of the test scenes contain oil; real sea images rarely do.
