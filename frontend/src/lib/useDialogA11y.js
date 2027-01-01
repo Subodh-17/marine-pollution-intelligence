@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -14,6 +14,9 @@ const FOCUSABLE_SELECTOR = [
  * restoration to the triggering element upon unmount.
  */
 export function useDialogA11y(containerRef, onClose) {
+  // Callers pass a new onClose on every render. It must not restart the effect, which moves the focus to the first field.
+  const close = useEffectEvent(() => onClose?.())
+
   useEffect(() => {
     const previousFocus = document.activeElement
     const container = containerRef.current
@@ -30,7 +33,7 @@ export function useDialogA11y(containerRef, onClose) {
     function handleKeyDown(e) {
       if (e.key === 'Escape') {
         e.stopPropagation()
-        if (typeof onClose === 'function') onClose()
+        close()
         return
       }
       if (e.key !== 'Tab' || !container) return
@@ -60,5 +63,5 @@ export function useDialogA11y(containerRef, onClose) {
         previousFocus.focus()
       }
     }
-  }, [containerRef, onClose])
+  }, [containerRef])
 }

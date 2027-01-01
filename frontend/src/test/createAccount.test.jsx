@@ -46,3 +46,11 @@ it.each([
   expect((await screen.findByRole('alert')).textContent).toMatch(message)
   expect(onClose).not.toHaveBeenCalled()
 })
+
+it.each(['Username', 'Password', 'Repeat password'])('keeps the cursor in %s while typing', (label) => {
+  openForm()
+  const field = screen.getByLabelText(label)
+  field.focus()
+  fireEvent.change(field, { target: { value: 'a' } })
+  expect(document.activeElement).toBe(field)
+})
