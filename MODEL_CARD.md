@@ -59,6 +59,9 @@ are marked (0.83% before); if such marks are shown, the result says that the sce
 SHA-256 values. If the models cannot be used, the classical method runs instead and the result says so. The commands for training,
 evaluation, export and promotion are in [`backend/app/ml/README_ML_STATUS.md`](backend/app/ml/README_ML_STATUS.md).
 
+**One documented spill.** The app was also run on images of the 2018 CSL Virginia spill, which has a known place, date and source:
+[results and limits](docs/CSL_VIRGINIA_CASE.md). One event is not a validation.
+
 ## Classical detector on the bundled samples
 
 `python -m app.evaluation.evaluate_samples` scores two generated oil scenes (F1 0.997) and one empty scene (0.076% false pixels).
@@ -86,7 +89,7 @@ hour, so changes along the track are not included.
 | Start position | Evenly over a circle as wide as the slick is long | Measured slick length |
 
 `backend/tests/test_origin_regions.py` checks the calculation against cases with a known answer: steady wind and current, pure diffusion and
-a constant current error. **The regions were not checked against real drifters or spills.** "90%" means 90% of the model runs, not a 90% chance.
+a constant current error. **The regions were not checked against real drifters, and against only one real spill, without currents ([CSL Virginia](docs/CSL_VIRGINIA_CASE.md)).** "90%" means 90% of the model runs, not a 90% chance.
 
 **The time of release is unknown.** The "oldest traced point" is 24 hours before the image because the model stops there, not
 because the oil was released then. Ships are therefore compared with the whole path.

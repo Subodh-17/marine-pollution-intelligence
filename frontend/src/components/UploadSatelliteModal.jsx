@@ -1,6 +1,14 @@
 import { useRef, useState } from 'react'
 import { useDialogA11y } from '../lib/useDialogA11y'
 
+const SAMPLES = [
+  ['csl_virginia_2018-10-08.tif', 'Corsica Spill, 8 Oct 2018 (Real)'],
+  ['demo_oil_scene_03.tif', 'Oil Spill (Zenodo SAR · Real)'],
+  ['demo_oil_scene_01.tif', 'Oil Scene (Synthetic)'],
+  ['demo_lookalike_scene_01.tif', 'Lookalike (Synthetic)'],
+  ['demo_no_oil_scene_01.tif', 'Clean Water (No-Oil · Synthetic)'],
+]
+
 export default function UploadSatelliteModal({ onClose, onSubmit }) {
   const fileRef = useRef(null)
   const timeRef = useRef(null)
@@ -48,7 +56,7 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
           pipeline as the demo, on your actual image instead of the synthetic scene. Vessels are
           ranked only if you add a ship file below that covers the same place and time. Embedded geographic
           GeoTIFF metadata is used when available. Without a latitude/longitude (EPSG:4326) or UTM (WGS 84) position in the file,
-          as in the samples below, you get the oil check but no area in km², coordinates or drift.
+          as in the other samples below, you get the oil check but no area in km², coordinates or drift.
         </p>
 
         <input
@@ -125,95 +133,32 @@ export default function UploadSatelliteModal({ onClose, onSubmit }) {
             Or analyze a bundled sample SAR scene:
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-            <button
-              type="button"
-              className="btn-secondary"
-              style={{ fontSize: 13, padding: '6px 8px', textAlign: 'left', cursor: 'pointer' }}
-              disabled={busy}
-              onClick={() => {
-                if (submittingRef.current) return
-                submittingRef.current = true
-                setBusy(true)
-                onSubmit(null, {
-                  detector,
-                  sampleName: 'demo_oil_scene_03.tif',
-                  allowFallback: detector === 'ml' ? false : undefined,
-                })
-                  .finally(() => {
-                    submittingRef.current = false
-                    setBusy(false)
-                  })
-              }}
-            >
-              Oil Spill (Zenodo SAR · Real)
-            </button>
-            <button
-              type="button"
-              className="btn-secondary"
-              style={{ fontSize: 13, padding: '6px 8px', textAlign: 'left', cursor: 'pointer' }}
-              disabled={busy}
-              onClick={() => {
-                if (submittingRef.current) return
-                submittingRef.current = true
-                setBusy(true)
-                onSubmit(null, {
-                  detector,
-                  sampleName: 'demo_oil_scene_01.tif',
-                  allowFallback: detector === 'ml' ? false : undefined,
-                })
-                  .finally(() => {
-                    submittingRef.current = false
-                    setBusy(false)
-                  })
-              }}
-            >
-              Oil Scene (Synthetic)
-            </button>
-            <button
-              type="button"
-              className="btn-secondary"
-              style={{ fontSize: 13, padding: '6px 8px', textAlign: 'left', cursor: 'pointer' }}
-              disabled={busy}
-              onClick={() => {
-                if (submittingRef.current) return
-                submittingRef.current = true
-                setBusy(true)
-                onSubmit(null, {
-                  detector,
-                  sampleName: 'demo_lookalike_scene_01.tif',
-                  allowFallback: detector === 'ml' ? false : undefined,
-                })
-                  .finally(() => {
-                    submittingRef.current = false
-                    setBusy(false)
-                  })
-              }}
-            >
-              Lookalike (Synthetic)
-            </button>
-            <button
-              type="button"
-              className="btn-secondary"
-              style={{ fontSize: 13, padding: '6px 8px', textAlign: 'left', cursor: 'pointer' }}
-              disabled={busy}
-              onClick={() => {
-                if (submittingRef.current) return
-                submittingRef.current = true
-                setBusy(true)
-                onSubmit(null, {
-                  detector,
-                  sampleName: 'demo_no_oil_scene_01.tif',
-                  allowFallback: detector === 'ml' ? false : undefined,
-                })
-                  .finally(() => {
-                    submittingRef.current = false
-                    setBusy(false)
-                  })
-              }}
-            >
-              Clean Water (No-Oil · Synthetic)
-            </button>
+            {SAMPLES.map(([sampleName, label]) => (
+              <button
+                key={sampleName}
+                type="button"
+                className="btn-secondary"
+                style={{ fontSize: 13, padding: '6px 8px', textAlign: 'left', cursor: 'pointer' }}
+                disabled={busy}
+                onClick={() => {
+                  if (submittingRef.current) return
+                  submittingRef.current = true
+                  setBusy(true)
+                  onSubmit(null, { detector, sampleName, allowFallback: detector === 'ml' ? false : undefined })
+                    .finally(() => {
+                      submittingRef.current = false
+                      setBusy(false)
+                    })
+                }}
+              >
+                {label}
+              </button>
+            ))}
           </div>
+          <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '8px 0 0' }}>
+            The Corsica image shows oil from the CSL Virginia collision. Contains modified Copernicus Sentinel data (2018),
+            via Microsoft Planetary Computer (CC BY 4.0).
+          </p>
         </div>
 
         <div style={{ display: 'flex', gap: 14, margin: '10px 0', fontSize: 13 }}>

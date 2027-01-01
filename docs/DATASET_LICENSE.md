@@ -5,6 +5,9 @@ dataset described in `docs/DATASET_SETUP.md`. It does not describe the
 license of this application's own source code — see the repository's own
 top-level `LICENSE` file (if any) for that.**
 
+The bundled image of the CSL Virginia spill does not come from that dataset. Its source and credit are in
+[CSL_VIRGINIA_CASE.md](CSL_VIRGINIA_CASE.md).
+
 ## License: CC BY 4.0
 
 All three parts of the dataset —
