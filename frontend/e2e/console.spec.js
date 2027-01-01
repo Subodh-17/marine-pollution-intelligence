@@ -35,7 +35,8 @@ async function signInFresh(page) {
   const modal = page.getByRole('dialog')
   await expect(modal).toBeVisible({ timeout: 10_000 })
   await page.getByLabel('Username').fill('e2e_operator')
-  await page.getByLabel('Password').fill('E2eOperatorPass123!')
+  // Key by key, as a person types: fill() cannot show a cursor that jumps to another field.
+  await page.getByLabel('Password').pressSequentially('E2eOperatorPass123!')
   await modal.getByRole('button', { name: 'Sign in' }).click()
   await expect(modal).toBeHidden({ timeout: 10_000 })
 }
