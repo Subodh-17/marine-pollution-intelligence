@@ -51,12 +51,12 @@ def _exclusive_bootstrap_lock(lock_path: str, timeout_s: float = 15.0) -> Iterat
         if fd is not None:
             try:
                 os.close(fd)
-            except OSError:
-                pass
+            except OSError as exc:
+                _log.debug("a lock file was not closed cleanly (%s)", type(exc).__name__)
         try:
             os.remove(lock_path)
-        except OSError:
-            pass
+        except OSError as exc:
+            _log.warning("the start-up lock file could not be removed (%s)", type(exc).__name__)
 
 
 def _probe_directory_writable(parent_dir: str) -> None:
@@ -73,12 +73,12 @@ def _probe_directory_writable(parent_dir: str) -> None:
     finally:
         try:
             os.close(fd)
-        except OSError:
-            pass
+        except OSError as exc:
+            _log.debug("the probe file was not closed cleanly (%s)", type(exc).__name__)
         try:
             os.remove(probe_path)
-        except OSError:
-            pass
+        except OSError as exc:
+            _log.warning("the probe file could not be removed (%s)", type(exc).__name__)
 
 
 def _has_conflicting_bootstrap_marker(parent_dir: str, marker_path: str) -> bool:

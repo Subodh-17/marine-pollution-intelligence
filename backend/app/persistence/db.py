@@ -156,8 +156,8 @@ def _safe_append_warning(warnings_list: list[str] | None, msg: str) -> None:
             active = _ACTIVE_CLEANUP_WARNINGS.get()
             if active is not None:
                 active.append(msg)
-    except Exception:
-        pass
+    except Exception as exc:
+        _log.warning("a cleanup warning was not recorded (%s)", type(exc).__name__)
 
 
 def _record_cleanup_metric(name: str, warnings_list: list[str] | None = None, msg: str | None = None) -> None:
@@ -165,8 +165,8 @@ def _record_cleanup_metric(name: str, warnings_list: list[str] | None = None, ms
     try:
         with _CLEANUP_METRICS_LOCK:
             _PERSISTENCE_CLEANUP_METRICS[name] = _PERSISTENCE_CLEANUP_METRICS.get(name, 0) + 1
-    except Exception:
-        pass
+    except Exception as exc:
+        _log.warning("a cleanup count was not recorded (%s)", type(exc).__name__)
     if msg is not None:
         _safe_append_warning(warnings_list, msg)
 
@@ -1271,8 +1271,8 @@ def _sqlite_preflight(path: str, allow_create: bool) -> str:
                             )
             except PersistenceError:
                 raise
-            except OSError:
-                pass
+            except OSError as exc:
+                _log.warning("the database folder could not be searched (%s)", type(exc).__name__)
             target_auth = settings.database_create_target_path
             if target_auth is not None:
                 if not target_auth or target_auth != target_auth.strip():
@@ -1315,12 +1315,12 @@ def _sqlite_preflight(path: str, allow_create: bool) -> str:
                                         "DATABASE_MANDATORY is true with boolean DATABASE_CREATE_IF_MISSING=true, but a SQLite database exists in a subdirectory; set DATABASE_CREATE_IF_MISSING to the exact DATABASE_PATH to confirm creation.",
                                         category="invalid_database_path",
                                     )
-                        except OSError:
-                            pass
+                        except OSError as exc:
+                            _log.warning("a database subfolder could not be searched (%s)", type(exc).__name__)
             except PersistenceError:
                 raise
-            except OSError:
-                pass
+            except OSError as exc:
+                _log.warning("the database folder could not be listed (%s)", type(exc).__name__)
             return _OPEN_CREATE_ATOMIC
         raise PersistenceError(
             "DATABASE_MANDATORY is true and the expected SQLite database file does not "
@@ -1423,8 +1423,8 @@ def _write_bootstrap_marker(path: str) -> None:
     except OSError as exc:
         try:
             os.remove(tmp_marker)
-        except OSError:
-            pass
+        except OSError as exc:
+            _log.warning("a temporary file could not be removed (%s)", type(exc).__name__)
         raise PersistenceError(
             "Could not write persistent SQLite bootstrap completion marker.",
             category="database_write_failed",
@@ -1544,8 +1544,8 @@ def _connect_sqlite(
                 # timeout, so an extra swallowed statement doubles the wait.
                 if not read_only and busy_timeout_s is None:
                     conn.execute("PRAGMA synchronous = NORMAL;")
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("the SQLite speed setting was not accepted (%s)", type(exc).__name__)
         eff_probe_write = (not read_only) if probe_write is None else bool(probe_write)
         validate_existing = (
             (open_mode == _OPEN_EXISTING or was_nonempty_existing)
@@ -1578,8 +1578,8 @@ def _connect_sqlite(
                 _log.warning("rollback_failed", extra={"error": type(undo_exc).__name__})
             try:
                 conn.close()
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("the failed connection was not closed cleanly (%s)", type(exc).__name__)
         if init_lock is not None:
             init_lock.release()
         raise
@@ -2222,8 +2222,8 @@ def save_investigation(
         try:
             if new_version is not None and hasattr(inv, "_version"):
                 inv._version = new_version
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("the saved version was not copied to the open investigation (%s)", type(exc).__name__)
     except _CASConflictError as cas_exc:
         if lease_id is not None:
             held_id = lease_id
@@ -2263,8 +2263,8 @@ def save_investigation(
         )
         try:
             _ACTIVE_CLEANUP_WARNINGS.reset(warnings_tok)
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("the cleanup warning list was not reset (%s)", type(exc).__name__)
         return False
     except _CASNotFoundError as nf_exc:
         if lease_id is not None:
@@ -2294,8 +2294,8 @@ def save_investigation(
         )
         try:
             _ACTIVE_CLEANUP_WARNINGS.reset(warnings_tok)
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("the cleanup warning list was not reset (%s)", type(exc).__name__)
         return False
     except Exception as e:  # pragma: no cover - defensive, see docstring
         if lease_id is not None:
@@ -2338,8 +2338,8 @@ def save_investigation(
         )
         try:
             _ACTIVE_CLEANUP_WARNINGS.reset(warnings_tok)
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("the cleanup warning list was not reset (%s)", type(exc).__name__)
         return False
     finally:
         if not committed and lease_id is not None:
@@ -2348,16 +2348,16 @@ def save_investigation(
         if not committed:
             try:
                 _ACTIVE_CLEANUP_WARNINGS.reset(warnings_tok)
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("the cleanup warning list was not reset (%s)", type(exc).__name__)
 
     # Post-COMMIT cleanup phase: database row HAS committed. Never raise or return False from here on.
     try:
         try:
             if new_version is not None and hasattr(inv, "_version"):
                 inv._version = new_version
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("the saved version was not copied to the open investigation (%s)", type(exc).__name__)
 
         try:
             _bump_db_write_seq()
@@ -2365,8 +2365,8 @@ def save_investigation(
             write_seq_degraded = True
             try:
                 _record_write_seq_degradation(seq_exc)
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("a write-order problem was not recorded (%s)", type(exc).__name__)
             _safe_append_warning(
                 cleanup_warnings,
                 f"Post-commit write-sequence update failed (commit succeeded): {seq_exc}",
@@ -2384,8 +2384,8 @@ def save_investigation(
         except Exception as cache_exc:
             try:
                 _record_cleanup_metric("cache_invalidation_failures")
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("a cache problem was not counted (%s)", type(exc).__name__)
             _safe_append_warning(
                 cleanup_warnings,
                 f"Post-commit health cache invalidation failed (commit succeeded): {cache_exc}",
@@ -2404,8 +2404,8 @@ def save_investigation(
             if rel_exc is not None:
                 try:
                     _record_cleanup_metric("post_commit_lease_release_failures")
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _log.warning("a lease problem was not counted (%s)", type(exc).__name__)
                 _safe_append_warning(
                     cleanup_warnings,
                     f"Post-commit lease release failed (commit succeeded): {rel_exc}",
@@ -2424,8 +2424,8 @@ def save_investigation(
             except Exception as prune_exc:  # pragma: no cover - defensive cleanup
                 try:
                     _record_cleanup_metric("post_commit_prune_failures")
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _log.warning("a pruning problem was not counted (%s)", type(exc).__name__)
                 _safe_append_warning(
                     cleanup_warnings,
                     f"Post-commit artifact prune failed (commit succeeded): {prune_exc}",
@@ -2442,8 +2442,8 @@ def save_investigation(
             lease_id = None
         try:
             _ACTIVE_CLEANUP_WARNINGS.reset(warnings_tok)
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("the cleanup warning list was not reset (%s)", type(exc).__name__)
         try:
             _LAST_SAVE_RESULT.set(
                 {
@@ -2459,8 +2459,8 @@ def save_investigation(
                     "write_seq_degraded": write_seq_degraded,
                 }
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("the save details were not returned (%s)", type(exc).__name__)
     return True
 
 
@@ -2896,8 +2896,8 @@ def summarize_investigations(
                     extra={"category": pe.category, "error": _redact_credentials(str(e))},
                 )
                 raise
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.warning("the saved summaries could not be read (%s)", type(exc).__name__)
         category, safe_msg = _classify_summary_error(e, phase, db_target_path)
         _log.warning(
             "investigation_summary_failed",

@@ -1278,8 +1278,8 @@ class MLDetectorEngine:
             from app.ml.onnx_engine import ONNX_AVAILABLE, ONNXRUNTIME_VERSION
             info["onnx_available"] = ONNX_AVAILABLE
             info["onnxruntime_version"] = ONNXRUNTIME_VERSION
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("the ONNX engine is not available (%s)", type(exc).__name__)
         if self.runtime == RUNTIME_ONNX_CPU and self._onnx is not None:
             info.update(self._onnx.get_onnx_info())
         return info
@@ -1341,8 +1341,8 @@ class MLDetectorEngine:
             try:
                 if isinstance(vv, np.ndarray) and vv.ndim == 2:
                     return np.zeros(vv.shape, dtype=bool)
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("the image has no readable shape (%s)", type(exc).__name__)
             return np.zeros((0, 0), dtype=bool)
 
         def _invalid_result(reason: str) -> DetectionResult:

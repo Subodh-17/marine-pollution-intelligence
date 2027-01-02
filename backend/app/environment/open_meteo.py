@@ -164,8 +164,8 @@ def _parse_retry_after(header_val: str | None) -> float | None:
     try:
         val = float(header_val)
         return max(0.0, val)
-    except ValueError:
-        pass
+    except ValueError as exc:
+        _log.debug("Retry-After is not a number (%s)", type(exc).__name__)
     try:
         from email.utils import parsedate_to_datetime
         dt = parsedate_to_datetime(header_val)
@@ -173,8 +173,8 @@ def _parse_retry_after(header_val: str | None) -> float | None:
             now = datetime.now(timezone.utc)
             target = dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
             return max(0.0, (target - now).total_seconds())
-    except Exception:
-        pass
+    except Exception as exc:
+        _log.debug("Retry-After is not a date either (%s)", type(exc).__name__)
     return None
 
 

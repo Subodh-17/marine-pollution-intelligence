@@ -57,10 +57,13 @@ try:
 except ImportError:  # pragma: no cover
     TORCH_AVAILABLE = False
 
+from app.logging_config import get_logger
 from app.config import get_settings
 from app.evaluation.metrics import multiclass_classification_metrics
 from app.ml import dataset as ds_mod
 from app.ml.dataset import DatasetNotFoundError
+
+log = get_logger("ml.evaluate_classifier")
 
 DEFAULT_CLASS_LABELS = ["Oil", "No-Oil", "Lookalike"]
 
@@ -275,8 +278,8 @@ def _unavailable_report(checkpoint_path: str, reason: str) -> dict:
     if checkpoint_exists:
         try:
             checkpoint_sha256 = _sha256_of_file(checkpoint_path)
-        except OSError:
-            pass
+        except OSError as exc:
+            log.warning("the checkpoint could not be read for its fingerprint (%s)", type(exc).__name__)
 
     # The dataset's own manifest/count metadata (written by app/ml/train.py
     # at training time, see classifier_real_dataset_manifest.json) is
@@ -292,8 +295,8 @@ def _unavailable_report(checkpoint_path: str, reason: str) -> dict:
             try:
                 with open(manifest_sidecar) as f:
                     manifest_snapshot = json.load(f)
-            except Exception:
-                pass
+            except Exception as exc:
+                log.warning("the manifest next to the checkpoint could not be read (%s)", type(exc).__name__)
 
     from app.ml.paths import portable_path
 

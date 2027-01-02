@@ -302,8 +302,8 @@ def _publish_persisted_with_recovery(
                     prev_reg = _INV_VERSIONS.get(inv_id, 0)
                     if reconciled_ver > prev_reg:
                         _INV_VERSIONS[inv_id] = reconciled_ver
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.warning("the version register was not updated (%s)", type(exc).__name__)
         return reconciled_cand, warnings, False
 
 
