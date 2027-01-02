@@ -24,8 +24,8 @@ function FitRouteBounds({ coords }) {
       try {
         const bounds = L.latLngBounds(coords.map(c => [c[0], c[1]]))
         map.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 })
-      } catch {
-        /* best-effort */
+      } catch (error) {
+        console.warn('The map did not move to the route', error)
       }
     }
   }, [map, coords])

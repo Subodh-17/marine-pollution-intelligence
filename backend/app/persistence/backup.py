@@ -54,8 +54,8 @@ def _is_same_mount_or_dir(source_db: str, dest_dir: str) -> tuple[bool, str | No
         dst_dev = os.stat(dst_ancestor).st_dev
         if src_dev == dst_dev:
             return True, "destination resides on the same filesystem/volume device as the database"
-    except OSError:
-        pass
+    except OSError as exc:
+        _log.warning("the two disks could not be compared (%s)", type(exc).__name__)
     return False, None
 
 

@@ -61,8 +61,8 @@ async def save_upload_with_size_limit_async(file: UploadFile, suffix: str, max_b
     except BaseException:
         try:
             await asyncio.to_thread(tmp.close)
-        except OSError:
-            pass
+        except OSError as exc:
+            _log.debug("the temporary upload was not closed cleanly (%s)", type(exc).__name__)
         try:
             await asyncio.to_thread(os.unlink, tmp_path)
         except OSError as clean_exc:
