@@ -338,8 +338,8 @@ def _is_reparse_or_link(path: str) -> bool:
     try:
         if os.path.islink(path):
             return True
-    except OSError:
-        pass
+    except OSError as exc:
+        _log.debug("the path could not be checked for a link (%s)", type(exc).__name__)
     try:
         st = os.lstat(path)
     except OSError:
@@ -496,16 +496,16 @@ def _acquire_named_root_lock(
                     else:  # pragma: no cover - POSIX path not verified locally on Windows
                         import fcntl
                         fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
-                except OSError:
-                    pass
+                except OSError as exc:
+                    _log.warning("the lock was not released cleanly (%s)", type(exc).__name__)
                 if metric_kind == "artifact":
                     _record_lock_sample(wait_ms, hold_ms)
                 elif metric_kind == "lease":
                     _record_lease_sample(wait_ms, hold_ms)
             try:
                 fh.close()
-            except OSError:
-                pass
+            except OSError as exc:
+                _log.debug("a lock file was not closed cleanly (%s)", type(exc).__name__)
 
 
 @contextlib.contextmanager
@@ -565,8 +565,8 @@ def _unlock_fd(fh) -> None:
         else:  # pragma: no cover - POSIX path not verified locally on Windows
             import fcntl
             fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
-    except OSError:
-        pass
+    except OSError as exc:
+        _log.warning("the lock was not released cleanly (%s)", type(exc).__name__)
 
 
 def _acquire_owner_liveness_lock_locked(root: str, norm_root: str, lease_id: str) -> None:
@@ -592,8 +592,8 @@ def _acquire_owner_liveness_lock_locked(root: str, norm_root: str, lease_id: str
     try:
         try:
             os.set_inheritable(fh.fileno(), False)
-        except OSError:
-            pass
+        except OSError as exc:
+            _log.debug("the lock file stays inheritable (%s)", type(exc).__name__)
         if os.fstat(fh.fileno()).st_size == 0:
             fh.write(b"\0")
             fh.flush()
@@ -602,13 +602,13 @@ def _acquire_owner_liveness_lock_locked(root: str, norm_root: str, lease_id: str
     except BaseException:
         try:
             fh.close()
-        except OSError:
-            pass
+        except OSError as exc:
+            _log.debug("a lock file was not closed cleanly (%s)", type(exc).__name__)
         try:
             if os.path.lexists(lock_path) and not _is_reparse_or_link(lock_path):
                 os.remove(lock_path)
-        except OSError:
-            pass
+        except OSError as exc:
+            _log.debug("a temporary file could not be removed (%s)", type(exc).__name__)
         raise
     _record_owner_lock_acq((time.perf_counter() - t0) * 1000.0)
 
@@ -646,8 +646,8 @@ def _release_owner_liveness_lock_handle_only(lease_id: str) -> tuple[str, str] |
     finally:
         try:
             fh.close()
-        except OSError:
-            pass
+        except OSError as exc:
+            _log.debug("a lock file was not closed cleanly (%s)", type(exc).__name__)
     _record_owner_lock_rel((time.perf_counter() - t0) * 1000.0)
     return lroot, lock_path
 
@@ -745,8 +745,8 @@ def _probe_owner_lock_state_locked(
     finally:
         try:
             probe_fh.close()
-        except OSError:
-            pass
+        except OSError as exc:
+            _log.debug("a lock file was not closed cleanly (%s)", type(exc).__name__)
 
     if unlink_if_free:
         if os.path.lexists(lock_path) and not _is_reparse_or_link(lock_path) and _is_confined(norm_root, lock_path):
@@ -842,8 +842,8 @@ def _write_lease_file_atomically(
         try:
             if os.path.lexists(tmp_path):
                 os.remove(tmp_path)
-        except OSError:
-            pass
+        except OSError as exc:
+            _log.warning("a temporary file could not be removed (%s)", type(exc).__name__)
 
 
 def _read_authoritative_lease_file(
@@ -1614,8 +1614,8 @@ def _collect_lease_refs(root: str, now: float, *, prune_expired: bool = False) -
                         continue
                     except LeaseValidationError:
                         raise
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        _log.warning("an old lock file could not be cleaned up (%s)", type(exc).__name__)
                     raise LeaseValidationError(
                         f"Unreadable or invalid artifact lease file {fname}: {exc}",
                         lease_file=fname,
@@ -1829,8 +1829,8 @@ def store_png_bytes(
                 if _file_matches_sha256_and_png(target, digest):
                     try:
                         os.utime(target, None)
-                    except OSError:
-                        pass
+                    except OSError as exc:
+                        _log.debug("the file time was not updated (%s)", type(exc).__name__)
                 else:
                     tmp_path = os.path.join(shard_dir, f".{digest}.tmp-{os.getpid()}-{uuid.uuid4().hex[:8]}")
                     try:
@@ -1860,14 +1860,14 @@ def store_png_bytes(
                                     os.fsync(dir_fd)
                                 finally:
                                     os.close(dir_fd)
-                            except OSError:
-                                pass
+                            except OSError as exc:
+                                _log.debug("the folder could not be synced to disk (%s)", type(exc).__name__)
                     finally:
                         try:
                             if os.path.exists(tmp_path):
                                 os.remove(tmp_path)
-                        except OSError:
-                            pass
+                        except OSError as exc:
+                            _log.warning("a temporary file could not be removed (%s)", type(exc).__name__)
             last_exc = None
             break
         except TimeoutError as exc:
@@ -1926,8 +1926,8 @@ def load_png_bytes(sha256_hex: str, artifacts_dir: str | None = None) -> bytes |
         return None
     try:
         os.utime(path, None)
-    except OSError:
-        pass
+    except OSError as exc:
+        _log.debug("the file time was not updated (%s)", type(exc).__name__)
     return data
 
 
@@ -2273,8 +2273,8 @@ def _scan_and_optionally_prune(
                                 st = os.stat(fpath)
                                 if (now - st.st_mtime) > 300:
                                     stale_temps.append(fpath)
-                            except OSError:
-                                pass
+                            except OSError as exc:
+                                _log.debug("a temporary file disappeared during the scan (%s)", type(exc).__name__)
                         continue
                     if not fname.endswith(".png"):
                         continue

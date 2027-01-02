@@ -50,6 +50,7 @@ from datetime import datetime
 import numpy as np
 from scipy import ndimage as ndi
 
+from app.logging_config import get_logger
 from app.config import get_settings
 from app.satellite.synthetic import SceneGeoTransform
 from app.satellite.utm import UtmGeoTransform
@@ -63,6 +64,8 @@ except ImportError:  # pragma: no cover
     TIFFFILE_AVAILABLE = False
 
 from PIL import Image
+
+log = get_logger("satellite.real_image")
 
 
 class UnsupportedImageFormat(Exception):
@@ -350,8 +353,8 @@ def load_real_scene(
             if tag is not None:
                 try:
                     nodata_val = float(tag.value)
-                except (ValueError, TypeError):
-                    pass
+                except (ValueError, TypeError) as exc:
+                    log.warning("the image's no-data value is not a number and is ignored (%s)", type(exc).__name__)
 
             try:
                 arr = tf.asarray()

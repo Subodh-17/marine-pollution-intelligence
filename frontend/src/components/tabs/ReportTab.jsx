@@ -137,8 +137,8 @@ export default function ReportTab({ investigation, onUpdateInvestigation }) {
         const text = await rawData.text()
         const parsed = JSON.parse(text)
         if (parsed?.detail) return String(parsed.detail)
-      } catch {
-        /* ignore non-JSON blob error payload */
+      } catch (error) {
+        console.warn('The server\'s error message could not be read', error)
       }
     }
     return rawData?.detail || err?.message || 'Request failed'

@@ -152,8 +152,8 @@ function storeInvestigationId(id) {
   try {
     if (id) window.sessionStorage.setItem(ACTIVE_INVESTIGATION_KEY, id)
     else window.sessionStorage.removeItem(ACTIVE_INVESTIGATION_KEY)
-  } catch {
-    /* best-effort only */
+  } catch (error) {
+    console.warn('The open investigation will not be remembered after a reload', error)
   }
 }
 
@@ -169,8 +169,8 @@ function storeOperationId(id) {
   try {
     if (id) window.sessionStorage.setItem(ACTIVE_OPERATION_KEY, id)
     else window.sessionStorage.removeItem(ACTIVE_OPERATION_KEY)
-  } catch {
-    /* best-effort only */
+  } catch (error) {
+    console.warn('The running analysis will not be remembered after a reload', error)
   }
 }
 
@@ -213,8 +213,8 @@ export default function App() {
         const targetUrl = activeTab === 'dashboard' ? '/' : `/${activeTab}`
         window.history.replaceState(null, '', targetUrl)
       }
-    } catch {
-      /* best-effort only */
+    } catch (error) {
+      console.warn('The address bar does not show the open page', error)
     }
   }, [activeTab])
   // Defense-in-depth re-entrancy guards for pipeline invocations
